@@ -245,8 +245,10 @@ namespace {
     // of the lost input (at most keepPartsMaximumPoints of its samples).
     // The second result replaces the first only if it loses at most
     // keepPartsGain times as much, is as faithful and recovers at least as
-    // many quads of input as it adds bad faces; so the pass changes nothing
-    // where nothing is lost, and what it changes is measured to be better.
+    // many quads of input as it adds bad faces, counted in quads of the size
+    // the run was asked for (a small island raised to the floor has finer
+    // ones); so the pass changes nothing where nothing is lost, and what it
+    // changes is measured to be better.
     // Thin parts (a leaf, a wire) are not what it helps: no map keeps a part
     // thinner than a quad.
     const double keepPartsTriggerQuads = 1.0;
@@ -3436,7 +3438,15 @@ bool AutoRemesher::remeshIslands()
                         lost = std::move(own);
                     }
                     // Sampled area to quads of the island (a strided sample stands for all of it).
-                    const double quadsPerArea = sampledArea > 0.0 ? islandContexes[i].area / sampledArea / (quadWidth * quadWidth) : 0.0;
+                    const double islandQuads = std::min(islandContexes[i].targetQuadCount, plannedQuadCounts[i]);
+                    const double quadsPerArea = sampledArea > 0.0 ? islandQuads / sampledArea : 0.0;
+                    // An island the small-island floor raised has finer
+                    // quads than the run was asked for: what it recovers is
+                    // weighed against bad faces in quads of the request, so
+                    // a crumb does not buy a corner back with a fold.
+                    const double requestedPerIslandQuad = islandQuads > 0.0
+                        ? std::min(1.0, islandContexes[i].shareQuadCount / islandQuads)
+                        : 0.0;
                     const auto quads = [&](const std::vector<LostSample>& samples) {
                         double area = 0.0;
                         for (const auto& sample : samples)
@@ -3473,7 +3483,7 @@ bool AutoRemesher::remeshIslands()
                     const size_t runBad = badFaces(run, &runFaithful, ctx, nullptr);
                     const bool replace = !run.remeshedQuads.empty() && lostAfter <= keepPartsGain * lostBefore
                         && (runFaithful || !faithful)
-                        && (double)runBad - (double)bad <= lostBefore - lostAfter;
+                        && (double)runBad - (double)bad <= (lostBefore - lostAfter) * requestedPerIslandQuad;
                     keepSupersededRecords(replace ? islandRuns[i] : run, replace ? run : islandRuns[i]);
                     if (replace) {
                         run.decimatedVertices = std::move(islandRuns[i].decimatedVertices);
