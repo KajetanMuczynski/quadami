@@ -387,6 +387,7 @@ void IsotropicRemesher::remesh(size_t iteration)
         //std::cout << "Collapse short edges" << std::endl;
         reportPass("Collapsing short edges");
         collapseShortEdges(minTargetLengthSquared, maxTargetLengthSquared);
+        snapHardStubSurvivors();
         //std::cout << "Flip edges" << std::endl;
         reportPass("Flipping edges");
         flipEdges();
@@ -404,6 +405,7 @@ void IsotropicRemesher::remesh(size_t iteration)
     // refuses every other hard edge this short pass offers).
     if (m_collapseHardStubs)
         collapseHardStubs(targetLength);
+    snapHardStubSurvivors();
 
     // A face with two feature edges locks the field to one of them only,
     // and the parameterization folds next to it (TODO 2.5: a prism with
@@ -492,6 +494,22 @@ void IsotropicRemesher::collapseShortEdges(double minEdgeLengthSquared, double m
             halfedge = nextHalfedge;
         } while (halfedge != startHalfedge);
     }
+}
+
+void IsotropicRemesher::snapHardStubSurvivors()
+{
+    // A stub collapses to its midpoint, and a vertex of a hard line on a
+    // smooth surface is projected onto the surface only (projectVertex), so
+    // every collapse left the line a little off the input's: over the stubs
+    // of a decimated island the guide ended 0.07 output edges farther from
+    // the drawn line (session log 2026-11-28).
+    if (m_snapHardStubs) {
+        for (IsotropicHalfedgeMesh::Vertex *vertex : m_halfedgeMesh->hardStubSurvivors) {
+            if (!vertex->removed && !vertex->featured && !vertex->featureCorner && !vertex->pinned)
+                projectOntoFeatureChain(vertex);
+        }
+    }
+    m_halfedgeMesh->hardStubSurvivors.clear();
 }
 
 void IsotropicRemesher::collapseHardStubs(double targetLength)

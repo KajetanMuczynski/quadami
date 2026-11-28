@@ -1751,6 +1751,10 @@ void AutoRemesher::resample(std::vector<Vector3>& vertices,
     // every island (the first experiment's arm).
     if (const char* stubs = std::getenv("AUTOREMESHER_GUIDE_STUBS"))
         isotropicRemesher.setCollapseHardStubs(std::string("collapse") == stubs || (decimated && std::string("decimated") == stubs));
+    // Research (TODO 5.7): AUTOREMESHER_GUIDE_STUBS_SNAP=1 puts the vertex a
+    // stub's collapse leaves back onto the drawn line.
+    if (const char* snap = std::getenv("AUTOREMESHER_GUIDE_STUBS_SNAP"))
+        isotropicRemesher.setSnapHardStubs(std::string("1") == snap);
     isotropicRemesher.remesh();
     vertices = isotropicRemesher.remeshedVertices();
     triangles = isotropicRemesher.remeshedTriangles();

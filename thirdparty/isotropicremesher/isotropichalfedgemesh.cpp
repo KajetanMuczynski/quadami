@@ -891,8 +891,10 @@ bool IsotropicHalfedgeMesh::collapseEdge(Halfedge *halfedge, double maxEdgeLengt
             collapsed = collapseEdgeTo(halfedge, endVertex->position, limit);
         else
             collapsed = collapseEdgeTo(halfedge, (startVertex->position + endVertex->position) * 0.5, limit);
-        if (collapsed && stub)
+        if (collapsed && stub) {
             ++hardStubCollapses;
+            hardStubSurvivors.push_back(startVertex->removed ? endVertex : startVertex);
+        }
         return collapsed;
     }
     if (startOnFeature)

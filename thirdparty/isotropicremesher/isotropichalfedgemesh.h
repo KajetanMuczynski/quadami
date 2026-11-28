@@ -143,6 +143,9 @@ public:
     bool collapseHardStubs = false;
     // Stubs of hard lines collapsed that way.
     size_t hardStubCollapses = 0;
+    // The vertex each such collapse left, for the caller to put back on the
+    // input's line (IsotropicRemesher::snapHardStubSurvivors); it clears the list.
+    std::vector<Vertex *> hardStubSurvivors;
     size_t vertexValence(Vertex *vertex, bool *isBoundary=nullptr);
     // Flips and collapses keep at least this many edges at a pinned vertex
     // (Quadami), so that its fan does not turn into a pyramid with creases.

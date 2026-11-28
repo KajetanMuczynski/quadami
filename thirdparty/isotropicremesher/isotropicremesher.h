@@ -52,6 +52,9 @@ public:
     // Research (Quadami, TODO 5.7): collapse the stubs of hard lines (see
     // IsotropicHalfedgeMesh::collapseHardStubs).
     void setCollapseHardStubs(bool collapse) { m_collapseHardStubs = collapse; }
+    // Research (Quadami, TODO 5.7): the vertex a stub's collapse leaves goes
+    // back onto the input's line (snapHardStubSurvivors).
+    void setSnapHardStubs(bool snap) { m_snapHardStubs = snap; }
     // Reports 0..1 across remesh(), which is otherwise a long silent stretch of
     // the pipeline. `name` labels the pass that is starting.
     void setProgressHandler(std::function<void(float, const char *)> handler)
@@ -84,6 +87,7 @@ private:
     const std::vector<size_t> *m_pinnedVertices = nullptr;
     double m_smoothNormalDegrees = 0.0;
     bool m_collapseHardStubs = false;
+    bool m_snapHardStubs = false;
     std::vector<Vector3> m_smoothVertexNormals; // Per-vertex smooth normals (input)
     std::vector<Vector3> m_smoothVertices;      // Subdivided mesh vertices for AABB tree
     std::vector<std::vector<size_t>> m_smoothTriangles; // Subdivided mesh triangles
@@ -105,6 +109,9 @@ private:
     void collapseShortEdges(double minEdgeLengthSquared, double maxEdgeLengthSquared);
     // Research (Quadami, TODO 5.7): collapses the stubs of hard lines left after the last pass.
     void collapseHardStubs(double targetLength);
+    // Research (Quadami, TODO 5.7): puts the vertices that stub collapses left
+    // onto the input's line.
+    void snapHardStubSurvivors();
     void flipEdges();
     void flipChainEars();
     bool isFlatEar(IsotropicHalfedgeMesh::Halfedge *third);

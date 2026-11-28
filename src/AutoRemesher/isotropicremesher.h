@@ -75,6 +75,13 @@ public:
         m_collapseHardStubs = collapse;
     }
 
+    // Research (TODO 5.7): the vertex such a collapse leaves goes back onto
+    // the input's line.
+    void setSnapHardStubs(bool snap)
+    {
+        m_snapHardStubs = snap;
+    }
+
     void setProgressHandler(ProgressHandler progressHandler)
     {
         m_progressHandler = std::move(progressHandler);
@@ -110,6 +117,7 @@ private:
     FeatureEdgeSet m_featureEdges;
     double m_smoothNormalDegrees = 0.0;
     bool m_collapseHardStubs = false;
+    bool m_snapHardStubs = false;
     int m_remeshIterations = 3;
     ProgressHandler m_progressHandler;
     std::vector<Vector3> m_remeshedVertices;
