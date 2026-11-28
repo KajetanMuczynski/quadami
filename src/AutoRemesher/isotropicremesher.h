@@ -82,6 +82,13 @@ public:
         m_snapHardStubs = snap;
     }
 
+    // Research (TODO 5.7): where stubs collapse, every vertex of a guide goes
+    // onto the input's line after the last pass.
+    void setSnapHardLines(bool snap)
+    {
+        m_snapHardLines = snap;
+    }
+
     void setProgressHandler(ProgressHandler progressHandler)
     {
         m_progressHandler = std::move(progressHandler);
@@ -118,6 +125,7 @@ private:
     double m_smoothNormalDegrees = 0.0;
     bool m_collapseHardStubs = false;
     bool m_snapHardStubs = false;
+    bool m_snapHardLines = false;
     int m_remeshIterations = 3;
     ProgressHandler m_progressHandler;
     std::vector<Vector3> m_remeshedVertices;

@@ -46,6 +46,7 @@ bool IsotropicRemesher::remesh()
     remesher.setSmoothNormalDegrees(m_smoothNormalDegrees);
     remesher.setCollapseHardStubs(m_collapseHardStubs);
     remesher.setSnapHardStubs(m_snapHardStubs);
+    remesher.setSnapHardLines(m_snapHardLines);
     if (m_progressHandler)
         remesher.setProgressHandler(m_progressHandler);
     remesher.remesh(m_remeshIterations);

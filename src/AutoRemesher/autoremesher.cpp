@@ -1752,9 +1752,12 @@ void AutoRemesher::resample(std::vector<Vector3>& vertices,
     if (const char* stubs = std::getenv("AUTOREMESHER_GUIDE_STUBS"))
         isotropicRemesher.setCollapseHardStubs(std::string("collapse") == stubs || (decimated && std::string("decimated") == stubs));
     // Research (TODO 5.7): AUTOREMESHER_GUIDE_STUBS_SNAP=1 puts the vertex a
-    // stub's collapse leaves back onto the drawn line.
-    if (const char* snap = std::getenv("AUTOREMESHER_GUIDE_STUBS_SNAP"))
-        isotropicRemesher.setSnapHardStubs(std::string("1") == snap);
+    // stub's collapse leaves back onto the drawn line; =all also every
+    // vertex of the guide after the last pass, where stubs collapse.
+    if (const char* snap = std::getenv("AUTOREMESHER_GUIDE_STUBS_SNAP")) {
+        isotropicRemesher.setSnapHardStubs(std::string("1") == snap || std::string("all") == snap);
+        isotropicRemesher.setSnapHardLines(std::string("all") == snap);
+    }
     isotropicRemesher.remesh();
     vertices = isotropicRemesher.remeshedVertices();
     triangles = isotropicRemesher.remeshedTriangles();

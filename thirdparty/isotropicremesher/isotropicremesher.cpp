@@ -406,6 +406,15 @@ void IsotropicRemesher::remesh(size_t iteration)
     if (m_collapseHardStubs)
         collapseHardStubs(targetLength);
     snapHardStubSurvivors();
+    if (m_collapseHardStubs && m_snapHardLines) {
+        for (IsotropicHalfedgeMesh::Vertex *vertex = m_halfedgeMesh->moveToNextVertex(nullptr);
+                nullptr != vertex;
+                vertex = m_halfedgeMesh->moveToNextVertex(vertex)) {
+            if (!vertex->featured && !vertex->featureCorner && !vertex->pinned
+                    && m_halfedgeMesh->isSmoothHardChainVertex(vertex))
+                projectOntoFeatureChain(vertex);
+        }
+    }
 
     // A face with two feature edges locks the field to one of them only,
     // and the parameterization folds next to it (TODO 2.5: a prism with
@@ -418,8 +427,10 @@ void IsotropicRemesher::remesh(size_t iteration)
         for (IsotropicHalfedgeMesh::Vertex *vertex: added)
             projectVertex(vertex);
     }
-    if (nullptr != std::getenv("AUTOREMESHER_GUIDE_RINGS_DEBUG"))
+    if (nullptr != std::getenv("AUTOREMESHER_GUIDE_RINGS_DEBUG")) {
         m_halfedgeMesh->reportHardStubs(targetLength, 0.4);
+        reportHardLineOffsets(targetLength);
+    }
     report(1.0f, "");
     
     //std::cout << "Done" << std::endl;
@@ -505,8 +516,14 @@ void IsotropicRemesher::snapHardStubSurvivors()
     // the drawn line (session log 2026-11-28).
     if (m_snapHardStubs) {
         for (IsotropicHalfedgeMesh::Vertex *vertex : m_halfedgeMesh->hardStubSurvivors) {
-            if (!vertex->removed && !vertex->featured && !vertex->featureCorner && !vertex->pinned)
-                projectOntoFeatureChain(vertex);
+            if (vertex->removed || vertex->featured || vertex->featureCorner || vertex->pinned)
+                continue;
+            ++m_stubSurvivors;
+            const Vector3 before = vertex->position;
+            if (projectOntoFeatureChain(vertex)) {
+                ++m_stubSurvivorsMoved;
+                m_stubSurvivorMove += (vertex->position - before).length();
+            }
         }
     }
     m_halfedgeMesh->hardStubSurvivors.clear();
@@ -821,6 +838,38 @@ void IsotropicRemesher::buildFeatureSegmentTree()
 
 bool IsotropicRemesher::projectOntoFeatureChain(IsotropicHalfedgeMesh::Vertex *vertex)
 {
+    Vector3 nearest;
+    return nearestOnFeatureChain(vertex, &nearest) && m_halfedgeMesh->moveVertexIfValid(vertex, nearest);
+}
+
+void IsotropicRemesher::reportHardLineOffsets(double targetLength)
+{
+    std::vector<double> offsets;
+    size_t unmatched = 0;
+    for (IsotropicHalfedgeMesh::Vertex *vertex = m_halfedgeMesh->moveToNextVertex(nullptr);
+            nullptr != vertex;
+            vertex = m_halfedgeMesh->moveToNextVertex(vertex)) {
+        if (!m_halfedgeMesh->isSmoothHardChainVertex(vertex))
+            continue;
+        Vector3 nearest;
+        if (nearestOnFeatureChain(vertex, &nearest))
+            offsets.push_back((nearest - vertex->position).length() / targetLength);
+        else
+            ++unmatched;
+    }
+    std::sort(offsets.begin(), offsets.end());
+    const auto at = [&](double share) {
+        return offsets.empty() ? 0.0 : offsets[std::min(offsets.size() - 1, (size_t)(share * offsets.size()))];
+    };
+    std::cerr << "guide line offsets: " << offsets.size() << " smooth hard vertices, off the input line median "
+        << at(0.5) << " p95 " << at(0.95) << " max " << at(1.0) << " of target, no line found " << unmatched
+        << "; stub survivors " << m_stubSurvivors << ", moved onto the line " << m_stubSurvivorsMoved
+        << ", mean move " << (m_stubSurvivorsMoved > 0 ? m_stubSurvivorMove / m_stubSurvivorsMoved / targetLength : 0.0)
+        << " of target" << std::endl;
+}
+
+bool IsotropicRemesher::nearestOnFeatureChain(IsotropicHalfedgeMesh::Vertex *vertex, Vector3 *nearestPoint)
+{
     if (nullptr == m_featureSegmentTree)
         return false;
     IsotropicHalfedgeMesh::Vertex *chainNeighbors[2] = { nullptr, nullptr };
@@ -873,5 +922,6 @@ bool IsotropicRemesher::projectOntoFeatureChain(IsotropicHalfedgeMesh::Vertex *v
     }
     if (!found)
         return false;
-    return m_halfedgeMesh->moveVertexIfValid(vertex, nearest);
+    *nearestPoint = nearest;
+    return true;
 }

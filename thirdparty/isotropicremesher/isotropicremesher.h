@@ -55,6 +55,10 @@ public:
     // Research (Quadami, TODO 5.7): the vertex a stub's collapse leaves goes
     // back onto the input's line (snapHardStubSurvivors).
     void setSnapHardStubs(bool snap) { m_snapHardStubs = snap; }
+    // Research (Quadami, TODO 5.7): where stubs collapse, every vertex of a
+    // hard line on a smooth surface goes onto the input's line after the
+    // last pass (the upper bound of what moving vertices can win back).
+    void setSnapHardLines(bool snap) { m_snapHardLines = snap; }
     // Reports 0..1 across remesh(), which is otherwise a long silent stretch of
     // the pipeline. `name` labels the pass that is starting.
     void setProgressHandler(std::function<void(float, const char *)> handler)
@@ -88,6 +92,7 @@ private:
     double m_smoothNormalDegrees = 0.0;
     bool m_collapseHardStubs = false;
     bool m_snapHardStubs = false;
+    bool m_snapHardLines = false;
     std::vector<Vector3> m_smoothVertexNormals; // Per-vertex smooth normals (input)
     std::vector<Vector3> m_smoothVertices;      // Subdivided mesh vertices for AABB tree
     std::vector<std::vector<size_t>> m_smoothTriangles; // Subdivided mesh triangles
@@ -121,6 +126,14 @@ private:
     void projectVertex(IsotropicHalfedgeMesh::Vertex *vertex);
     void buildFeatureSegmentTree();
     bool projectOntoFeatureChain(IsotropicHalfedgeMesh::Vertex *vertex);
+    // The point of the vertex's own input chain nearest to it.
+    bool nearestOnFeatureChain(IsotropicHalfedgeMesh::Vertex *vertex, Vector3 *nearest);
+    // Research (Quadami, TODO 5.7): what snapHardStubSurvivors did and how far
+    // the hard lines' vertices sit from the input's lines, on stderr.
+    void reportHardLineOffsets(double targetLength);
+    size_t m_stubSurvivors = 0;
+    size_t m_stubSurvivorsMoved = 0;
+    double m_stubSurvivorMove = 0.0;
     void buildAxisAlignedBoundingBoxTree();
 };
 
