@@ -3088,6 +3088,14 @@ bool AutoRemesher::remeshIslands()
         const char* value = std::getenv("AUTOREMESHER_GUIDE_RETRY");
         return nullptr == value ? 1 : std::max(1, std::min(8, std::atoi(value)));
     }();
+    // AUTOREMESHER_GUIDE_RETRY_JITTER=x: the retry's draws move each input
+    // coordinate by up to x quad widths in place of one ulp.  On spot one
+    // ulp changes nothing: 18 runs retried twice, one output changed, none
+    // closed (session log 2026-11-29).
+    const double guideRetryJitter = [] {
+        const char* value = std::getenv("AUTOREMESHER_GUIDE_RETRY_JITTER");
+        return nullptr == value ? 0.0 : std::max(0.0, std::min(0.05, std::atof(value)));
+    }();
     std::vector<char> guideRetryTries(islandContexes.size(), 0);
     std::vector<char> guideRetryKept(islandContexes.size(), 0);
     // Every guide ring of the run closed, by its last guide_rings record.
@@ -3132,7 +3140,14 @@ bool AutoRemesher::remeshIslands()
                             mctx.sharpEdgeDegrees = 180.0;
                             mctx.featureEdges = FeatureEdgeSet();
                         }
-                        if (perturb) {
+                        if (perturb && draw > 0 && guideRetryJitter > 0.0) {
+                            std::mt19937 bits(0x9e3779b9u + (uint32_t)i + 0x85ebca6bu * draw);
+                            const double reach = guideRetryJitter * (islandContexes[i].targetQuadCount > 0.0
+                                ? std::sqrt(islandContexes[i].area / islandContexes[i].targetQuadCount) : 0.0);
+                            for (auto& v : mctx.vertices)
+                                for (size_t k = 0; k < 3; ++k)
+                                    v[k] += reach * ((double)(bits() >> 8) / 8388608.0 - 1.0);
+                        } else if (perturb) {
                             // Raw mt19937 bits: the same draw on every platform.
                             std::mt19937 bits(0x9e3779b9u + (uint32_t)i + 0x85ebca6bu * draw);
                             for (auto& v : mctx.vertices) {
