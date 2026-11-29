@@ -3073,6 +3073,39 @@ bool AutoRemesher::remeshIslands()
         const char* value = std::getenv("AUTOREMESHER_GUIDE_KEEP");
         return nullptr != value && std::string("1") == value;
     }();
+    // Research (TODO 5.7, --experiment guide_retry=N, N from 2 to 8): whether
+    // a guide ring comes out as a closed edge loop is to a large part a draw
+    // (session log 2026-11-29: of 151 rings x targets, 87 close on some of
+    // six inputs one float32 ulp apart and fail on others; 221 of 287
+    // failures are of that kind).  So an island with a closed chain of marks
+    // whose marked run is unfaithful or leaves a ring broken (the guide_rings
+    // record) is run again on its input moved by one ulp, up to N runs in
+    // all, and the first faithful run with every ring closed is kept; the
+    // fallback below then judges that run as it would the first.  guide_keep
+    // (2) also takes up to N draws in place of one.  guideRetryTries: runs
+    // added here; guideRetryKept: the draw kept, 0 the first run.
+    const int guideRetry = [] {
+        const char* value = std::getenv("AUTOREMESHER_GUIDE_RETRY");
+        return nullptr == value ? 1 : std::max(1, std::min(8, std::atoi(value)));
+    }();
+    std::vector<char> guideRetryTries(islandContexes.size(), 0);
+    std::vector<char> guideRetryKept(islandContexes.size(), 0);
+    // Every guide ring of the run closed, by its last guide_rings record.
+    const auto guideLoopsClosed = [](const IslandRun& run) {
+        for (auto record = run.diagnostics.rbegin(); record != run.diagnostics.rend(); ++record) {
+            if (record->stage != "guide_rings")
+                continue;
+            double loops = 0.0, broken = 1.0;
+            for (const auto& item : record->values) {
+                if (item.first == "loops")
+                    loops = item.second;
+                else if (item.first == "broken_loops")
+                    broken = item.second;
+            }
+            return loops > 0.0 && 0.0 == broken;
+        }
+        return false;
+    };
     if (!m_markedEdges.empty()) {
         tbb::parallel_for(tbb::blocked_range<size_t>(0, islandContexes.size()),
             [&](const tbb::blocked_range<size_t>& range) {
@@ -3085,7 +3118,8 @@ bool AutoRemesher::remeshIslands()
                     std::vector<char> markedFlags;
                     size_t markedBad = badFaces(islandRuns[i], &markedFaithful, islandContexes[i], &markedFlags);
                     // Marked run again from the input (guide_keep).
-                    const auto rerunMarked = [&](bool withoutSharpEdges, bool perturb, IslandContext& mctx, IslandRun& mrun) {
+                    const auto rerunMarked = [&](bool withoutSharpEdges, bool perturb, IslandContext& mctx, IslandRun& mrun,
+                                                 uint32_t draw = 0) {
                         buildIslandContext(i, mctx);
                         mctx.voxelSize = islandContexes[i].voxelSize;
                         mctx.targetQuadCount = islandContexes[i].targetQuadCount;
@@ -3100,7 +3134,7 @@ bool AutoRemesher::remeshIslands()
                         }
                         if (perturb) {
                             // Raw mt19937 bits: the same draw on every platform.
-                            std::mt19937 bits(0x9e3779b9u + (uint32_t)i);
+                            std::mt19937 bits(0x9e3779b9u + (uint32_t)i + 0x85ebca6bu * draw);
                             for (auto& v : mctx.vertices) {
                                 for (size_t k = 0; k < 3; ++k) {
                                     const float f = (float)v[k];
@@ -3113,6 +3147,40 @@ bool AutoRemesher::remeshIslands()
                         resampleIsland(i, mctx, mrun, &retryDecimationStats);
                         parameterizeIsland(i, mctx, mrun);
                     };
+                    if (guideRetry > 1 && !islandContexes[i].leftOut && !islandContexes[i].enveloped) {
+                        // guide_retry: only where a chain of marks is closed.
+                        bool closedChain = false;
+                        for (const auto& chain : chains) {
+                            std::unordered_map<size_t, int> degree;
+                            for (size_t e : chain) {
+                                ++degree[islandContexes[i].markedEdges[e].first];
+                                ++degree[islandContexes[i].markedEdges[e].second];
+                            }
+                            closedChain = closedChain || (chain.size() >= 3 && std::all_of(degree.begin(), degree.end(),
+                                [](const std::pair<const size_t, int>& d) { return 2 == d.second; }));
+                        }
+                        for (int draw = 1; closedChain && draw < guideRetry
+                             && !(markedFaithful && guideLoopsClosed(islandRuns[i])); ++draw) {
+                            IslandContext mctx;
+                            IslandRun mrun;
+                            rerunMarked(false, true, mctx, mrun, (uint32_t)draw);
+                            ++guideRetryTries[i];
+                            bool faithful = false;
+                            std::vector<char> flagsOut;
+                            const size_t bad = badFaces(mrun, &faithful, mctx, &flagsOut);
+                            if (faithful && guideLoopsClosed(mrun)) {
+                                keepSupersededRecords(islandRuns[i], mrun);
+                                islandContexes[i] = std::move(mctx);
+                                islandRuns[i] = std::move(mrun);
+                                markedFaithful = true;
+                                markedBad = bad;
+                                markedFlags = std::move(flagsOut);
+                                guideRetryKept[i] = (char)draw;
+                            } else {
+                                keepSupersededRecords(mrun, islandRuns[i]);
+                            }
+                        }
+                    }
                     if (guideKeepEnabled && !markedFaithful && !islandContexes[i].leftOut && !islandContexes[i].enveloped
                         && sharpEdgesEnabled(islandContexes[i].sharpEdgeDegrees)
                         && 0 == islandContexes[i].inputTopology.nonManifoldEdges) {
@@ -3245,30 +3313,37 @@ bool AutoRemesher::remeshIslands()
                             : 0.0;
                         const double radius = markedChainFoldRadius * quadWidth;
                         const double budget = std::max(2.0, markedFoldBudgetPerQuad * islandContexes[i].targetQuadCount);
-                        IslandContext mctx;
-                        IslandRun mrun;
-                        rerunMarked(false, true, mctx, mrun);
-                        bool faithful = false;
-                        std::vector<char> flagsOut;
-                        const size_t bad = badFaces(mrun, &faithful, mctx, &flagsOut);
-                        bool passes = faithful && (double)bad <= (double)plainBad + budget;
-                        if (passes) {
-                            const std::vector<size_t> againNear = badFacesNearChains(mrun.remeshedVertices,
-                                mrun.remeshedQuads, flagsOut, chainSegments, radius);
-                            const std::vector<size_t> plainNear = badFacesNearChains(run.remeshedVertices,
-                                run.remeshedQuads, plainFlags, chainSegments, radius);
-                            for (size_t c = 0; c < chains.size() && passes; ++c)
-                                passes = againNear[c] <= plainNear[c] + 2;
+                        // One draw; with guide_retry up to N, on draws of their own.
+                        bool keptDraw = false;
+                        for (int draw = 0; draw < guideRetry && !keptDraw; ++draw) {
+                            IslandContext mctx;
+                            IslandRun mrun;
+                            rerunMarked(false, true, mctx, mrun, guideRetry > 1 ? (uint32_t)(guideRetry + draw) : 0u);
+                            bool faithful = false;
+                            std::vector<char> flagsOut;
+                            const size_t bad = badFaces(mrun, &faithful, mctx, &flagsOut);
+                            bool passes = faithful && (double)bad <= (double)plainBad + budget;
+                            if (passes) {
+                                const std::vector<size_t> againNear = badFacesNearChains(mrun.remeshedVertices,
+                                    mrun.remeshedQuads, flagsOut, chainSegments, radius);
+                                const std::vector<size_t> plainNear = badFacesNearChains(run.remeshedVertices,
+                                    run.remeshedQuads, plainFlags, chainSegments, radius);
+                                for (size_t c = 0; c < chains.size() && passes; ++c)
+                                    passes = againNear[c] <= plainNear[c] + 2;
+                            }
+                            if (passes) {
+                                keepSupersededRecords(islandRuns[i], mrun);
+                                keepSupersededRecords(run, mrun);
+                                islandContexes[i] = std::move(mctx);
+                                islandRuns[i] = std::move(mrun);
+                                guideKeep[i] = 2;
+                                keptDraw = true;
+                            } else {
+                                keepSupersededRecords(mrun, run);
+                            }
                         }
-                        if (passes) {
-                            keepSupersededRecords(islandRuns[i], mrun);
-                            keepSupersededRecords(run, mrun);
-                            islandContexes[i] = std::move(mctx);
-                            islandRuns[i] = std::move(mrun);
-                            guideKeep[i] = 2;
+                        if (keptDraw)
                             continue;
-                        }
-                        keepSupersededRecords(mrun, run);
                         guideKeep[i] = 3;
                     }
                     keepSupersededRecords(drop ? islandRuns[i] : run, drop ? run : islandRuns[i]);
@@ -3970,6 +4045,10 @@ bool AutoRemesher::remeshIslands()
                         record.set(names[k], markedFallbackWhy[i][k]);
                 }
                 record.set("guide_keep", (double)guideKeep[i]);
+                if (guideRetry > 1) {
+                    record.set("guide_retry_tries", (double)guideRetryTries[i]);
+                    record.set("guide_retry_kept", (double)guideRetryKept[i]);
+                }
                 record.set("marked_edge_density", islandContexes[i].markedEdgeDensity);
                 record.set("marked_edges_too_dense", islandContexes[i].markedEdgesTooDense ? 1.0 : 0.0);
             }
