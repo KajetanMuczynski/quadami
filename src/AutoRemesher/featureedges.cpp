@@ -20,8 +20,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <meshoptimizer.h>
+#include <string>
 #include <unordered_map>
 
 namespace AutoRemesher {
@@ -596,6 +598,71 @@ FeatureEdgeSet dropSmallClosedLoops(const FeatureEdgeSet& set, const std::vector
         result.flags.push_back(set.flags[e]);
     }
     return result;
+}
+
+bool guideFieldSmooth()
+{
+    static const bool smooth = [] {
+        const char* value = std::getenv("AUTOREMESHER_GUIDE_FIELD");
+        return nullptr != value && std::string("smooth") == value;
+    }();
+    return smooth;
+}
+
+std::vector<Vector3> smoothedGuideDirections(const SurfaceMesh& mesh, const FeatureEdgeSet& set)
+{
+    std::vector<Vector3> directions;
+    if (!guideFieldSmooth())
+        return directions;
+    std::vector<size_t> guides;
+    for (size_t i = 0; i < set.size(); ++i)
+        if (set.flags[i] & FeatureEdgeSet::Hard)
+            guides.push_back(i);
+    if (guides.empty())
+        return directions;
+    std::vector<std::vector<size_t>> at(mesh.vertexCount());
+    for (const size_t i : guides) {
+        at[set.edges[i].first].push_back(i);
+        at[set.edges[i].second].push_back(i);
+    }
+    const double window = 2.5 * mesh.averageEdgeLength();
+    std::vector<Vector3> ofEdge(set.size());
+    for (const size_t i : guides) {
+        const size_t ends[2] = { set.edges[i].first, set.edges[i].second };
+        const Vector3 own = mesh.position(ends[1]) - mesh.position(ends[0]);
+        Vector3 sum = own;
+        // Forward from the second end, then backward from the first; every
+        // edge is added pointing the way this one does along the chain.
+        for (int way = 0; way < 2; ++way) {
+            size_t vertex = ends[1 - way], edge = i;
+            double arc = 0.5 * own.length();
+            while (2 == at[vertex].size()) {
+                const size_t next = at[vertex][0] == edge ? at[vertex][1] : at[vertex][0];
+                if (next == i)
+                    break;
+                const size_t other = set.edges[next].first == vertex ? set.edges[next].second : set.edges[next].first;
+                const Vector3 step = mesh.position(other) - mesh.position(vertex);
+                const double middle = arc + 0.5 * step.length();
+                if (middle >= window)
+                    break;
+                sum = sum + (0 == way ? step : step * -1.0) * (1.0 - middle / window);
+                arc += step.length();
+                vertex = other;
+                edge = next;
+            }
+        }
+        ofEdge[i] = sum.lengthSquared() > 1e-24 * own.lengthSquared() ? sum : own;
+    }
+    directions.assign(mesh.cornerCount(), Vector3());
+    for (size_t c = 0; c < mesh.cornerCount(); ++c) {
+        if (mesh.oppositeCorner(c) == SurfaceMesh::npos)
+            continue;
+        const auto edge = undirected(mesh.cornerVertex(c), mesh.cornerVertex(mesh.nextCorner(c)));
+        const auto found = std::lower_bound(set.edges.begin(), set.edges.end(), edge);
+        if (found != set.edges.end() && *found == edge && (set.flags[found - set.edges.begin()] & FeatureEdgeSet::Hard))
+            directions[c] = mesh.cornerVertex(c) == edge.first ? ofEdge[found - set.edges.begin()] : ofEdge[found - set.edges.begin()] * -1.0;
+    }
+    return directions;
 }
 
 }

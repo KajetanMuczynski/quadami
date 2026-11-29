@@ -107,12 +107,15 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
     std::vector<double> periodic(2 * faces, 0.0), certainty(faces, 0.0);
     std::vector<char> locked(faces, 0);
     const std::vector<char> sharpCorners = featureCornerFlags(mesh, sharpEdges);
+    // Research (TODO 5.7): empty unless AUTOREMESHER_GUIDE_FIELD asks for it.
+    const std::vector<Vector3> guideDirections = smoothedGuideDirections(mesh, sharpEdges);
     for (size_t faceIndex = 0; faceIndex < faces; ++faceIndex)
         for (size_t cornerIndex = 3 * faceIndex; cornerIndex < 3 * faceIndex + 3; ++cornerIndex) {
             const size_t oppositeCornerIndex = mesh.oppositeCorner(cornerIndex);
             if (oppositeCornerIndex != SurfaceMesh::npos && !sharpCorners[cornerIndex])
                 continue;
-            const double fieldAngle = kSymmetry * tangentAngle(mesh.edgeVector(cornerIndex), facetBases[faceIndex]);
+            const bool smoothed = !guideDirections.empty() && guideDirections[cornerIndex].lengthSquared() > 0.0;
+            const double fieldAngle = kSymmetry * tangentAngle(smoothed ? guideDirections[cornerIndex] : mesh.edgeVector(cornerIndex), facetBases[faceIndex]);
             periodic[2 * faceIndex] = std::cos(fieldAngle);
             periodic[2 * faceIndex + 1] = std::sin(fieldAngle);
             locked[faceIndex] = 1;

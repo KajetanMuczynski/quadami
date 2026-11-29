@@ -86,13 +86,23 @@ namespace {
     enum EdgeConstraint { ConstraintNone = 0,
         ConstraintU = 1,
         ConstraintV = 2 };
+    // `guideDirection` (research, TODO 5.7, AUTOREMESHER_GUIDE_FIELD=smooth):
+    // the guide's averaged direction at this corner, or null. The edge then
+    // takes the isoline family of that direction, and none where it runs more
+    // than 40 degrees off it (a stub across the guide is not a grid line).
     int edgeConstraint(const SurfaceMesh& mesh, size_t c, const std::vector<Vector3>& field,
-        const std::vector<Vector3>& normals, const std::vector<char>& hardCorners)
+        const std::vector<Vector3>& normals, const std::vector<char>& hardCorners, const Vector3* guideDirection = nullptr)
     {
         if (mesh.oppositeCorner(c) != SurfaceMesh::npos && !hardCorners[c])
             return ConstraintNone;
         const size_t f = mesh.cornerFace(c);
-        const Vector3 edge = unit(mesh.edgeVector(c), Vector3(1, 0, 0));
+        Vector3 edge = unit(mesh.edgeVector(c), Vector3(1, 0, 0));
+        if (nullptr != guideDirection) {
+            const Vector3 along = unit(*guideDirection - normals[f] * Vector3::dotProduct(*guideDirection, normals[f]), edge);
+            if (Vector3::dotProduct(edge, along) < std::cos(40.0 * M_PI / 180.0))
+                return ConstraintNone;
+            edge = along;
+        }
         const Vector3 b = unit(field[f], edge);
         const Vector3 br = unit(Vector3::crossProduct(normals[f], b), Vector3(0, 1, 0));
         const bool alongB = std::acos(std::max(-1.0, std::min(1.0, std::fabs(Vector3::dotProduct(edge, b))))) < 10.0 * M_PI / 180.0;
@@ -338,10 +348,15 @@ namespace {
     // counted in `stuck`, like one whose inner edges all end on guides.
     // Marks the re-rounded corners in `rerounded` (sized by the caller).
     // Returns the number of re-rounded edges.
+    // `guideDirections` (smoothedGuideDirections, empty when off): the guide's
+    // direction read in place of each guide edge's own.
     size_t followGuides(const SurfaceMesh& mesh, const std::vector<Vector3>& field,
-        const std::vector<Vector3>& normals, const std::vector<char>& guide,
+        const std::vector<Vector3>& normals, const std::vector<char>& guide, const std::vector<Vector3>& guideDirections,
         std::vector<int>* rotation, std::vector<char>* rerounded, size_t* guideVertices, size_t* stuck)
     {
+        const auto along = [&](size_t corner) {
+            return !guideDirections.empty() && guideDirections[corner].lengthSquared() > 0.0 ? guideDirections[corner] : mesh.edgeVector(corner);
+        };
         const double quarter = .5 * M_PI;
         const size_t none = SurfaceMesh::npos;
         const auto edgeAngle = [&](size_t face, const Vector3& edge) {
@@ -395,8 +410,8 @@ namespace {
                     continue;
                 // The guide's direction through the vertex, in the frames of
                 // the side's first and last face.
-                const int in = axis(mesh.cornerFace(corners.front()), -mesh.edgeVector(first));
-                const int out = axis(mesh.cornerFace(last), mesh.edgeVector(last));
+                const int in = axis(mesh.cornerFace(corners.front()), -along(first));
+                const int out = axis(mesh.cornerFace(last), along(last));
                 int sum = 0;
                 for (size_t i = 0; i + 1 < corners.size(); ++i)
                     sum += (*rotation)[corners[i]];
@@ -436,14 +451,19 @@ namespace {
         return count;
     }
 
+    // `guideDirections`: smoothedGuideDirections, empty when off.
     std::vector<signed char> computeCornerConstraints(const SurfaceMesh& mesh,
-        const std::vector<Vector3>& field, const std::vector<Vector3>& normals, const std::vector<char>& hardCorners)
+        const std::vector<Vector3>& field, const std::vector<Vector3>& normals, const std::vector<char>& hardCorners,
+        const std::vector<Vector3>& guideDirections)
     {
         const size_t corners = mesh.cornerCount();
         std::vector<signed char> cornerConstraints(corners, ConstraintNone);
         tbb::parallel_for(tbb::blocked_range<size_t>(0, corners), [&](const tbb::blocked_range<size_t>& range) {
-            for (size_t c = range.begin(); c != range.end(); ++c)
-                cornerConstraints[c] = static_cast<signed char>(edgeConstraint(mesh, c, field, normals, hardCorners));
+            for (size_t c = range.begin(); c != range.end(); ++c) {
+                const bool smoothed = !guideDirections.empty() && guideDirections[c].lengthSquared() > 0.0;
+                cornerConstraints[c] = static_cast<signed char>(edgeConstraint(mesh, c, field, normals, hardCorners,
+                    smoothed ? &guideDirections[c] : nullptr));
+            }
         });
         return cornerConstraints;
     }
@@ -1980,16 +2000,18 @@ bool QuadParameterizer::parameterize(const std::vector<Vector3>& vertices,
 
     report(0.14f, "Computing corner rotations");
     std::vector<int> rotation = computeCornerRotations(mesh, result->field, normals);
-    std::vector<signed char> cornerConstraints = computeCornerConstraints(mesh, result->field,
-        normals, hardCorners);
     const std::vector<char> guideCorners = featureCornerFlags(mesh, hardEdges, FeatureEdgeSet::Hard);
+    // Research (TODO 5.7): empty unless AUTOREMESHER_GUIDE_FIELD=smooth.
+    const std::vector<Vector3> guideDirections = smoothedGuideDirections(mesh, hardEdges);
+    std::vector<signed char> cornerConstraints = computeCornerConstraints(mesh, result->field,
+        normals, hardCorners, guideDirections);
     const bool hasGuides = std::find(guideCorners.begin(), guideCorners.end(), 1) != guideCorners.end();
     std::vector<char> followed(corners, 0);
     if (hasGuides) {
         const char* follow = std::getenv("AUTOREMESHER_GUIDE_FOLLOW");
         if (nullptr != follow && std::string("1") == follow) {
             size_t guideVertices = 0, stuck = 0;
-            const size_t turned = followGuides(mesh, result->field, normals, guideCorners, &rotation, &followed,
+            const size_t turned = followGuides(mesh, result->field, normals, guideCorners, guideDirections, &rotation, &followed,
                 &guideVertices, &stuck);
             DiagnosticRecord record("guide_follow");
             record.set("guide_vertices", (double)guideVertices);

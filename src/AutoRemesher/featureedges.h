@@ -165,6 +165,22 @@ FeatureEdgeSet dropSmallClosedLoops(const FeatureEdgeSet& set, const std::vector
 std::vector<char> featureCornerFlags(const SurfaceMesh& mesh, const FeatureEdgeSet& set,
     unsigned char requiredFlags = 0);
 
+// Research (TODO 5.7), AUTOREMESHER_GUIDE_FIELD=smooth: how the field reads
+// a guide (a Hard edge). Off, the field is locked to each guide edge's own
+// direction, and where the chain of T bends by more than 45 degrees at a
+// vertex the 4-symmetric field takes the short way round: a quarter turn, a
+// corner of the grid on the guide (session log 2026-11-29). On, the field,
+// the follow step and the isoline constraints read the guide's direction
+// averaged along its chain instead, so a bend or a stub is not a corner.
+bool guideFieldSmooth();
+
+// Per corner of `mesh` on a guide edge: the guide's direction there, pointing
+// the way the corner's edge runs along the chain: the chain's edge vectors
+// within 2.5 average edges of arc length each way, hat weighted, summed
+// through vertices on exactly two guide edges. Zero at other corners; empty
+// when the switch is off or the set has no guide.
+std::vector<Vector3> smoothedGuideDirections(const SurfaceMesh& mesh, const FeatureEdgeSet& set);
+
 // meshopt_simplify vertex lock bits for the ends of the set's edges: hard
 // edges locked, the others kept by priority.
 std::vector<unsigned char> featureVertexLock(const FeatureEdgeSet& set, size_t vertexCount);
