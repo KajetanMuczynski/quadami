@@ -29,8 +29,8 @@ Blade, runs out of 24 in which no marked line (or piece) is dropped:
 | `mark_turns=0.5` (new switch) | 6 |
 | `mark_turns=1.0` | 19 |
 
-Whole model, runs out of 12 with all 4 blade lines kept: master 2; input cut at the turns 12; `mark_turns=0.5` 2
-(one more run kept them at 20,000); `mark_turns=1.0` 8. Folded faces per run, whole model: master 0-4 (mean 0.9),
+Whole model, runs out of 12 with all 4 blade lines kept: master 2; input cut at the turns 12; `mark_turns=0.5` 2;
+`mark_turns=1.0` 8. Folded faces per run, whole model: master 0-4 (mean 0.9),
 input cut 0-4 (mean 2.0), `mark_turns=1.0` 0-3 (mean 1.1).
 
 Copied Sharp marks at 5,000 quads (PR #205's copy; share of their length farther than 0.25 quad edges from the
