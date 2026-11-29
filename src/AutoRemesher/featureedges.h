@@ -136,6 +136,19 @@ constexpr double kFoldNormalAngleDegrees = 170.0;
 FeatureEdgeSet yieldCreasesToGuides(const FeatureEdgeSet& set, const std::vector<Vector3>& vertices,
     double reach, double maxDegrees, size_t* yielded = nullptr);
 
+// Research (TODO 5.7, AUTOREMESHER_MARK_TURNS=<quad edges>): `set` (T's)
+// with its hard edges within `radius` along the line of a turn of that line
+// by more than `turnDegrees` no longer hard. A marked line that turns
+// sharply folds the map at some of its turns, and a few folded faces make
+// the fold fallback drop every marked line of the island (a blade with 4
+// lines and 63 turns over 45 degrees: all lines kept in 2 of 24 runs; with
+// the marks cut at the turns on the input, 22 of 24). A released edge that
+// passes the sharp test on T stays in the set as a detected crease.
+// `released` counts the released edges.
+FeatureEdgeSet releaseGuideTurns(const FeatureEdgeSet& set, const std::vector<Vector3>& vertices,
+    const std::vector<std::vector<size_t>>& triangles, double radius, double turnDegrees,
+    double sharpEdgeDegrees, size_t* released = nullptr);
+
 FeatureEdgeSet filterDetectedChains(const FeatureEdgeSet& set,
     const std::vector<Vector3>& vertices,
     const std::vector<std::vector<size_t>>& triangles,

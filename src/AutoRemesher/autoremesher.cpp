@@ -45,11 +45,11 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
-#include <random>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <queue>
+#include <random>
 #include <set>
 #include <sstream>
 // Qt defines `emit` as a macro, which collides with TBB profiling.h's `void emit()`.
@@ -2448,6 +2448,17 @@ bool AutoRemesher::remeshIslands()
                 run.features.set("guide_yielded_edges", (double)yielded);
             }
         }
+        {
+            // Research (TODO 5.7): AUTOREMESHER_MARK_TURNS=<quad edges>
+            // releases the marked edges that near a sharp turn of their line.
+            const char* turns = std::getenv("AUTOREMESHER_MARK_TURNS");
+            if (nullptr != turns && std::atof(turns) > 0.0) {
+                size_t released = 0;
+                run.isotropicFeatureEdges = releaseGuideTurns(run.isotropicFeatureEdges, ctx.vertices, ctx.triangles,
+                    std::atof(turns) * h, 45.0, ctx.sharpEdgeDegrees, &released);
+                run.features.set("mark_turn_released_edges", (double)released);
+            }
+        }
         run.features.set("set_t_edges", (double)run.isotropicFeatureEdges.size());
         run.features.set("set_t_length_rel_h", featureEdgeLength(run.isotropicFeatureEdges, ctx.vertices) / h);
         ctx.isotropicMarkedEdgeCount = (size_t)std::count_if(run.isotropicFeatureEdges.flags.begin(),
@@ -3055,7 +3066,7 @@ bool AutoRemesher::remeshIslands()
     std::vector<size_t> markedChainCounts(islandContexes.size(), 0);
     std::vector<size_t> markedChainsDropped(islandContexes.size(), 0);
     // Research: why the fallback decided as it did (-1: not reached).
-    std::vector<std::array<double, 6>> markedFallbackWhy(islandContexes.size(), {{-1, -1, -1, -1, -1, -1}});
+    std::vector<std::array<double, 6>> markedFallbackWhy(islandContexes.size(), { { -1, -1, -1, -1, -1, -1 } });
     // Research (--experiment guide_keep=1): before the marks are dropped,
     // (1) an unfaithful marked run is run again without T's sharp edges,
     // the remedy the sharp-edge pass below would apply to it while keeping
@@ -3142,8 +3153,7 @@ bool AutoRemesher::remeshIslands()
                         }
                         if (perturb && draw > 0 && guideRetryJitter > 0.0) {
                             std::mt19937 bits(0x9e3779b9u + (uint32_t)i + 0x85ebca6bu * draw);
-                            const double reach = guideRetryJitter * (islandContexes[i].targetQuadCount > 0.0
-                                ? std::sqrt(islandContexes[i].area / islandContexes[i].targetQuadCount) : 0.0);
+                            const double reach = guideRetryJitter * (islandContexes[i].targetQuadCount > 0.0 ? std::sqrt(islandContexes[i].area / islandContexes[i].targetQuadCount) : 0.0);
                             for (auto& v : mctx.vertices)
                                 for (size_t k = 0; k < 3; ++k)
                                     v[k] += reach * ((double)(bits() >> 8) / 8388608.0 - 1.0);
@@ -3171,11 +3181,11 @@ bool AutoRemesher::remeshIslands()
                                 ++degree[islandContexes[i].markedEdges[e].first];
                                 ++degree[islandContexes[i].markedEdges[e].second];
                             }
-                            closedChain = closedChain || (chain.size() >= 3 && std::all_of(degree.begin(), degree.end(),
-                                [](const std::pair<const size_t, int>& d) { return 2 == d.second; }));
+                            closedChain = closedChain || (chain.size() >= 3 && std::all_of(degree.begin(), degree.end(), [](const std::pair<const size_t, int>& d) { return 2 == d.second; }));
                         }
                         for (int draw = 1; closedChain && draw < guideRetry
-                             && !(markedFaithful && guideLoopsClosed(islandRuns[i])); ++draw) {
+                            && !(markedFaithful && guideLoopsClosed(islandRuns[i]));
+                            ++draw) {
                             IslandContext mctx;
                             IslandRun mrun;
                             rerunMarked(false, true, mctx, mrun, (uint32_t)draw);
@@ -3258,8 +3268,8 @@ bool AutoRemesher::remeshIslands()
                     bool plainFaithful = false;
                     std::vector<char> plainFlags;
                     const size_t plainBad = badFaces(run, &plainFaithful, ctx, &plainFlags);
-                    markedFallbackWhy[i] = {{(double)markedBad, (double)plainBad, markedFaithful ? 1.0 : 0.0,
-                        plainFaithful ? 1.0 : 0.0, -1, -1}};
+                    markedFallbackWhy[i] = { { (double)markedBad, (double)plainBad, markedFaithful ? 1.0 : 0.0,
+                        plainFaithful ? 1.0 : 0.0, -1, -1 } };
                     bool drop = (plainFaithful && !markedFaithful) || (plainFaithful == markedFaithful && markedBad > plainBad + 2);
                     if (drop && markedFaithful) {
                         const double quadWidth = islandContexes[i].targetQuadCount > 0.0

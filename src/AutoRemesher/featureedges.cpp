@@ -250,6 +250,73 @@ FeatureEdgeSet yieldCreasesToGuides(const FeatureEdgeSet& set, const std::vector
     return kept;
 }
 
+FeatureEdgeSet releaseGuideTurns(const FeatureEdgeSet& set, const std::vector<Vector3>& vertices,
+    const std::vector<std::vector<size_t>>& triangles, double radius, double turnDegrees,
+    double sharpEdgeDegrees, size_t* released)
+{
+    if (nullptr != released)
+        *released = 0;
+    std::unordered_map<size_t, std::vector<size_t>> at;
+    for (size_t e = 0; e < set.size(); ++e) {
+        if (set.flags[e] & FeatureEdgeSet::Hard) {
+            at[set.edges[e].first].push_back(e);
+            at[set.edges[e].second].push_back(e);
+        }
+    }
+    if (at.empty())
+        return set;
+    const auto otherEnd = [&set](size_t e, size_t vertex) {
+        return set.edges[e].first == vertex ? set.edges[e].second : set.edges[e].first;
+    };
+    const double maximumDot = std::cos(turnDegrees * M_PI / 180.0);
+    std::vector<char> release(set.size(), 0);
+    for (const auto& item : at) {
+        if (2 != item.second.size())
+            continue;
+        const size_t vertex = item.first;
+        const Vector3 in = (vertices[vertex] - vertices[otherEnd(item.second[0], vertex)]).normalized();
+        const Vector3 out = (vertices[otherEnd(item.second[1], vertex)] - vertices[vertex]).normalized();
+        if (Vector3::dotProduct(in, out) >= maximumDot)
+            continue;
+        // Both ways along the line, every edge that starts within the radius.
+        for (const size_t first : item.second) {
+            size_t edge = first, from = vertex;
+            double arc = 0.0;
+            while (arc < radius && !release[edge]) {
+                release[edge] = 1;
+                const size_t to = otherEnd(edge, from);
+                arc += (vertices[to] - vertices[from]).length();
+                const auto next = at.find(to);
+                if (next == at.end() || 2 != next->second.size())
+                    break;
+                edge = next->second[0] == edge ? next->second[1] : next->second[0];
+                from = to;
+            }
+        }
+    }
+    if (std::none_of(release.begin(), release.end(), [](char r) { return 0 != r; }))
+        return set;
+    const FeatureEdgeSet classified = sharpEdgesEnabled(sharpEdgeDegrees)
+        ? classifySharpEdges(vertices, triangles, sharpEdgeDegrees)
+        : FeatureEdgeSet();
+    FeatureEdgeSet kept;
+    for (size_t e = 0; e < set.size(); ++e) {
+        if (!release[e]) {
+            kept.edges.push_back(set.edges[e]);
+            kept.flags.push_back(set.flags[e]);
+            continue;
+        }
+        if (nullptr != released)
+            ++*released;
+        if (classified.contains(set.edges[e].first, set.edges[e].second)) {
+            kept.edges.push_back(set.edges[e]);
+            kept.flags.push_back((unsigned char)(set.flags[e] & ~FeatureEdgeSet::Hard));
+        }
+    }
+    kept.normalize();
+    return kept;
+}
+
 FeatureEdgeSet filterDetectedChains(const FeatureEdgeSet& set,
     const std::vector<Vector3>& vertices,
     const std::vector<std::vector<size_t>>& triangles,
