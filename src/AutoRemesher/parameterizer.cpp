@@ -27,6 +27,8 @@
 #include <AutoRemesher/SingularitySimplifier>
 #include <AutoRemesher/SurfaceMesh>
 #include <algorithm>
+#include <cstdlib>
+#include <string>
 #include <cmath>
 #include <iostream>
 #include <tbb/blocked_range.h>
@@ -356,7 +358,9 @@ bool Parameterizer::parameterize()
     }
 
     SingularitySimplifier simplifier(topology, &field);
-    if (m_singularitySimplification) {
+    // Research (TODO 5.7): AUTOREMESHER_CONE_SIMPLIFY=off skips the pass.
+    const char* coneSimplify = std::getenv("AUTOREMESHER_CONE_SIMPLIFY");
+    if (m_singularitySimplification && !(nullptr != coneSimplify && std::string("off") == coneSimplify)) {
         report(0.17f, "Simplifying singularities");
         simplifier.setFeatureEdges(featureEdges);
         simplifier.setMaximumPairDistance(m_maximumSingularityPairDistance);

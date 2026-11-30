@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <string>
 #include <deque>
 #include <iostream>
 #include <set>
@@ -495,6 +496,35 @@ void SingularitySimplifier::simplify()
         if (i)
             m_singularityCountBefore++;
     m_singularityCountAfter = m_singularityCountBefore;
+    // Research (TODO 5.7): AUTOREMESHER_CONE_KEEP=corners keeps a cone that
+    // sits on a corner of the feature set (three or more set edges, or two
+    // that turn by more than 30 degrees), =creases one on any set vertex.
+    // A crease that turns needs the cone at its corner: on a 0.45 high band
+    // the field has exactly one cone per corner, and the pairs across the
+    // wall (one at the upper, one at the lower outline) were cancelled.
+    std::vector<char> kept(m_mesh.vertexCount(), 0);
+    {
+        const char* keep = std::getenv("AUTOREMESHER_CONE_KEEP");
+        if (nullptr != keep && nullptr != m_sharpEdges) {
+            const bool everySetVertex = std::string("creases") == keep;
+            std::vector<std::vector<size_t>> around(m_mesh.vertexCount());
+            for (const auto& edge : m_sharpEdges->edges) {
+                around[edge.first].push_back(edge.second);
+                around[edge.second].push_back(edge.first);
+            }
+            for (size_t v = 0; v < around.size(); ++v) {
+                if (around[v].empty())
+                    continue;
+                if (everySetVertex || around[v].size() >= 3) {
+                    kept[v] = 1;
+                } else if (2 == around[v].size()) {
+                    const Vector3 in = (m_mesh.position(v) - m_mesh.position(around[v][0])).normalized();
+                    const Vector3 out = (m_mesh.position(around[v][1]) - m_mesh.position(v)).normalized();
+                    kept[v] = Vector3::dotProduct(in, out) < std::cos(30.0 * M_PI / 180.0);
+                }
+            }
+        }
+    }
     Workspace work(m_mesh);
     for (size_t round = 0; round < m_maximumRounds; ++round) {
         const auto charges = vertexCharges();
@@ -520,7 +550,7 @@ void SingularitySimplifier::simplify()
         };
         std::vector<Candidate> candidates;
         std::set<std::pair<size_t, size_t>> seen;
-        auto consider = [&](size_t a, size_t b, size_t d) {if(a==b||d>m_maximumPairDistance||charges[singular[a]]+charges[singular[b]]!=0)return;auto key=std::minmax(a,b);if(seen.insert(key).second)candidates.push_back({key.first,key.second,d}); };
+        auto consider = [&](size_t a, size_t b, size_t d) {if(a==b||d>m_maximumPairDistance||charges[singular[a]]+charges[singular[b]]!=0||kept[singular[a]]||kept[singular[b]])return;auto key=std::minmax(a,b);if(seen.insert(key).second)candidates.push_back({key.first,key.second,d}); };
         for (const auto& e : encounters)
             consider(e.first, e.second, 0);
         while (!queue.empty()) {
