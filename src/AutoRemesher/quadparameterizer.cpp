@@ -1760,6 +1760,10 @@ namespace {
             record.set("newly_fixed", (double)stats.newlyFixed);
             record.set("max_rounding_shift", stats.maximumRoundingShift);
             record.set("mean_rounding_shift", stats.meanRoundingShift);
+            if (stats.lookaheadTried > 0) {
+                record.set("lookahead_tried", (double)stats.lookaheadTried);
+                record.set("lookahead_switched", (double)stats.lookaheadSwitched);
+            }
             appendSolveStats(&record, "solve", stats.solve);
             diagnostics->push_back(std::move(record));
             result->set("iterations", (double)iterations);

@@ -118,6 +118,10 @@ public:
         size_t newlyFixed = 0;
         double maximumRoundingShift = 0.0;
         double meanRoundingShift = 0.0;
+        // Research: far-from-lattice integers tried at the other lattice
+        // value, and how many of them stayed there (lower energy).
+        size_t lookaheadTried = 0;
+        size_t lookaheadSwitched = 0;
         ConstrainedLeastSquares::SolveStats solve;
     };
     const IterationStats& lastIterationStats() const
@@ -240,6 +244,10 @@ private:
     size_t m_iterationCount = 0;
     // Integers fixed per rounding pass besides the nearly integral ones.
     size_t m_roundingBatch = 0;
+    // Research (TODO 5.7, AUTOREMESHER_ROUND_LOOKAHEAD): the integers of the
+    // last batch that were far from their lattice, with the lattice value
+    // on the other side of the relaxed one.
+    std::vector<std::pair<size_t, double>> m_uncertain;
     size_t m_droppedConstraintCount = 0;
     size_t m_eliminationNonZeros = 0;
     bool m_eliminationOverBudget = false;

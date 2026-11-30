@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 namespace AutoRemesher {
@@ -569,12 +570,25 @@ void MixedIntegerLeastSquares::fixNextBatch(IterationStats* stats)
     if (0 == m_roundingBatch)
         m_roundingBatch = std::max<size_t>(1, (candidates.size() - nearly + roundingBatches - 1) / roundingBatches);
     const size_t batch = nearly + m_roundingBatch;
+    // Research (TODO 5.7): AUTOREMESHER_ROUND_LOOKAHEAD=<fraction of the
+    // period>. An integer fixed from farther than that is close to a coin
+    // flip; solveIteration() then also tries the lattice value on the other
+    // side and keeps the one with the lower energy.
+    const char* lookahead = std::getenv("AUTOREMESHER_ROUND_LOOKAHEAD");
+    const double uncertainFrom = nullptr != lookahead ? std::atof(lookahead) : 0.0;
+    m_uncertain.clear();
     for (size_t k = 0; k < candidates.size(); ++k) {
         if (k >= batch)
             break;
         const size_t i = candidates[k].second;
         m_fixed[i] = true;
         m_fixedValue[i] = target(i);
+        if (uncertainFrom > 0.0 && candidates[k].first >= uncertainFrom) {
+            const double period = double(m_period[i]);
+            const double other = m_fixedValue[i] + (m_values[i] > m_fixedValue[i] ? period : -period);
+            if (other >= m_lower[i])
+                m_uncertain.push_back({ i, other });
+        }
         const double shift = candidates[k].first * m_period[i];
         ++stats->newlyFixed;
         stats->maximumRoundingShift = std::max(stats->maximumRoundingShift, shift);
@@ -629,6 +643,35 @@ bool MixedIntegerLeastSquares::solveIteration()
     }
     const bool solved = m_system->solve(&m_values);
     stats.solve = m_system->lastSolveStats();
+    if (solved && !m_uncertain.empty()) {
+        // Farthest from the lattice first (they were appended nearest first).
+        const auto fixedList = [this] {
+            std::vector<std::pair<size_t, double>> fixed;
+            for (size_t i = 0; i < m_kernelSize; ++i)
+                if (m_fixed[i])
+                    fixed.push_back({ i, m_fixedValue[i] });
+            return fixed;
+        };
+        double best = energy();
+        std::vector<double> accepted = m_values;
+        for (size_t k = m_uncertain.size(); k-- > 0;) {
+            const size_t i = m_uncertain[k].first;
+            const double kept = m_fixedValue[i];
+            m_fixedValue[i] = m_uncertain[k].second;
+            m_system->fixVariables(fixedList());
+            ++stats.lookaheadTried;
+            if (m_system->solve(&m_values) && energy() < best * (1.0 - 1e-9)) {
+                best = energy();
+                accepted = m_values;
+                ++stats.lookaheadSwitched;
+            } else {
+                m_fixedValue[i] = kept;
+            }
+        }
+        m_system->fixVariables(fixedList());
+        m_values = accepted;
+        m_uncertain.clear();
+    }
     return solved;
 }
 
