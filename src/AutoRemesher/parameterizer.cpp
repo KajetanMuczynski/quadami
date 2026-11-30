@@ -132,18 +132,31 @@ std::vector<double> Parameterizer::computeFaceScalingField(const std::vector<Vec
     if (m_adaptivity <= 0.0 || vertices.empty())
         return faceScaling;
 
+    // Research (TODO 5.7): AUTOREMESHER_SIZE_CREASES=ignore leaves the
+    // normal jump across the feature set out of the curvature. A crease is
+    // followed by the field, not by smaller quads; as curvature it asks for
+    // the smallest size on the triangles at the crease and the largest one
+    // triangle away, and where a crease turns the map of that size flips.
+    std::vector<char> onSet(vertices.size(), 0);
+    {
+        const char* creases = std::getenv("AUTOREMESHER_SIZE_CREASES");
+        if (nullptr != creases && std::string("ignore") == creases && nullptr != m_featureEdges) {
+            for (const auto& edge : m_featureEdges->edges)
+                onSet[edge.first] = onSet[edge.second] = 1;
+        }
+    }
     std::vector<double> vertexCurvature(vertices.size(), 0.0);
     tbb::parallel_for(tbb::blocked_range<size_t>(0, vertices.size()),
         [&](const tbb::blocked_range<size_t>& range) {
             for (size_t v = range.begin(); v != range.end(); ++v) {
                 const auto& facesAroundVertex = faceAroundVertexMap[v];
-                if (facesAroundVertex.empty())
+                if (facesAroundVertex.empty() || onSet[v])
                     continue;
                 const auto& normalV = vertexNormals[v];
                 double maxCurvature = 0.0;
                 for (const auto& faceIndex : facesAroundVertex) {
                     for (const auto& u : triangles[faceIndex]) {
-                        if (u == v)
+                        if (u == v || onSet[u])
                             continue;
                         double distance = (vertices[u] - vertices[v]).length();
                         if (distance <= 0.0)
@@ -161,6 +174,21 @@ std::vector<double> Parameterizer::computeFaceScalingField(const std::vector<Vec
                 vertexCurvature[v] = maxCurvature;
             }
         });
+
+    // A vertex of the set takes the mean of its neighbours off the set.
+    for (size_t v = 0; v < vertices.size(); ++v) {
+        if (!onSet[v])
+            continue;
+        double sum = 0.0;
+        size_t count = 0;
+        for (const auto& faceIndex : faceAroundVertexMap[v])
+            for (const auto& u : triangles[faceIndex])
+                if (!onSet[u]) {
+                    sum += vertexCurvature[u];
+                    ++count;
+                }
+        vertexCurvature[v] = count > 0 ? sum / (double)count : 0.0;
+    }
 
     double sumCurvature = 0.0;
     for (const auto& it : vertexCurvature)
