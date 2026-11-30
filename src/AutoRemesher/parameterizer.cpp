@@ -143,7 +143,7 @@ std::vector<double> Parameterizer::computeFaceScalingField(const std::vector<Vec
     std::vector<char> onSet(vertices.size(), 0);
     {
         const char* creases = std::getenv("AUTOREMESHER_SIZE_CREASES");
-        if (nullptr != creases && std::string("ignore") == creases && nullptr != m_featureEdges) {
+        if (nullptr != creases && (std::string("ignore") == creases || std::string("line") == creases) && nullptr != m_featureEdges) {
             for (const auto& edge : m_featureEdges->edges)
                 onSet[edge.first] = onSet[edge.second] = 1;
         }
@@ -179,18 +179,48 @@ std::vector<double> Parameterizer::computeFaceScalingField(const std::vector<Vec
         });
 
     // A vertex of the set takes the mean of its neighbours off the set.
+    // With AUTOREMESHER_SIZE_CREASES=line it takes their largest value or,
+    // if larger, the curvature of the crease as a curve (its turn at the
+    // vertex over the edge length; a turn over 45 degrees is a corner, not
+    // curvature): a round crease, like the rim of a hole, needs quads small
+    // enough to follow it, a straight one does not.
+    const bool lineCurvature = nullptr != std::getenv("AUTOREMESHER_SIZE_CREASES")
+        && std::string("line") == std::getenv("AUTOREMESHER_SIZE_CREASES") && nullptr != m_featureEdges;
+    std::vector<std::vector<size_t>> setAround;
+    if (lineCurvature) {
+        setAround.resize(vertices.size());
+        for (const auto& edge : m_featureEdges->edges) {
+            setAround[edge.first].push_back(edge.second);
+            setAround[edge.second].push_back(edge.first);
+        }
+    }
     for (size_t v = 0; v < vertices.size(); ++v) {
         if (!onSet[v])
             continue;
-        double sum = 0.0;
+        double sum = 0.0, largest = 0.0;
         size_t count = 0;
         for (const auto& faceIndex : faceAroundVertexMap[v])
             for (const auto& u : triangles[faceIndex])
                 if (!onSet[u]) {
                     sum += vertexCurvature[u];
+                    largest = std::max(largest, vertexCurvature[u]);
                     ++count;
                 }
         vertexCurvature[v] = count > 0 ? sum / (double)count : 0.0;
+        if (lineCurvature) {
+            vertexCurvature[v] = largest;
+            if (2 == setAround[v].size()) {
+                const Vector3 in = vertices[v] - vertices[setAround[v][0]];
+                const Vector3 out = vertices[setAround[v][1]] - vertices[v];
+                const double length = 0.5 * (in.length() + out.length());
+                if (length > 0.0) {
+                    const double cosine = std::max(-1.0, std::min(1.0, Vector3::dotProduct(in.normalized(), out.normalized())));
+                    const double turn = std::acos(cosine);
+                    if (turn <= 45.0 * M_PI / 180.0)
+                        vertexCurvature[v] = std::max(vertexCurvature[v], turn / length);
+                }
+            }
+        }
     }
 
     double sumCurvature = 0.0;
