@@ -27,6 +27,9 @@
 #include <AutoRemesher/SingularitySimplifier>
 #include <AutoRemesher/SurfaceMesh>
 #include <algorithm>
+#include <functional>
+#include <limits>
+#include <queue>
 #include <cstdlib>
 #include <string>
 #include <cmath>
@@ -218,6 +221,49 @@ std::vector<double> Parameterizer::computeFaceScalingField(const std::vector<Vec
                 faceScaling[i] = multiplier;
             }
         });
+
+    // Research (TODO 5.7): AUTOREMESHER_SIZE_GRADE=<G> limits how fast the
+    // size may grow away from where it is small: by G base quad edges per
+    // base quad edge of distance along the mesh. The curvature above makes a
+    // step from the smallest to the largest size over one triangle at every
+    // crease; where a crease turns, the map of that step flips.
+    {
+        const char* grade = std::getenv("AUTOREMESHER_SIZE_GRADE");
+        const double growth = nullptr != grade ? std::atof(grade) : 0.0;
+        const double baseEdge = m_scaling * baseEdgeLength(faceAreas, 0.0);
+        if (growth > 0.0 && baseEdge > 0.0) {
+            std::vector<double> size(vertices.size(), std::numeric_limits<double>::max());
+            for (size_t i = 0; i < triangles.size(); ++i)
+                for (const auto& v : triangles[i])
+                    size[v] = std::min(size[v], faceScaling[i]);
+            typedef std::pair<double, size_t> Entry;
+            std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
+            for (size_t v = 0; v < size.size(); ++v)
+                if (size[v] < std::numeric_limits<double>::max())
+                    queue.push({ size[v], v });
+            while (!queue.empty()) {
+                const Entry entry = queue.top();
+                queue.pop();
+                const size_t v = entry.second;
+                if (entry.first > size[v])
+                    continue;
+                for (const auto& faceIndex : faceAroundVertexMap[v])
+                    for (const auto& u : triangles[faceIndex]) {
+                        const double reached = size[v] + growth * (vertices[u] - vertices[v]).length() / baseEdge;
+                        if (reached < size[u]) {
+                            size[u] = reached;
+                            queue.push({ reached, u });
+                        }
+                    }
+            }
+            for (size_t i = 0; i < triangles.size(); ++i) {
+                double sum = 0.0;
+                for (const auto& v : triangles[i])
+                    sum += size[v];
+                faceScaling[i] = sum / (double)triangles[i].size();
+            }
+        }
+    }
 
     // The field only says where quads are smaller or larger than average;
     // the base quad edge alone sets how many there are. A face of area A with
