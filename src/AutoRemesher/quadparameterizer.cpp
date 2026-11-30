@@ -1598,8 +1598,12 @@ namespace {
         const char* separationMode = std::getenv("AUTOREMESHER_GUIDE_SEPARATION");
         const bool separate = nullptr != separationMode && std::string("1") == separationMode && !separations.empty();
         MixedIntegerLeastSquares s(variables + (separate ? separations.size() : 0));
+        // Research (TODO 5.7): AUTOREMESHER_COVER_PERIOD=<p> replaces the
+        // period 2 of the translations (1: any integer; 4: an extreme).
+        const char* coverPeriod = std::getenv("AUTOREMESHER_COVER_PERIOD");
+        const int translationPeriod = nullptr != coverPeriod && std::atoi(coverPeriod) > 0 ? std::atoi(coverPeriod) : 2;
         for (size_t t = 0; t < 2 * corners; ++t)
-            s.setVariablePeriod(uvVariables + t, 2);
+            s.setVariablePeriod(uvVariables + t, translationPeriod);
         const auto separationValue = [&](const GuideSeparation& separation) {
             double value = 0.0;
             for (const auto& term : separation.row)
@@ -1780,7 +1784,9 @@ namespace {
         // Rounding converges well short of the cap, so spread the fraction over
         // the passes it is expected to take and clamp instead of pacing it
         // against the cap and barely moving.
-        const size_t maximumIterations = 100;
+        // Research: AUTOREMESHER_ROUND_BATCHES may ask for more passes than 100.
+        const char* roundBatches = std::getenv("AUTOREMESHER_ROUND_BATCHES");
+        const size_t maximumIterations = std::max<size_t>(100, nullptr != roundBatches ? 4 * (size_t)std::max(0, std::atoi(roundBatches)) + 8 : 0);
         const size_t expectedIterations = 1 + MixedIntegerLeastSquares::expectedRoundingPasses();
         size_t iterations = 0;
         for (size_t iteration = 0; iteration < maximumIterations; ++iteration) {

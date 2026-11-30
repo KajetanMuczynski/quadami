@@ -24,6 +24,10 @@
 #include <AutoRemesher/MixedIntegerLeastSquares>
 
 #include <algorithm>
+#include <iostream>
+#include <string>
+#include <array>
+#include <map>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -551,12 +555,33 @@ void MixedIntegerLeastSquares::fixNextBatch(IterationStats* stats)
         ++m_raisedToBound;
         ++stats->newlyFixed;
     }
+    // Research (TODO 5.7), all off by default:
+    // AUTOREMESHER_ROUND_BATCHES=<n> replaces the 10 batches (1: everything
+    // after one relaxed solve; a large n: one integer per solve).
+    // AUTOREMESHER_ROUND_ORDER=smallfirst|largefirst fixes the integers of the
+    // smallest (largest) period before all others, whatever their distance.
+    // AUTOREMESHER_ROUND_DEBUG=1 prints, per pass and period, how far the
+    // integers fixed in it were from their lattice and how far their fixed
+    // value is from the relaxed solution before any rounding.
+    const char* orderMode = std::getenv("AUTOREMESHER_ROUND_ORDER");
+    const int order = nullptr == orderMode ? 0 : (std::string("smallfirst") == orderMode ? 1 : (std::string("largefirst") == orderMode ? -1 : 0));
+    const bool debug = nullptr != std::getenv("AUTOREMESHER_ROUND_DEBUG");
+    if (m_relaxedValues.empty())
+        m_relaxedValues = m_values;
+    int smallestPeriod = std::numeric_limits<int>::max(), largestPeriod = 0;
+    for (size_t i = 0; i < m_kernelSize; ++i)
+        if (m_period[i] > 0 && !m_fixed[i]) {
+            smallestPeriod = std::min(smallestPeriod, m_period[i]);
+            largestPeriod = std::max(largestPeriod, m_period[i]);
+        }
     std::vector<std::pair<double, size_t>> candidates;
     for (size_t i = 0; i < m_kernelSize; ++i) {
         if (m_period[i] <= 0 || m_fixed[i])
             continue;
         const double x = m_values[i] / m_period[i];
-        candidates.push_back({ std::fabs(x - std::round(x)), i });
+        const bool later = (order > 0 && m_period[i] != smallestPeriod) || (order < 0 && m_period[i] != largestPeriod);
+        // Fractions lie in [0, 0.5]: one more puts a variable behind all of the preferred period.
+        candidates.push_back({ std::fabs(x - std::round(x)) + (later ? 1.0 : 0.0), i });
     }
     if (candidates.empty()) {
         if (stats->newlyFixed > 0)
@@ -567,8 +592,12 @@ void MixedIntegerLeastSquares::fixNextBatch(IterationStats* stats)
     size_t nearly = 0;
     while (nearly < candidates.size() && candidates[nearly].first <= nearlyIntegral)
         ++nearly;
-    if (0 == m_roundingBatch)
-        m_roundingBatch = std::max<size_t>(1, (candidates.size() - nearly + roundingBatches - 1) / roundingBatches);
+    if (0 == m_roundingBatch) {
+        const char* batches = std::getenv("AUTOREMESHER_ROUND_BATCHES");
+        const size_t passes = nullptr != batches && std::atoi(batches) > 0 ? (size_t)std::atoi(batches) : roundingBatches;
+        m_roundingBatch = std::max<size_t>(1, (candidates.size() - nearly + passes - 1) / passes);
+    }
+    std::map<int, std::array<double, 5>> perPeriod;
     const size_t batch = nearly + m_roundingBatch;
     // Research (TODO 5.7): AUTOREMESHER_ROUND_LOOKAHEAD=<fraction of the
     // period>. An integer fixed from farther than that is close to a coin
@@ -583,18 +612,33 @@ void MixedIntegerLeastSquares::fixNextBatch(IterationStats* stats)
         const size_t i = candidates[k].second;
         m_fixed[i] = true;
         m_fixedValue[i] = target(i);
-        if (uncertainFrom > 0.0 && candidates[k].first >= uncertainFrom) {
+        if (uncertainFrom > 0.0 && (candidates[k].first >= 1.0 ? candidates[k].first - 1.0 : candidates[k].first) >= uncertainFrom) {
             const double period = double(m_period[i]);
             const double other = m_fixedValue[i] + (m_values[i] > m_fixedValue[i] ? period : -period);
             if (other >= m_lower[i])
                 m_uncertain.push_back({ i, other });
         }
-        const double shift = candidates[k].first * m_period[i];
+        const double fraction = candidates[k].first >= 1.0 ? candidates[k].first - 1.0 : candidates[k].first;
+        const double shift = fraction * m_period[i];
+        if (debug) {
+            auto& row = perPeriod[m_period[i]];
+            const double moved = std::fabs(m_fixedValue[i] - (i < m_relaxedValues.size() ? m_relaxedValues[i] : m_values[i]));
+            row[0] += 1.0;
+            row[1] += shift;
+            row[2] = std::max(row[2], shift);
+            row[3] += moved;
+            row[4] = std::max(row[4], moved);
+        }
         ++stats->newlyFixed;
         stats->maximumRoundingShift = std::max(stats->maximumRoundingShift, shift);
         stats->meanRoundingShift += shift;
     }
     stats->meanRoundingShift /= (double)stats->newlyFixed;
+    if (debug)
+        for (const auto& item : perPeriod)
+            std::cerr << "rounding pass " << stats->iteration << " period " << item.first << ": fixed " << item.second[0]
+                      << " from lattice mean " << item.second[1] / item.second[0] << " max " << item.second[2]
+                      << " | from relaxed mean " << item.second[3] / item.second[0] << " max " << item.second[4] << std::endl;
 }
 
 size_t MixedIntegerLeastSquares::expectedRoundingPasses() { return roundingBatches; }

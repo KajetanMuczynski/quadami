@@ -248,6 +248,10 @@ private:
     // last batch that were far from their lattice, with the lattice value
     // on the other side of the relaxed one.
     std::vector<std::pair<size_t, double>> m_uncertain;
+    // Research (AUTOREMESHER_ROUND_DEBUG): the relaxed solution before
+    // anything was fixed, to print how far each integer is from it when
+    // its turn comes.
+    std::vector<double> m_relaxedValues;
     size_t m_droppedConstraintCount = 0;
     size_t m_eliminationNonZeros = 0;
     bool m_eliminationOverBudget = false;
