@@ -2,7 +2,7 @@
 - Repos/commits: exp/guide-ring-cycles 7ece7d0 (switches `round_lookahead`, `size_grade`; off by default); baseline
   master 76a81ac. Follows `2026-11-30-turning-crease-size-field.md`.
 - Asked (Kajetan): check what happens on the axe instead of guessing; run the full check of the size fix.
-- Runs: `ab.py run`, plain + 5 one-ulp replicates. Predictions were written before each test; four of five failed.
+- Runs: `ab.py run`, plain + 5 one-ulp replicates. Predictions were written before each of the three tests (lane, lookahead, graded size); all three failed.
 
 ## The axe (private; blade alone, its 4 marked lines, 4 targets x 6 inputs = 24 runs)
 Measured [M], marked run with the fold fallback off:
@@ -77,5 +77,5 @@ Other variants, unmarked bands (zigzag folded faces in 36 runs / runs with a fol
 ## What I did not re-check
 - The lane beyond `cad`: plates, primitives, closed, sculpts, external were not compared.
 - Where the rounding flips sit: one run, one picture. Which integers are rounded from far: not instrumented.
-- `round_lookahead` on anything but the axe; its cpu cost (single runs: 1.8-7.7 s against about 2-3 s).
+- `round_lookahead` on anything but the axe; its cpu cost (single runs took 1.8-7.7 s; the baseline was not timed).
 - No fresh worker on any table of today.
