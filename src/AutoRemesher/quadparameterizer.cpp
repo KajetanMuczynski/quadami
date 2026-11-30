@@ -1075,7 +1075,13 @@ namespace {
         const double ratio = expectedCells / cells;
         // Beyond this the map is broken rather than shrunk, and growing it
         // would only multiply the extraction work on a bad map.
-        const double maximumRatio = 4.0;
+        // Research (TODO 5.7): AUTOREMESHER_CELL_RATIO_MAX=<ratio> moves the
+        // bound, and AUTOREMESHER_FLIP_DUMP prints the ratio of every solve
+        // (a superseded run leaves no record).
+        const char* bound = std::getenv("AUTOREMESHER_CELL_RATIO_MAX");
+        const double maximumRatio = nullptr != bound && std::atof(bound) > 1.0 ? std::atof(bound) : 4.0;
+        if (nullptr != std::getenv("AUTOREMESHER_FLIP_DUMP"))
+            std::cerr << "cover cells: expected " << expectedCells << " continuous " << cells << " ratio " << ratio << std::endl;
         if (ratio > maximumRatio || ratio < 1.0 / maximumRatio)
             return ratio;
         s->scaleSolution(std::sqrt(ratio));
