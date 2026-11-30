@@ -40,21 +40,34 @@ outline, `both` the upper and the lower one), runs of 12 with every marked line 
 
 Folded faces in the 12 outputs, master: band0 3; band60 17 / 17; band90 22 / 28; band135 72 / 75.
 
+D. The bands without marks (master), folded faces in the 12 outputs and runs with at least one fold:
+
+| Mesh | folded | runs with a fold | at 2,000 / at 8,000 quads |
+|---|---|---|---|
+| band0 (straight) | 0 | 0 | 0 / 0 |
+| band60 | 16 | 5 | 0 / 16 |
+| band90 | 25 | 7 | 2 / 23 |
+| band135 | 63 | 10 | 6 / 57 |
+
+E. The marked bands with `--sharp-edge=180` (no angle-detected creases), runs of 12 with every line kept,
+master -> this arm: band0 11 -> 11; band60 top 2 -> 7, both 1 -> 1; band90 top 4 -> 8, both 2 -> 3;
+band135 top 7 -> 2, both 2 -> 0. Mixed: no consistent gain.
+
 ## What it shows
+- [M] The turning crease folds on its own: without any mark, master's output of the zigzag bands has folded
+  faces in 5-10 of 12 runs (straight band: 0 of 12), most of them at 8,000 quads. The marks are not the root;
+  they make the fold fallback act on a weakness that is there without them.
 - [M] Yesterday's cause was incomplete. Turns of a marked line within a flat face are harmless: a line with 10
   turns is kept as often as a straight one. The failure needs the line to lie on a crease that turns.
 - [M] That case now has a public, procedural reproduction (band60/90/135): master keeps the lines in 1-7 of 12
   runs against 11 for the straight band. The private model is no longer needed to work on it.
 - [M] `mark_turns=1.0` does no measurable harm on `guides`, `primloops` and `marked`, helps the 60 degree bands
   (2 -> 9, 1 -> 8) and little at 90 and 135. It is not a fix.
-- [I] The outputs of the turning bands carry folded faces on master as well (up to 75 in 12 runs), where the
-  marks were mostly dropped. So the weak spot may be the crease that turns, with or without marks. Not tested:
-  the same bands without marks.
 - [I] Why the switch releases nothing on the flat face (0 edges at 45/60/90): T's chain there has no vertex
   turn over 45 degrees. Not checked in T.
 
 ## What would falsify this
-- The unmarked bands fold as little as the straight band: then the marks, not the creases, are the weak spot.
+- (Tested in D, did not fire: the unmarked bands do fold.)
 - Real hard-surface models with marked creases that turn keep their lines on master.
 - A band with slanted walls (a 49 degree crease, as on the model's rim) behaves like the flat face.
 
@@ -63,5 +76,5 @@ Folded faces in the 12 outputs, master: band0 3; band60 17 / 17; band90 22 / 28;
 - Only upright walls of one height, one piece length (6 edges = 2.3 and 4.5 quad edges), two targets.
 - cpu cost of the switch; the switch together with the guide stack.
 - The sets `turns` and `turnbands` live in the private corpus file; the generator prints the entries (`--set`).
-- Next: the bands without marks and with `--sharp-edge 180`; then where the folds sit on band60 (at the turn
-  vertices or along the walls) before any further fix attempt.
+- Next: where the folds sit on the unmarked bands (at the turn vertices or along the walls), a band with
+  slanted walls, and a fresh worker on these tables, before any further fix attempt.
