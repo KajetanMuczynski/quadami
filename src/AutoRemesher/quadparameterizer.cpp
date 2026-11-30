@@ -29,6 +29,7 @@
 #include <AutoRemesher/Untangler>
 
 #include <algorithm>
+#include <fstream>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -979,6 +980,35 @@ namespace {
         std::cerr << "cover flips: " << stage << " " << count << line.str() << std::endl;
     }
 
+    // Research (TODO 5.7): AUTOREMESHER_COVER_DUMP=<path prefix> writes the
+    // map at each measured stage as <prefix>.<solve>.<stage>: "v x y z" per
+    // vertex, then per face "f a b c  u v u v u v  k k k" (uv and the edge
+    // constraint of its three corners: 0 none, 1 u constant, 2 v constant).
+    void dumpCover(const SurfaceMesh& mesh, const std::vector<double>& uvs,
+        const std::vector<signed char>& cornerConstraints, const char* stage)
+    {
+        const char* prefix = std::getenv("AUTOREMESHER_COVER_DUMP");
+        if (nullptr == prefix)
+            return;
+        static int solve = 0;
+        if (std::string("continuous") == stage)
+            ++solve;
+        std::ofstream out(std::string(prefix) + "." + std::to_string(solve) + "." + stage);
+        out.precision(10);
+        for (size_t v = 0; v < mesh.vertexCount(); ++v)
+            out << "v " << mesh.position(v).x() << " " << mesh.position(v).y() << " " << mesh.position(v).z() << "\n";
+        for (size_t f = 0; f < mesh.faceCount(); ++f) {
+            out << "f";
+            for (size_t c = 3 * f; c < 3 * f + 3; ++c)
+                out << " " << mesh.cornerVertex(c);
+            for (size_t c = 3 * f; c < 3 * f + 3; ++c)
+                out << " " << uvs[2 * c] << " " << uvs[2 * c + 1];
+            for (size_t c = 3 * f; c < 3 * f + 3; ++c)
+                out << " " << (int)cornerConstraints[c];
+            out << "\n";
+        }
+    }
+
     void appendWinding(DiagnosticRecord* record, const std::string& prefix, const Winding& winding)
     {
         record->set(prefix + "_interior_vertices", (double)winding.interiorVertices);
@@ -1780,6 +1810,7 @@ namespace {
                 appendUvOrientation(result, "continuous", measureUvOrientation(uvs));
                 appendWinding(result, "continuous", measureWinding(mesh, rotation, frames, uvs));
                 dumpFlips(mesh, uvs, "continuous");
+                dumpCover(mesh, uvs, cornerConstraints, "continuous");
                 appendSeparations("continuous");
                 if (nullptr != ctx.planFaceEdges) {
                     // sqrt(3D area / uv area): the edge of a unit cell on the face.
@@ -1815,6 +1846,7 @@ namespace {
             result->set("rounded_cells", coverCellArea(mesh, s));
             appendWinding(result, "rounded", measureWinding(mesh, rotation, frames, uvs));
             dumpFlips(mesh, uvs, "rounded");
+            dumpCover(mesh, uvs, cornerConstraints, "rounded");
             appendSeparations("rounded");
             if (separate)
                 result->set("guide_separations_raised", (double)s.raisedToBoundCount());
@@ -1830,6 +1862,7 @@ namespace {
             result->set("untangled_cells", coverCellArea(mesh, s));
             appendWinding(result, "untangled", measureWinding(mesh, rotation, frames, uvs));
             dumpFlips(mesh, uvs, "untangled");
+            dumpCover(mesh, uvs, cornerConstraints, "untangled");
             result->set("untangled_energy", s.energy());
         }
         values->resize(variables);
