@@ -2279,7 +2279,14 @@ bool AutoRemesher::remeshIslands()
             ? m_targetTriangleCount * context.area / totalIslandArea
             : 0.0;
         context.shareQuadCount = 0.5 * shareTriangleCount;
-        const double floorTriangleCount = std::min(minimumIslandTriangleCount, (double)context.triangles.size());
+        // Research (TODO 5.7): AUTOREMESHER_ISLAND_FLOOR=<quads> gives every
+        // island at least that many quads, whatever its own triangle count
+        // (parts of real models at under 50 quads fold 15-50 times more per
+        // quad than at 250).
+        const char* islandFloor = std::getenv("AUTOREMESHER_ISLAND_FLOOR");
+        const double floorTriangleCount = nullptr != islandFloor && std::atof(islandFloor) > 0.0
+            ? 2.0 * std::atof(islandFloor)
+            : std::min(minimumIslandTriangleCount, (double)context.triangles.size());
         if (shareTriangleCount >= floorTriangleCount || context.area <= 0.0) {
             context.targetQuadCount = 0.5 * shareTriangleCount;
             continue;
