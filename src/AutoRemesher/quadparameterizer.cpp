@@ -138,6 +138,10 @@ namespace {
         // many times the cover was solved again for it.
         const std::vector<double>* faceStiffening = nullptr;
         size_t stiffenRound = 0;
+        // Research (TODO 5.7): per corner, the uv step to the next corner the
+        // energy asks for instead of the frame's (the repaired relaxed
+        // cover's own steps, so that cover is the minimum), or null.
+        const std::vector<Vector2>* cornerTargets = nullptr;
     };
 
     void initializeFieldAndNormals(const SurfaceMesh& mesh, const std::vector<Vector3>* guidance,
@@ -1331,7 +1335,8 @@ namespace {
     // variables are (all three on one hard-feature isoline, say) are
     // degenerate by the constraints alone; they are counted, and left out.
     void untangleCover(const SurfaceMesh& mesh, const std::vector<FaceFrame>& frames, size_t rings,
-        MixedIntegerLeastSquares* s, DiagnosticRecord* result, const std::string& prefix = "untangle")
+        MixedIntegerLeastSquares* s, DiagnosticRecord* result, const std::string& prefix = "untangle",
+        size_t patience = 0, size_t iterations = 0)
     {
         const size_t faceCount = mesh.faceCount();
         const size_t coordinates = 2 * mesh.cornerCount();
@@ -1514,6 +1519,10 @@ namespace {
                     options.patience = (size_t)std::max(1, std::atoi(patience));
                 if (const char* most = std::getenv("AUTOREMESHER_UNTANGLE_ITERATIONS"))
                     options.maximumIterations = (size_t)std::max(1, std::atoi(most));
+                if (patience > 0)
+                    options.patience = patience;
+                if (iterations > 0)
+                    options.maximumIterations = iterations;
                 Untangler untangler(variables.size(), options);
                 for (size_t f : componentFaces[component]) {
                     const FaceFrame& frame = frames[f];
@@ -1945,7 +1954,7 @@ namespace {
             expectedCells += faceArea / (frame.su * frame.sv);
             for (size_t l = 0; l < 3; ++l) {
                 size_t c = 3 * f + l, n = mesh.nextCorner(c);
-                const Vector2 target = frame.map(mesh.edgeVector(c));
+                const Vector2 target = nullptr != ctx.cornerTargets ? (*ctx.cornerTargets)[c] : frame.map(mesh.edgeVector(c));
                 const double weight = frame.su * frame.sv * (nullptr != ctx.faceStiffening ? (*ctx.faceStiffening)[f] : 1.0);
                 s.addEnergy(2 * n, 1, 2 * c, -1, target.x(), weight);
                 s.addEnergy(2 * n + 1, 1, 2 * c + 1, -1, target.y(), weight);
@@ -2180,6 +2189,29 @@ namespace {
                         stiffer.stiffenRound = ctx.stiffenRound + 1;
                         return solveQuadCover(stiffer, values, progressHandler, diagnostics, result);
                     }
+                }
+                if (nullptr == ctx.cornerTargets && nullptr != std::getenv("AUTOREMESHER_CONTINUOUS_RETARGET")) {
+                    // Research (TODO 5.7): the relaxed cover is untangled
+                    // over the whole island (patience 60, up to 300 rounds),
+                    // and the cover is built again with that map's own uv
+                    // steps as the energy's targets: the repaired map is then
+                    // the minimum the rounding starts from and is pulled to.
+                    untangleCover(mesh, frames, untangleWholeMap, &s, result, "retarget_untangle", 60, 300);
+                    const std::vector<double> repaired = cornerUvs(s, uvVariables);
+                    size_t badFaces = 0;
+                    for (size_t f = 0; f < mesh.faceCount(); ++f) {
+                        const auto uv = [&](size_t c) { return Vector2(repaired[2 * c], repaired[2 * c + 1]); };
+                        badFaces += Predicates::orient2d(uv(3 * f), uv(3 * f + 1), uv(3 * f + 2)) <= 0;
+                    }
+                    result->set("retarget_bad_faces", (double)badFaces);
+                    std::vector<Vector2> targets(mesh.cornerCount());
+                    for (size_t c = 0; c < mesh.cornerCount(); ++c) {
+                        const size_t n = mesh.nextCorner(c);
+                        targets[c] = Vector2(repaired[2 * n] - repaired[2 * c], repaired[2 * n + 1] - repaired[2 * c + 1]);
+                    }
+                    CoverContext retargeted = ctx;
+                    retargeted.cornerTargets = &targets;
+                    return solveQuadCover(retargeted, values, progressHandler, diagnostics, result);
                 }
                 if (nullptr == ctx.coneSeparationRows && nullptr != std::getenv("AUTOREMESHER_CONE_SEPARATION")) {
                     // The pairs are known only from the relaxed cover, so the
