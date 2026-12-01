@@ -1176,6 +1176,9 @@ namespace {
     const size_t guideSeparationReach = 8;
 
     const size_t untangleRings = 2;
+    // untangleCover()'s `rings` for the whole island instead of the faces
+    // around the bad ones.
+    const size_t untangleWholeMap = std::numeric_limits<size_t>::max();
     const double untangleAlignment = 10.0;
 
     // Untangles the rounded cover where it is inverted. The faces within
@@ -1190,7 +1193,7 @@ namespace {
     // variables are (all three on one hard-feature isoline, say) are
     // degenerate by the constraints alone; they are counted, and left out.
     void untangleCover(const SurfaceMesh& mesh, const std::vector<FaceFrame>& frames, size_t rings,
-        MixedIntegerLeastSquares* s, DiagnosticRecord* result)
+        MixedIntegerLeastSquares* s, DiagnosticRecord* result, const std::string& prefix = "untangle")
     {
         const size_t faceCount = mesh.faceCount();
         const size_t coordinates = 2 * mesh.cornerCount();
@@ -1261,10 +1264,15 @@ namespace {
                 ++seeds;
             }
         }
-        result->set("untangle_seed_faces", (double)seeds);
-        result->set("untangle_pinned_faces", (double)pinnedCount);
+        result->set(prefix + "_seed_faces", (double)seeds);
+        result->set(prefix + "_pinned_faces", (double)pinnedCount);
         if (0 == seeds)
             return;
+        if (rings == untangleWholeMap) {
+            // Every face that is not degenerate by the constraints alone.
+            region.assign(faceCount, 1);
+            rings = 0;
+        }
         std::vector<char> marked(mesh.vertexCount(), 0);
         for (size_t ring = 0; ring <= rings; ++ring) {
             for (size_t f = 0; f < faceCount; ++f)
@@ -1302,9 +1310,9 @@ namespace {
             if (depends && !pinned[f])
                 faces.push_back(f);
         }
-        result->set("untangle_region_faces", (double)regionFaces);
-        result->set("untangle_faces", (double)faces.size());
-        result->set("untangle_variables", (double)variableCount);
+        result->set(prefix + "_region_faces", (double)regionFaces);
+        result->set(prefix + "_faces", (double)faces.size());
+        result->set(prefix + "_variables", (double)variableCount);
         if (0 == variableCount)
             return;
 
@@ -1436,18 +1444,18 @@ namespace {
                     near = near || nearPinned[mesh.cornerVertex(3 * f + l)];
                 leftNearPinned += near;
             }
-            result->set("untangle_left_near_pinned", (double)leftNearPinned);
+            result->set(prefix + "_left_near_pinned", (double)leftNearPinned);
         }
-        result->set("untangle_components", (double)componentFaces.size());
-        result->set("untangle_components_accepted", (double)accepted);
-        result->set("untangle_components_solved", (double)solved);
-        result->set("untangle_largest_component", (double)largest);
-        result->set("untangle_inverted_before", (double)badBefore);
-        result->set("untangle_inverted_after", (double)badAfter);
-        result->set("untangle_min_det_after", minimumDeterminant);
-        result->set("untangle_iterations_max", (double)iterations);
-        result->set("untangle_newton_steps", (double)newtonSteps);
-        result->set("untangle_factorizations", (double)factorizations);
+        result->set(prefix + "_components", (double)componentFaces.size());
+        result->set(prefix + "_components_accepted", (double)accepted);
+        result->set(prefix + "_components_solved", (double)solved);
+        result->set(prefix + "_largest_component", (double)largest);
+        result->set(prefix + "_inverted_before", (double)badBefore);
+        result->set(prefix + "_inverted_after", (double)badAfter);
+        result->set(prefix + "_min_det_after", minimumDeterminant);
+        result->set(prefix + "_iterations_max", (double)iterations);
+        result->set(prefix + "_newton_steps", (double)newtonSteps);
+        result->set(prefix + "_factorizations", (double)factorizations);
     }
 
     // How many rows of quads lie between a guide and a cone next to it
@@ -2016,6 +2024,29 @@ namespace {
                 dumpFlips(mesh, uvs, "continuous");
                 dumpCover(mesh, uvs, cornerConstraints, "continuous");
                 appendSeparations("continuous");
+                if (nullptr != std::getenv("AUTOREMESHER_CONTINUOUS_REPAIR")) {
+                    // Research (TODO 5.7), a measurement only: can the
+                    // untangler make the relaxed cover free of folds, with
+                    // every integer still free? Once around the bad faces
+                    // as after rounding, once over the whole island. The
+                    // cover is put back each time, so the run's result is
+                    // the same with and without the switch.
+                    std::vector<double> relaxed(s.kernelSize());
+                    for (size_t k = 0; k < relaxed.size(); ++k)
+                        relaxed[k] = s.kernelValue(k);
+                    const auto measure = [&](size_t rings, const std::string& name) {
+                        const auto start = std::chrono::steady_clock::now();
+                        untangleCover(mesh, frames, rings, &s, result, name + "_untangle");
+                        result->set(name + "_seconds", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+                        const std::vector<double> repaired = cornerUvs(s, uvVariables);
+                        appendUvOrientation(result, name, measureUvOrientation(repaired));
+                        appendWinding(result, name, measureWinding(mesh, rotation, frames, repaired, name.c_str()));
+                        for (size_t k = 0; k < relaxed.size(); ++k)
+                            s.setKernelValue(k, relaxed[k]);
+                    };
+                    measure(untangleRings, "repaired_local");
+                    measure(untangleWholeMap, "repaired_whole");
+                }
                 if (nullptr != ctx.planFaceEdges) {
                     // sqrt(3D area / uv area): the edge of a unit cell on the face.
                     ctx.planFaceEdges->assign(mesh.faceCount(), 0.0);
