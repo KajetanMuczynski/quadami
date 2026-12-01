@@ -499,6 +499,13 @@ void QuadExtractor::smoothAndCleanUp(bool quiet)
     };
 
     const std::string pass = m_slideCreases ? "slides_" : "plain_";
+    // Research (TODO 5.7): AUTOREMESHER_SKIP_PASS=<name>[,<name>...] leaves
+    // clean-up passes out, by their ledger names.
+    static const std::string skipped = [] {
+        const char* names = std::getenv("AUTOREMESHER_SKIP_PASS");
+        return nullptr != names ? "," + std::string(names) + "," : std::string();
+    }();
+    const auto runs = [&](const char* name) { return skipped.find("," + std::string(name) + ",") == std::string::npos; };
     report(0.31f, "Smoothing and projecting");
     smoothAndProject(5);
     ledger(pass + "smoothed");
@@ -506,13 +513,15 @@ void QuadExtractor::smoothAndCleanUp(bool quiet)
     report(0.44f, "Splitting seven edge faces");
     splitSevenEdgeFaces();
     report(0.45f, "Splitting six edge faces");
-    splitSixEdgeFaces();
+    if (runs("split"))
+        splitSixEdgeFaces();
     ledger(pass + "split");
     // A pentagon is the best place for a triangle to end up, it comes out of the
     // collapse as a quad, so the triangles run first and the merge takes care of
     // whatever pentagons are left over
     report(0.46f, "Cleaning up triangles");
-    cleanupTriangles();
+    if (runs("triangles"))
+        cleanupTriangles();
     ledger(pass + "triangles");
     report(0.53f, "Merging shared five edge faces");
     ProgressHandler mergeProgress;
@@ -521,33 +530,42 @@ void QuadExtractor::smoothAndCleanUp(bool quiet)
             m_progressHandler(0.53f + (0.85f - 0.53f) * fraction, name);
         };
     }
-    mergeSharedFiveEdgeFaces(mergeProgress ? &mergeProgress : nullptr);
+    if (runs("merged"))
+        mergeSharedFiveEdgeFaces(mergeProgress ? &mergeProgress : nullptr);
     ledger(pass + "merged");
     // Runs last, it only reconnects quad pairs, so it wants the triangles and
     // pentagons to have become quads already
     report(0.85f, "Switching high valence edges");
-    switchHighValenceEdges();
+    if (runs("switched"))
+        switchHighValenceEdges();
     ledger(pass + "switched");
     report(0.89f, "Converting triangle and five edge fans");
-    convertTriangleAndFiveEdgeFans();
+    if (runs("fans"))
+        convertTriangleAndFiveEdgeFans();
     ledger(pass + "fans");
     report(0.93f, "Collapsing three valence diagonals");
-    collapseThreeValenceDiagonals();
+    if (runs("diagonals"))
+        collapseThreeValenceDiagonals();
     ledger(pass + "diagonals");
     report(0.95f, "Merging double shared edge quads");
-    mergeDoubleSharedEdgeQuads();
+    if (runs("doubles"))
+        mergeDoubleSharedEdgeQuads();
     ledger(pass + "doubles");
     report(0.96f, "Merging three and five valence triangles");
-    mergeThreeAndFiveValenceTriangles();
+    if (runs("tris35"))
+        mergeThreeAndFiveValenceTriangles();
     ledger(pass + "tris35");
     report(0.97f, "Collapsing three valence corners");
-    collapseThreeValenceCorners();
+    if (runs("corners"))
+        collapseThreeValenceCorners();
     ledger(pass + "corners");
     report(0.98f, "Splitting high valence triangle fans");
-    splitHighValenceTriangleFans();
+    if (runs("highfans"))
+        splitHighValenceTriangleFans();
     ledger(pass + "highfans");
     report(0.99f, "Collapsing three valence edge pairs");
-    collapseThreeValenceEdgePairs();
+    if (runs("edgepairs"))
+        collapseThreeValenceEdgePairs();
     ledger(pass + "edgepairs");
     // The passes since the first sweep can pinch a thin part down to a closed
     // crumb of a few faces (3 on a capsule attached by a thin neck), so the

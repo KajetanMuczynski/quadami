@@ -57,3 +57,24 @@ Runs: Dragon_Flail only (`--only blend_dragon_flail`), plain + 5 replicates, fol
   The folds are DECIDED BY THE MAP AFTER ROUNDING if a or b lowers the final count by 30 % or more (806 or fewer).
   They are NOT if all three stay within 20 % (921 or more) although P1 passed: then the map's bad triangles and the
   folded quads only share a place, and the cause is in how quads are placed at held creases.
+
+## Addendum 2: written after six of the seven step 2 arms were read, before the runs below
+Read so far (Dragon_Flail, 12 runs, folded faces at the end): reference 1,151, `acute_borders` 1,158, control 869,
+wedge release 827, a) better rounding 904, b) stronger untangling 935. P1 at 20,000: 40 % of the raw extraction's
+folded faces are within a quad edge of a bad map triangle (all faces 15 %); 62 % at 5,000 (36 %): neither pass nor
+clear fail. P2 FAILS: the raw count does not order the arms (2,603, 2,787, 2,623, 2,878).
+By island: at 5,000, 97 % of the reference's 801 folded faces are in 14 islands, and most of those are the same
+kind of part: closed rings of 112 input triangles (chain links), 42 to 66 target quads, 89 to 95 % of their area
+thinner than a quad, with all their marked edges already dropped. In the six looked at, a third of the faces end up
+folded, and the count jumps in ONE clean-up pass, `mergeDoubleSharedEdgeQuads` (5 -> 19, 5 -> 19, 9 -> 17, 2 -> 15,
+4 -> 10, 4 -> 11); the raw extraction has 0 to 2. The arms that "helped" shuffled these islands (island 84: 18, 18,
+83, 48, 85, 39 across the arms). At 20,000, 85 % is in two large islands: island 0 (115, untouched by any release,
+24 with better rounding) and island 34 (183).
+New switch, off by default: `skip_pass=<names>` leaves clean-up passes out by their ledger names.
+- `skip_pass=doubles`: PASS (that pass makes the folds on the thin rings) if the folded faces of the islands under
+  100 target quads at 5,000 fall by 60 % or more and the whole 5,000 total by 40 % or more (801 -> 480 or fewer).
+  FAIL if the total falls by less than 15 %. No harm: the 20,000 total within 10 % of 350, non-quads not above the
+  reference's 0 by more than 10.
+- `island_floor=250` (existing switch: every island gets at least 250 quads): the same islands' folded faces fall by
+  60 % or more if being thinner than a quad is the root. It spends quads the user did not ask for, so it is a
+  diagnosis here, not a remedy.
