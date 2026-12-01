@@ -59,3 +59,25 @@ Records per island: nodes, edges, cells, T-junctions, the checks below, time.
 
 ## What part B does not show
 That quantization helps. It only makes the structure parts C and D need.
+
+## Addendum, 2026-12-01 (night), after reading four more papers; written before any code or run
+Source: `2026-12-01-four-papers-read.md`. Lines B1-B5, the sets, the verdict and the rules are unchanged.
+What changes is the construction, where the plan had gaps:
+1. Start points. A closed held loop (marked line or border) with no cone and no crossing on it gets one start
+   point, at its vertex with the lowest index, with four directions (two along the loop, two across). Reason:
+   the plan gave held lines a start point "at each end" and a loop has none; by Eppstein 2008 (lemma 2) a region
+   without irregular vertex may be an annulus, which has no corners and would break B1 and B2 by construction.
+2. Arrivals at the same map distance: head-on, both stop; three or four at one point, all stop; two at a right
+   angle, the handedness rule of Eppstein 2008 section 5. Same-speed advance stays as planned.
+3. The contract's "no bad face" is the exact orientation test on a cleaned COPY of the map (QEx 2013 section 3:
+   rotations rounded, a cone on the fixed point of its transition, coordinates and shifts cut to one binary
+   grid). Orientation zero counts as bad. The copy is used for tracing only, so B5 is untouched. Cutting shifts
+   that are not whole numbers is my extension, not in the paper.
+4. Records, no line: per path its edges in order and what stopped it (part C needs this for Lyon's lemma). The
+   existing report "edges per start point" is read against Eppstein's bound of 8n - 8X edges, which holds for
+   islands with no held line only.
+5. Known before the first run, so that it cannot be discovered later as an excuse:
+   - no paper read proves that a seeded region without cones ends as disks; B1 and B2 are the test;
+   - no paper read specifies how one path is tested against another; that part is our own design;
+   - border stretches not held on a map line stay counted and unexempted, as planned.
+Collision with earlier tests: none. This adds no line, no tolerance and no switch.
