@@ -475,6 +475,96 @@ namespace {
                     smoothed ? &guideDirections[c] : nullptr));
             }
         });
+        if (const char* release = std::getenv("AUTOREMESHER_RELEASE_WEDGES")) {
+            // Research (TODO 5.7): two held edges (hard edges or border)
+            // that meet under `release` degrees, measured over the faces
+            // between them, are too close in direction to be two different
+            // map directions, so they come out on one isoline and the
+            // surface between them has nowhere to go. This lets both go
+            // from the tip outwards, far enough for about a cell and a
+            // half between them (AUTOREMESHER_RELEASE_WEDGE_REACH scales it).
+            const double limit = std::atof(release) * M_PI / 180.0;
+            const char* reachText = std::getenv("AUTOREMESHER_RELEASE_WEDGE_REACH");
+            const double reach = nullptr != reachText && std::atof(reachText) > 0.0 ? std::atof(reachText) : 1.14;
+            const size_t none = SurfaceMesh::npos;
+            const auto held = [&](size_t c) {
+                const size_t opposite = mesh.oppositeCorner(c);
+                return ConstraintNone != cornerConstraints[c] || (none != opposite && ConstraintNone != cornerConstraints[opposite]);
+            };
+            // The half-edge from a to b, or the one from b to a at a border.
+            const auto halfEdge = [&](size_t a, size_t b) {
+                for (const size_t c : mesh.cornersAroundVertex(a))
+                    if (mesh.cornerVertex(c) == a && mesh.cornerVertex(mesh.nextCorner(c)) == b)
+                        return c;
+                for (const size_t c : mesh.cornersAroundVertex(b))
+                    if (mesh.cornerVertex(c) == b && mesh.cornerVertex(mesh.nextCorner(c)) == a)
+                        return c;
+                return none;
+            };
+            const auto heldNeighbours = [&](size_t v) {
+                std::vector<size_t> neighbours;
+                for (const size_t c : mesh.cornersAroundVertex(v)) {
+                    if (mesh.cornerVertex(c) != v)
+                        continue;
+                    if (held(c))
+                        neighbours.push_back(mesh.cornerVertex(mesh.nextCorner(c)));
+                    const size_t before = mesh.previousCorner(c);
+                    if (none == mesh.oppositeCorner(before) && held(before))
+                        neighbours.push_back(mesh.cornerVertex(before));
+                }
+                return neighbours;
+            };
+            std::vector<size_t> toRelease;
+            size_t wedges = 0;
+            for (size_t v = 0; v < mesh.vertexCount(); ++v) {
+                const auto& fan = mesh.cornersAroundVertex(v);
+                for (const size_t first : fan) {
+                    if (mesh.cornerVertex(first) != v || !held(first))
+                        continue;
+                    double angle = 0.0;
+                    size_t c = first;
+                    for (size_t step = 0; step < fan.size() && none != c; ++step) {
+                        const size_t before = mesh.previousCorner(c);
+                        const Vector3 a = unit(mesh.edgeVector(c), Vector3(1, 0, 0));
+                        const Vector3 b = unit(-1.0 * mesh.edgeVector(before), Vector3(1, 0, 0));
+                        angle += std::acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(a, b))));
+                        if (angle >= limit)
+                            break;
+                        if (held(before)) {
+                            ++wedges;
+                            const size_t steps = (size_t)std::ceil(reach / std::max(1e-3, std::sin(.5 * angle)));
+                            const size_t arms[2] = { mesh.cornerVertex(mesh.nextCorner(first)), mesh.cornerVertex(before) };
+                            for (const size_t arm : arms) {
+                                size_t from = v, at = arm;
+                                for (size_t k = 0; k < steps; ++k) {
+                                    toRelease.push_back(halfEdge(from, at));
+                                    const std::vector<size_t> next = heldNeighbours(at);
+                                    if (2 != next.size())
+                                        break;
+                                    const size_t onward = next[0] == from ? next[1] : next[0];
+                                    from = at;
+                                    at = onward;
+                                }
+                            }
+                            break;
+                        }
+                        c = mesh.oppositeCorner(before);
+                    }
+                }
+            }
+            size_t released = 0;
+            for (const size_t c : toRelease) {
+                if (none == c)
+                    continue;
+                const size_t opposite = mesh.oppositeCorner(c);
+                released += held(c);
+                cornerConstraints[c] = ConstraintNone;
+                if (none != opposite)
+                    cornerConstraints[opposite] = ConstraintNone;
+            }
+            if (nullptr != std::getenv("AUTOREMESHER_RELEASE_WEDGES_DEBUG"))
+                std::cerr << "release wedges: " << wedges << " wedges, " << released << " edges released" << std::endl;
+        }
         return cornerConstraints;
     }
 
