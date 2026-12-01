@@ -86,3 +86,39 @@ balance. H1 by the plan's rule. My written guess (projection, relax, crease snap
 Small parts carry most of the folded faces on two of the three models, through different steps: the merging pass on
 Dragon_Flail's thin rings, the triangle clean-up and edge switching on pCylinder1's lens pieces (whose map is
 collapsed to begin with). On large islands the rate is 0.1 to 1 % everywhere and the finish lowers it.
+
+## After the outside recount (fresh worker, own code): what it overturned, and what I then checked
+Every number above reproduced. Four readings did not hold, and the first of them is the answer for most of the
+model's folds.
+- "Small islands" was the wrong unit. The ten closed rings (chain links: 112 input triangles, no border, Euler
+  characteristic 0) hold 623 of the 671; the merging pass adds 423 on them and removes 55 on the other 69 small
+  islands. [C, reviewer; ring total recounted by me: 623]
+- "No pattern across arms" was WRONG. The rings are the only islands that are retried, and a retry gives them more
+  quads in steps. Their folded faces follow the number of quads they end up with. Recounted by me, pooled over the
+  seven arms that keep the pass and the default floor (480 ring-runs):
+  | quads the ring got | ring-runs | folded / faces |
+  |---|---|---|
+  | 42 | 137 | 1,394 / 5,196 (27 %) |
+  | 53 | 166 | 1,709 / 7,364 (23 %) |
+  | 66 | 105 | 505 / 5,752 (9 %) |
+  | 104 | 12 | 30 / 1,044 (3 %) |
+  | 250 (`island_floor=250`, one arm) | 60 | 0 / 15,120 |
+  The arms that looked better had more rings on the higher steps: the wedge release 54 of 60 at 66 quads (371
+  folded), the reference 10 of 60 (623). [M, link; that the quad count is the cause is supported by the floor arm]
+- "Present from the raw extraction" holds only as a net sum over the model. In the rings the raw extraction has 129
+  folded faces and the final mesh 623. [C, reviewer]
+- `island_floor=250` clears the rings (623 -> 0) and breaks the other small islands (48 -> 497, 144 more non-quads
+  per target, 350 -> 805 at 20,000). A blanket floor is not the remedy; a floor for parts thinner than a quad may be.
+- Leaving the merging pass out: the trade against valence-2 vertices holds only in the rings (460 fewer folds for
+  227 valence-2 vertices); the other 582 valence-2 vertices at 5,000 and all 959 at 20,000 come with more folds.
+- Better rounding has a cost outside island 0: 112 non-quads at 20,000. [C, reviewer]
+- The script took the wrong one of two finishes for 11 island-runs (the last `extractor` record instead of the
+  first). Fixed in `fold_ledger.py`; the reference row becomes smoothed 1,489, cleaned 1,561, the rest unchanged.
+- Six replicates are closer to one or two samples.
+
+## So, for Dragon_Flail (1,151 folded faces over 12 runs)
+1. 623 (54 %): ten chain links that get 42 to 66 quads each at the 5,000 target. Too few quads for a ring whose
+   tube is thinner than a quad; the folds go with the quad count and are gone at 250.
+2. 227 (20 %): island 0, greedy rounding (42 with the finer lattice and stiffening, at a cost in non-quads elsewhere).
+3. 183 (16 %): island 34 at 20,000, the map (54 with border corners, better rounding and the stronger repair).
+4. 118 (10 %): the rest.

@@ -30,7 +30,11 @@ def island_chains(path, key):
         record = json.loads(line)
         if "island" in record and record.get("stage") in ("fold_ledger", "extractor", "surface_projection",
                                                           "surface_relax", "fold_final"):
-            stages[record["island"]][record["stage"]] = record  # the last one of each stage is the kept one
+            # Only "extractor" can come twice for an island (a retry); its first record is the one of the
+            # extraction the ledger belongs to: the chain it names agrees with `folded_before` of the
+            # projection in every run checked, the last one's does not in a few.
+            if "extractor" != record["stage"] or "extractor" not in stages[record["island"]]:
+                stages[record["island"]][record["stage"]] = record
     chains = {}
     for island, found in stages.items():
         ledger = found.get("fold_ledger")
