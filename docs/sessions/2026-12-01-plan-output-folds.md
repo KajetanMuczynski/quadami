@@ -78,3 +78,11 @@ New switch, off by default: `skip_pass=<names>` leaves clean-up passes out by th
 - `island_floor=250` (existing switch: every island gets at least 250 quads): the same islands' folded faces fall by
   60 % or more if being thinner than a quad is the root. It spends quads the user did not ask for, so it is a
   diagnosis here, not a remedy.
+
+## Addendum 3: one more arm, written after addendum 2's arms were read and before it runs
+Read: `skip_pass=doubles` 801 -> 381 at 5,000 (small islands 671 -> 217), 350 -> 390 at 20,000; `island_floor=250`
+671 -> 497 on ten times the faces; everything on the map side together (arm c) 350 -> 172 at 20,000 and no change on
+the small islands (692).
+- Arm: arm c plus `skip_pass=doubles`. Expectation written now: about 450 to 520 folded faces over the 12 runs
+  (217 + 57 + about 200). PASS, meaning the pieces add up and nothing else is hiding: 575 or fewer (half of 1,151).
+  FAIL: over 700.
