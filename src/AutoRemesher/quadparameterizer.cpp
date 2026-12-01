@@ -35,6 +35,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <queue>
 #include <sstream>
@@ -129,6 +130,9 @@ namespace {
         std::vector<double>* planFaceEdges;
         // Per corner: on a user-marked hard edge (a guide), or null.
         const std::vector<char>* guideCorners;
+        // Research (TODO 5.7): rows that must each come out at 1 or more
+        // (cone separations found on the relaxed cover), or null.
+        const std::vector<std::vector<std::pair<size_t, double>>>* coneSeparationRows = nullptr;
     };
 
     void initializeFieldAndNormals(const SurfaceMesh& mesh, const std::vector<Vector3>* guidance,
@@ -1584,6 +1588,120 @@ namespace {
         return separations;
     }
 
+    // Research (TODO 5.7), AUTOREMESHER_CONE_SEPARATION=1. Cones that lie
+    // closer than one cell to each other in the relaxed cover snap onto each
+    // other when their coordinates are rounded, which no later step can
+    // undo. After the singularity separation of Bommes, Campen, Ebke, Alliez
+    // and Kobbelt, "Integer-Grid Maps for Reliable Quad Meshing" (2013,
+    // section 3.3), re-implemented from the paper: for each pair of cones
+    // whose coordinates, brought into one chart along a shortest path of
+    // faces, differ by less than 1 in both, the larger difference is asked to
+    // be at least 1 with the sign it has in the relaxed cover.
+    const size_t coneSeparationReach = 8;
+
+    struct ConeSeparation {
+        size_t first = 0, second = 0;
+        // Coefficients of the cover's variables whose sum is the separated
+        // difference; `relaxed` is its value on the relaxed cover (0..1).
+        std::vector<std::pair<size_t, double>> row;
+        double relaxed = 0.0;
+    };
+
+    std::vector<ConeSeparation> coneSeparations(const CoverContext& ctx, size_t uvVariables,
+        const MixedIntegerLeastSquares& s, size_t reach)
+    {
+        std::vector<ConeSeparation> separations;
+        const SurfaceMesh& mesh = ctx.mesh;
+        const size_t none = SurfaceMesh::npos;
+        std::vector<char> cone(mesh.vertexCount(), 0);
+        for (size_t vertex = 0; vertex < mesh.vertexCount(); ++vertex) {
+            int sum = 0;
+            bool boundary = false;
+            for (size_t c : mesh.cornersAroundVertex(vertex)) {
+                sum = (sum + ctx.rotation[c]) % 4;
+                boundary = boundary || none == mesh.oppositeCorner(c);
+            }
+            cone[vertex] = !boundary && 0 != sum && !mesh.cornersAroundVertex(vertex).empty();
+        }
+        // uv in the first cone's chart of a point with uv (u, v) in a face's
+        // chart: weight * (u, v) + terms, per coordinate.
+        struct Chart {
+            size_t depth = 0;
+            double weight[2][2] = { { 1.0, 0.0 }, { 0.0, 1.0 } };
+            std::vector<std::pair<size_t, double>> terms[2];
+        };
+        for (size_t first = 0; first < mesh.vertexCount(); ++first) {
+            if (!cone[first])
+                continue;
+            const size_t firstCorner = mesh.cornersAroundVertex(first).front();
+            std::map<size_t, Chart> charts;
+            std::map<size_t, size_t> found;
+            std::queue<size_t> queue;
+            charts[mesh.cornerFace(firstCorner)] = Chart();
+            queue.push(mesh.cornerFace(firstCorner));
+            while (!queue.empty()) {
+                const size_t f = queue.front();
+                queue.pop();
+                const Chart here = charts[f];
+                for (size_t l = 0; l < 3; ++l) {
+                    const size_t c = 3 * f + l, vertex = mesh.cornerVertex(c);
+                    if (cone[vertex] && vertex > first && 0 == found.count(vertex))
+                        found[vertex] = c;
+                }
+                if (here.depth >= reach)
+                    continue;
+                for (size_t l = 0; l < 3; ++l) {
+                    const size_t c = 3 * f + l, oc = mesh.oppositeCorner(c);
+                    if (none == oc || 0 != charts.count(mesh.cornerFace(oc)))
+                        continue;
+                    // uv in f = quarterTurn[r] (uv in g) + t(c), as the cover's
+                    // transition constraints have it.
+                    const int r = (ctx.rotation[c] % 4 + 4) % 4;
+                    Chart next;
+                    next.depth = here.depth + 1;
+                    for (size_t a = 0; a < 2; ++a) {
+                        for (size_t j = 0; j < 2; ++j)
+                            next.weight[a][j] = here.weight[a][0] * quarterTurn[r][0][j] + here.weight[a][1] * quarterTurn[r][1][j];
+                        next.terms[a] = here.terms[a];
+                        for (size_t k = 0; k < 2; ++k)
+                            if (0.0 != here.weight[a][k])
+                                next.terms[a].push_back({ uvVariables + 2 * c + k, here.weight[a][k] });
+                    }
+                    charts[mesh.cornerFace(oc)] = next;
+                    queue.push(mesh.cornerFace(oc));
+                }
+            }
+            for (const auto& item : found) {
+                const size_t corner = item.second;
+                const Chart& chart = charts[mesh.cornerFace(corner)];
+                std::vector<std::pair<size_t, double>> rows[2];
+                double difference[2] = { 0.0, 0.0 };
+                for (size_t a = 0; a < 2; ++a) {
+                    rows[a].push_back({ 2 * firstCorner + a, 1.0 });
+                    for (size_t j = 0; j < 2; ++j)
+                        if (0.0 != chart.weight[a][j])
+                            rows[a].push_back({ 2 * corner + j, -chart.weight[a][j] });
+                    for (const auto& term : chart.terms[a])
+                        rows[a].push_back({ term.first, -term.second });
+                    for (const auto& term : rows[a])
+                        difference[a] += term.second * s.value(term.first);
+                }
+                if (std::max(std::fabs(difference[0]), std::fabs(difference[1])) >= 1.0)
+                    continue;
+                const size_t a = std::fabs(difference[0]) >= std::fabs(difference[1]) ? 0 : 1;
+                const double sign = difference[a] < 0.0 ? -1.0 : 1.0;
+                ConeSeparation separation;
+                separation.first = first;
+                separation.second = item.first;
+                separation.relaxed = sign * difference[a];
+                for (const auto& term : rows[a])
+                    separation.row.push_back({ term.first, sign * term.second });
+                separations.push_back(std::move(separation));
+            }
+        }
+        return separations;
+    }
+
     // Appends "cover_system" and one "rounding_iteration" per pass to
     // `diagnostics`, and fills `result` with the residuals and map validity.
     bool solveQuadCover(const CoverContext& ctx, std::vector<double>* values,
@@ -1613,7 +1731,8 @@ namespace {
             guideSeparationReach, &conesOnGuides);
         const char* separationMode = std::getenv("AUTOREMESHER_GUIDE_SEPARATION");
         const bool separate = nullptr != separationMode && std::string("1") == separationMode && !separations.empty();
-        MixedIntegerLeastSquares s(variables + (separate ? separations.size() : 0));
+        const size_t coneSeparationCount = nullptr != ctx.coneSeparationRows ? ctx.coneSeparationRows->size() : 0;
+        MixedIntegerLeastSquares s(variables + (separate ? separations.size() : 0) + coneSeparationCount);
         // Research (TODO 5.7): AUTOREMESHER_COVER_PERIOD=<p> replaces the
         // period 2 of the translations (1: any integer; 4: an extreme).
         const char* coverPeriod = std::getenv("AUTOREMESHER_COVER_PERIOD");
@@ -1802,8 +1921,21 @@ namespace {
                 s.setVariableLowerBound(variable, 1.0);
                 s.addConstraint(row);
             }
+        for (size_t i = 0; i < coneSeparationCount; ++i) {
+            const size_t variable = variables + (separate ? separations.size() : 0) + i;
+            std::vector<std::pair<size_t, double>> row = { { variable, 1.0 } };
+            for (const auto& term : (*ctx.coneSeparationRows)[i])
+                row.push_back({ term.first, -term.second });
+            s.setVariablePeriod(variable, 1);
+            s.setVariableLowerBound(variable, 1.0);
+            s.addConstraint(row);
+        }
         report(0.2f, "Eliminating cover constraints");
         s.finalizeConstraints();
+        if (coneSeparationCount > 0) {
+            result->set("cone_separations", (double)coneSeparationCount);
+            result->set("cone_separations_bounded", (double)s.boundedKernelVariableCount());
+        }
         if (nullptr != ctx.guideCorners) {
             result->set("guide_separations", (double)separations.size());
             result->set("guide_separations_bounded", (double)s.boundedKernelVariableCount());
@@ -1858,6 +1990,21 @@ namespace {
                 return false;
             if (0 == iteration) {
                 result->set("continuous_rescale", matchCellCount(mesh, expectedCells, &s));
+                if (nullptr == ctx.coneSeparationRows && nullptr != std::getenv("AUTOREMESHER_CONE_SEPARATION")) {
+                    // The pairs are known only from the relaxed cover, so the
+                    // system is built a second time with their rows. A
+                    // version meant to stay would build it once in two steps.
+                    const std::vector<ConeSeparation> pairs = coneSeparations(ctx, uvVariables, s, coneSeparationReach);
+                    result->set("cone_separations", (double)pairs.size());
+                    if (!pairs.empty()) {
+                        std::vector<std::vector<std::pair<size_t, double>>> rows;
+                        for (const ConeSeparation& pair : pairs)
+                            rows.push_back(pair.row);
+                        CoverContext separated = ctx;
+                        separated.coneSeparationRows = &rows;
+                        return solveQuadCover(separated, values, progressHandler, diagnostics, result);
+                    }
+                }
                 result->set("continuous_energy", s.energy());
                 appendSizeFidelity(result, "continuous", mesh, s, faceScaling, scale);
                 // Nothing is fixed in the first pass, so its solution is the
