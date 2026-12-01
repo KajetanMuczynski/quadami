@@ -26,6 +26,7 @@
 #include <AutoRemesher/Predicates>
 #include <AutoRemesher/QuadParameterizer>
 #include <AutoRemesher/SurfaceMesh>
+#include <AutoRemesher/TMesh>
 #include <AutoRemesher/Untangler>
 
 #include <algorithm>
@@ -1171,6 +1172,46 @@ namespace {
         }
     }
 
+    // Research (TODO 5.7, part B): the cover as whole numbers that satisfy
+    // every constraint exactly. The kernel values are put on a fine binary
+    // grid and each uv is built from them with the elimination's own
+    // coefficients in whole-number arithmetic; all results are even. False
+    // when a coefficient is not a small binary fraction or the map is too
+    // large for the grid.
+    bool exactCoverCopy(const MixedIntegerLeastSquares& s, size_t uvVariables,
+        std::vector<std::int64_t>* exact, double* unit)
+    {
+        std::vector<std::pair<size_t, double>> terms;
+        int denominator = 1;
+        double largest = 1.0;
+        for (size_t i = 0; i < uvVariables; ++i) {
+            s.kernelTerms(i, &terms);
+            for (const auto& term : terms)
+                while (denominator <= 64 && std::fabs(term.second * denominator - std::round(term.second * denominator)) > 1e-9)
+                    denominator *= 2;
+            largest = std::max(largest, std::fabs(s.value(i)));
+        }
+        if (denominator > 64)
+            return false;
+        const int power = std::min(20, (int)std::floor(std::log2(std::ldexp(1.0, 27) / (2.0 * denominator * largest))));
+        if (power < 6)
+            return false;
+        const double scale = std::ldexp(1.0, power);
+        std::vector<std::int64_t> kernel(s.kernelSize());
+        for (size_t k = 0; k < kernel.size(); ++k)
+            kernel[k] = std::llround(s.kernelValue(k) * scale);
+        exact->assign(uvVariables, 0);
+        for (size_t i = 0; i < uvVariables; ++i) {
+            s.kernelTerms(i, &terms);
+            std::int64_t sum = 0;
+            for (const auto& term : terms)
+                sum += (std::int64_t)std::llround(term.second * denominator) * kernel[term.first];
+            (*exact)[i] = 2 * sum;
+        }
+        *unit = 1.0 / (2.0 * denominator * scale);
+        return true;
+    }
+
     void appendWinding(DiagnosticRecord* record, const std::string& prefix, const Winding& winding)
     {
         record->set(prefix + "_interior_vertices", (double)winding.interiorVertices);
@@ -2238,6 +2279,55 @@ namespace {
                 appendWinding(result, "continuous", measureWinding(mesh, rotation, frames, uvs, "continuous"));
                 dumpFlips(mesh, uvs, "continuous");
                 dumpCover(mesh, uvs, cornerConstraints, "continuous");
+                if (nullptr != std::getenv("AUTOREMESHER_TMESH")) {
+                    // Research (TODO 5.7, part B), a measurement only: the
+                    // T-mesh (motorcycle graph) of the map before rounding,
+                    // traced on an exact whole-number copy. Nothing of the
+                    // solve is touched. Reasons 7 and 8 are this side's: the
+                    // winding contract is not met, or no exact copy exists.
+                    const Winding winding = measureWinding(mesh, rotation, frames, uvs, nullptr);
+                    const bool wound = 0 == winding.miswoundCones && 0 == winding.shortCones && 0 == winding.miswoundRegular;
+                    std::vector<std::int64_t> exact;
+                    double unit = 0.0;
+                    TMeshReport tmesh;
+                    if (!wound)
+                        tmesh.reason = 7;
+                    else if (!exactCoverCopy(s, uvVariables, &exact, &unit))
+                        tmesh.reason = 8;
+                    else
+                        tmesh = traceTMesh(mesh, exact, cornerConstraints, unit);
+                    result->set("tmesh_traced", TMeshReport::Traced == tmesh.reason ? 1.0 : 0.0);
+                    result->set("tmesh_reason", (double)tmesh.reason);
+                    result->set("tmesh_unit", unit);
+                    result->set("tmesh_bad_faces", (double)tmesh.badFaces);
+                    result->set("tmesh_cones", (double)tmesh.cones);
+                    result->set("tmesh_start_points", (double)tmesh.startPoints);
+                    result->set("tmesh_seeds", (double)tmesh.seeds);
+                    result->set("tmesh_traces", (double)tmesh.traces);
+                    result->set("tmesh_segments", (double)tmesh.segments);
+                    result->set("tmesh_nodes", (double)tmesh.nodes);
+                    result->set("tmesh_t_junctions", (double)tmesh.tJunctions);
+                    result->set("tmesh_head_on", (double)tmesh.headOn);
+                    result->set("tmesh_ties", (double)tmesh.ties);
+                    result->set("tmesh_arcs", (double)tmesh.arcs);
+                    result->set("tmesh_cells", (double)tmesh.cells);
+                    result->set("tmesh_b1_not_four_corners", (double)tmesh.cellsNotFourCorners);
+                    result->set("tmesh_b1_non_axis", (double)tmesh.cellsNonAxis);
+                    result->set("tmesh_b2_euler_defect", (double)tmesh.eulerDefect);
+                    result->set("tmesh_b3_unequal_sides", (double)tmesh.cellsUnequalSides);
+                    result->set("tmesh_b3_worst", tmesh.worstSideMismatch);
+                    result->set("tmesh_b4_off_arcs", (double)tmesh.flaggedEdgesOffArcs);
+                    result->set("tmesh_flagged_edges", (double)tmesh.flaggedEdges);
+                    result->set("tmesh_held_unaligned", (double)tmesh.heldUnaligned);
+                    result->set("tmesh_border_edges", (double)tmesh.borderEdges);
+                    result->set("tmesh_border_unaligned", (double)tmesh.borderUnaligned);
+                    result->set("tmesh_aligned_node_edges", (double)tmesh.alignedNodeEdges);
+                    result->set("tmesh_anomalies", (double)tmesh.anomalies);
+                    result->set("tmesh_longest_trace", tmesh.longestTrace);
+                    result->set("tmesh_trace_length", tmesh.totalTraceLength);
+                    result->set("tmesh_faces", (double)mesh.faceCount());
+                    result->set("tmesh_seconds", tmesh.seconds);
+                }
                 appendSeparations("continuous");
                 if (nullptr != std::getenv("AUTOREMESHER_CONTINUOUS_REPAIR")) {
                     // Research (TODO 5.7), a measurement only: can the

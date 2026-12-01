@@ -1,0 +1,87 @@
+/*
+ *  Copyright (C) 2026 Quadami contributors
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ *  SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#ifndef AUTO_REMESHER_TMESH_H
+#define AUTO_REMESHER_TMESH_H
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace AutoRemesher {
+
+class SurfaceMesh;
+
+// Research (TODO 5.7, part B of the quantization design): the T-mesh of a
+// seamless map, a partition of the surface into cells that are rectangles
+// in the map, with T-junctions on their sides. It is the motorcycle graph of
+// Eppstein et al. 2008 as Campen et al. 2015 use it: from every cone one
+// path per map direction, all advancing at the same speed along the map's
+// isolines, each ending where it meets an earlier path, a held line, a
+// border or a cone.
+//
+// The map must be exact: whole numbers per corner (two per corner, u then
+// v) that satisfy the seam transitions exactly, every coordinate even. The
+// tracer then works in whole numbers only: a path's line is a whole-number
+// coordinate, two paths cross at a whole-number point, and the order of
+// arrival is a comparison of whole numbers, so nothing depends on a
+// tolerance. Vertices that are not start points are moved by one unit onto
+// odd coordinates first, so that no path runs through a vertex or along an
+// edge by coincidence.
+struct TMeshReport {
+    enum Reason {
+        Traced = 0,
+        NotSeamless = 1, // an edge whose two sides differ by more than a quarter turn and a shift
+        BadFaces = 2, // a face of zero or negative area in the exact map
+        BadAfterShift = 3, // the one-unit move of the vertices inverted a face
+        NonManifold = 4,
+        Budget = 5, // a path did not end
+        Anomaly = 6 // a case the construction says cannot happen
+    };
+    int reason = Traced;
+    size_t badFaces = 0;
+    size_t cones = 0, startPoints = 0, seeds = 0, traces = 0, segments = 0;
+    size_t nodes = 0, tJunctions = 0, headOn = 0, ties = 0, arcs = 0, cells = 0;
+    // B1: cells that are not four-cornered rectangles, by cause.
+    size_t cellsNotFourCorners = 0, cellsNonAxis = 0;
+    // B2: nodes - arcs + cells minus the mesh's Euler characteristic.
+    long eulerDefect = 0;
+    // B3: four-cornered cells whose opposite sides differ by more than 1e-6
+    // of the longest side, and the largest such difference seen (relative).
+    size_t cellsUnequalSides = 0;
+    double worstSideMismatch = 0.0;
+    // B4: held and border edges, and those of them on no T-mesh arc.
+    size_t flaggedEdges = 0, flaggedEdgesOffArcs = 0;
+    size_t heldUnaligned = 0, borderEdges = 0, borderUnaligned = 0;
+    size_t alignedNodeEdges = 0, anomalies = 0;
+    double longestTrace = 0.0, totalTraceLength = 0.0; // in cells
+    double seconds = 0.0;
+    // For part C: per path its arcs in order, and each arc's length in cells.
+    std::vector<std::vector<size_t>> traceArcs;
+    std::vector<double> arcLength;
+};
+
+// uv: two whole numbers per corner, all even; held: per corner, non-zero
+// where the edge to the next corner is held on a map line; unit: the size
+// of one whole-number step in cells.
+TMeshReport traceTMesh(const SurfaceMesh& mesh, std::vector<std::int64_t> uv,
+    const std::vector<signed char>& held, double unit);
+
+}
+
+#endif
