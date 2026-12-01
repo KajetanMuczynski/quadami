@@ -1336,7 +1336,7 @@ namespace {
     // degenerate by the constraints alone; they are counted, and left out.
     void untangleCover(const SurfaceMesh& mesh, const std::vector<FaceFrame>& frames, size_t rings,
         MixedIntegerLeastSquares* s, DiagnosticRecord* result, const std::string& prefix = "untangle",
-        size_t patience = 0, size_t iterations = 0)
+        size_t patience = 0, size_t mostIterations = 0)
     {
         const size_t faceCount = mesh.faceCount();
         const size_t coordinates = 2 * mesh.cornerCount();
@@ -1521,8 +1521,8 @@ namespace {
                     options.maximumIterations = (size_t)std::max(1, std::atoi(most));
                 if (patience > 0)
                     options.patience = patience;
-                if (iterations > 0)
-                    options.maximumIterations = iterations;
+                if (mostIterations > 0)
+                    options.maximumIterations = mostIterations;
                 Untangler untangler(variables.size(), options);
                 for (size_t f : componentFaces[component]) {
                     const FaceFrame& frame = frames[f];
