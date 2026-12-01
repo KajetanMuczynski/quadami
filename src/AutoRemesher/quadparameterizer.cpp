@@ -1609,7 +1609,13 @@ namespace {
         // only on the points with u + v even
         // (docs/sessions/2026-11-30-cover-lattice-parity.md).
         const char* coverLattice = std::getenv("AUTOREMESHER_COVER_LATTICE");
-        const bool latticePoints = nullptr != coverLattice && std::string("points") == coverLattice;
+        // "cones" is the same lattice with the cone coordinates kept as the
+        // integers the rounding works on: with "points" the elimination kept
+        // translations and expressed the cones through them, which changed
+        // the relaxed solve itself (ridge 700 times larger, continuous energy
+        // up to 17 % off; docs/sessions/2026-12-01-results-cover-lattice.md).
+        const bool latticeCones = nullptr != coverLattice && std::string("cones") == coverLattice;
+        const bool latticePoints = latticeCones || (nullptr != coverLattice && std::string("points") == coverLattice);
         const int translationPeriod = latticePoints ? 1 : (nullptr != coverPeriod && std::atoi(coverPeriod) > 0 ? std::atoi(coverPeriod) : 2);
         size_t conePoints = 0;
         for (size_t t = 0; t < 2 * corners; ++t)
@@ -1719,6 +1725,10 @@ namespace {
                 // quarter turns and integer translations.
                 s.setVariablePeriod(2 * start, 1);
                 s.setVariablePeriod(2 * start + 1, 1);
+                if (latticeCones) {
+                    s.setVariableKept(2 * start);
+                    s.setVariableKept(2 * start + 1);
+                }
                 ++conePoints;
             }
             if (!closed || c != start || accumulated != 0)

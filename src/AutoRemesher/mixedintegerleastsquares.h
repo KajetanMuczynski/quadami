@@ -45,6 +45,11 @@ public:
     // bounded variable as a kernel variable where it can; boundedKernel-
     // VariableCount() says how many it kept. Call before finalizeConstraints().
     void setVariableLowerBound(size_t variable, double bound);
+    // Research (TODO 5.7): asks the elimination to keep the variable as a
+    // kernel variable where it can, as it does for a bounded one, so that the
+    // rounding works on this variable and not on the ones it would have been
+    // expressed through. Call before finalizeConstraints().
+    void setVariableKept(size_t variable);
     size_t boundedKernelVariableCount() const
     {
         return m_boundedKernelVariables;
@@ -213,6 +218,7 @@ private:
     // of the pass-2 elimination whether it is bounded (kept as a pivot's
     // survivor); per kernel variable its bound (-infinity: none).
     std::vector<double> m_initialLower;
+    std::vector<char> m_initialKeep;
     std::vector<char> m_keep;
     std::vector<double> m_lower;
     size_t m_boundedKernelVariables = 0;

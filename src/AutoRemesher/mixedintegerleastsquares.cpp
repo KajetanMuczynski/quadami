@@ -24,13 +24,13 @@
 #include <AutoRemesher/MixedIntegerLeastSquares>
 
 #include <algorithm>
-#include <iostream>
-#include <string>
 #include <array>
-#include <map>
 #include <cmath>
 #include <cstdlib>
+#include <iostream>
 #include <limits>
+#include <map>
+#include <string>
 
 namespace AutoRemesher {
 namespace {
@@ -165,6 +165,15 @@ void MixedIntegerLeastSquares::setVariableLowerBound(size_t variable, double bou
     if (m_initialLower.empty())
         m_initialLower.assign(m_size, std::numeric_limits<double>::quiet_NaN());
     m_initialLower[variable] = bound;
+}
+
+void MixedIntegerLeastSquares::setVariableKept(size_t variable)
+{
+    if (variable >= m_size)
+        return;
+    if (m_initialKeep.empty())
+        m_initialKeep.assign(m_size, 0);
+    m_initialKeep[variable] = 1;
 }
 
 void MixedIntegerLeastSquares::recordConstraint()
@@ -373,6 +382,9 @@ void MixedIntegerLeastSquares::finalizeM1()
     m_keep.assign(n, 0);
     for (size_t i = 0; i < m_initialLower.size(); ++i)
         if (!std::isnan(m_initialLower[i]) && m_m0[i] != noIndex)
+            m_keep[m_m1[m_m0[i]].index] = 1;
+    for (size_t i = 0; i < m_initialKeep.size(); ++i)
+        if (m_initialKeep[i] && m_m0[i] != noIndex)
             m_keep[m_m1[m_m0[i]].index] = 1;
     m_m2.rows.resize(n);
     m_m2t.rows.resize(n);

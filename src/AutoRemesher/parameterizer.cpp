@@ -27,13 +27,13 @@
 #include <AutoRemesher/SingularitySimplifier>
 #include <AutoRemesher/SurfaceMesh>
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <functional>
+#include <iostream>
 #include <limits>
 #include <queue>
-#include <cstdlib>
 #include <string>
-#include <cmath>
-#include <iostream>
 #include <tbb/blocked_range.h>
 #include <tbb/combinable.h>
 #include <tbb/parallel_for.h>

@@ -27,10 +27,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <string>
 #include <deque>
 #include <iostream>
 #include <set>
+#include <string>
 #include <utility>
 
 namespace AutoRemesher {
