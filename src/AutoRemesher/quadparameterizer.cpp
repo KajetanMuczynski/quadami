@@ -29,10 +29,10 @@
 #include <AutoRemesher/Untangler>
 
 #include <algorithm>
-#include <fstream>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -1601,7 +1601,17 @@ namespace {
         // Research (TODO 5.7): AUTOREMESHER_COVER_PERIOD=<p> replaces the
         // period 2 of the translations (1: any integer; 4: an extreme).
         const char* coverPeriod = std::getenv("AUTOREMESHER_COVER_PERIOD");
-        const int translationPeriod = nullptr != coverPeriod && std::atoi(coverPeriod) > 0 ? std::atoi(coverPeriod) : 2;
+        // Research (TODO 5.7): AUTOREMESHER_COVER_LATTICE=points asks for what
+        // an integer grid map needs and no more (Bommes, Zimmer and Kobbelt
+        // 2009): translations in Z and every cone on an integer point. Even
+        // translations put the cones on integer points as well, but a
+        // quarter-turn cone x = R x + T, T = (2a, 2b), lands on (a - b, a + b):
+        // only on the points with u + v even
+        // (docs/sessions/2026-11-30-cover-lattice-parity.md).
+        const char* coverLattice = std::getenv("AUTOREMESHER_COVER_LATTICE");
+        const bool latticePoints = nullptr != coverLattice && std::string("points") == coverLattice;
+        const int translationPeriod = latticePoints ? 1 : (nullptr != coverPeriod && std::atoi(coverPeriod) > 0 ? std::atoi(coverPeriod) : 2);
+        size_t conePoints = 0;
         for (size_t t = 0; t < 2 * corners; ++t)
             s.setVariablePeriod(uvVariables + t, translationPeriod);
         const auto separationValue = [&](const GuideSeparation& separation) {
@@ -1704,6 +1714,13 @@ namespace {
                 accumulated = (accumulated + rotation[c]) % 4;
                 c = mesh.nextCorner(mesh.oppositeCorner(c));
             } while (c != start && wheel.size() <= incident.size() + 1);
+            if (latticePoints && closed && c == start && accumulated != 0) {
+                // One corner is enough: the others are its images under
+                // quarter turns and integer translations.
+                s.setVariablePeriod(2 * start, 1);
+                s.setVariablePeriod(2 * start + 1, 1);
+                ++conePoints;
+            }
             if (!closed || c != start || accumulated != 0)
                 continue;
             for (int coord = 0; coord < 2; ++coord) {
@@ -1774,6 +1791,8 @@ namespace {
             record.set("original_integers", (double)s.originalIntegerVariableCount());
             record.set("kernel_integers", (double)s.integerKernelVariableCount());
             record.set("hard_coordinates", (double)hardCoordinateCount);
+            if (latticePoints)
+                record.set("cone_points", (double)conePoints);
             record.set("dropped_constraints", (double)s.droppedConstraintCount());
             record.set("elimination_nonzeros", (double)s.eliminationNonZeros());
             record.set("elimination_over_budget", s.eliminationOverBudget() ? 1.0 : 0.0);
