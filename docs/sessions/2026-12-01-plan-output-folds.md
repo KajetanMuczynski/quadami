@@ -32,3 +32,28 @@ responsible step off or changes it, with a pass and fail line.
 - 2026-12-01: bad map faces after the untangler are 655 and 2,369 on Dragon_Flail (5,000 and 20,000) against 130
   and 64 folded faces in the output: more at the larger target in the map, fewer in the output. H1 alone does not
   explain that ordering.
+
+## Addendum: step 2, written after step 1 was read and before its runs
+Step 1 read (gate passed: 36 of 36 outputs identical, island sums equal the report): on Dragon_Flail the folded faces
+are there in the raw extraction (2,603 over the 12 runs) and every later stage lowers them on balance (smoothed
+1,501, projected 1,362, final 1,151). H1 by the plan's rule; my guess H4 was wrong. Also read, from the reference
+output and dumps (plain inputs): at 20,000 all 64 folded faces lie within a quad edge of a sharp, marked or border
+edge, half are bent by more than 90 degrees, 67 % sit on a crease that is held on a map line (28 % of all faces do).
+And over the four existing arms the bad map triangles after the untangler do not order the output's folded faces
+(18,002 -> 1,151; 7,067 -> 1,158; 12,486 -> 869; 6,411 -> 826).
+
+New switches, off by default: `fold_ledger_dump=<prefix>` (meshes of the main steps), `untangle_whole=1` (the
+untangler after rounding over the whole island).
+Runs: Dragon_Flail only (`--only blend_dragon_flail`), plain + 5 replicates, fold fallback off, ledger on.
+- P1 (dump, plain input, both targets): of the folded faces of the RAW extraction, 70 % or more lie within one
+  quad edge of a bad triangle of the map after the untangler. FAIL under 40 %. Passing says the raw folds are
+  map damage; failing says they come from somewhere else (geometry of creases, thin parts) and the map is fine there.
+- P2 (ledger on the three earlier arms): the raw count orders the arms as the final count does
+  (reference and `acute_borders` high, wedge release and control low). FAIL if `acute_borders` is low at raw.
+- Interventions on the map after rounding, each against the reference's 1,151 folded faces:
+  a) `cover_lattice=cones` + `continuous_stiffen=5` (better rounding, as on the blade),
+  b) `untangle_whole=1` + `untangle_patience=60` + `untangle_iterations=300` (stronger repair after rounding),
+  c) a + b + `acute_borders=1`.
+  The folds are DECIDED BY THE MAP AFTER ROUNDING if a or b lowers the final count by 30 % or more (806 or fewer).
+  They are NOT if all three stay within 20 % (921 or more) although P1 passed: then the map's bad triangles and the
+  folded quads only share a place, and the cause is in how quads are placed at held creases.

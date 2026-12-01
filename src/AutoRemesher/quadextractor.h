@@ -253,6 +253,7 @@ private:
     int m_creaseSlides = -1;
     std::vector<LedgerEntry> m_foldLedger;
     void ledger(const std::string& name);
+    int m_ledgerDump = 0;
     std::vector<Vector3> m_alternativeVertices;
     std::vector<std::vector<size_t>> m_alternativePolygons;
     size_t m_targetQuadCount = 0;

@@ -2272,7 +2272,10 @@ namespace {
         report(0.97f, "Untangling cover");
         {
             const auto untangleStart = std::chrono::steady_clock::now();
-            untangleCover(mesh, frames, untangleRings, &s, result);
+            // Research (TODO 5.7): AUTOREMESHER_UNTANGLE_WHOLE untangles
+            // the whole island after rounding, not two rings around the
+            // bad faces.
+            untangleCover(mesh, frames, nullptr != std::getenv("AUTOREMESHER_UNTANGLE_WHOLE") ? untangleWholeMap : untangleRings, &s, result);
             result->set("untangle_seconds", std::chrono::duration<double>(std::chrono::steady_clock::now() - untangleStart).count());
             const std::vector<double> uvs = cornerUvs(s, uvVariables);
             appendUvOrientation(result, "untangled", measureUvOrientation(uvs));

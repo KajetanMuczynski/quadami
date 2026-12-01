@@ -26,8 +26,10 @@
 #include <AutoRemesher/SurfaceProjector>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <axisalignedboundingbox.h>
 #include <axisalignedboundingboxtree.h>
+#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -337,6 +339,26 @@ void QuadExtractor::ledger(const std::string& name)
     entry.bad = AutoRemesher::foldedOrTwistedFaceCount(m_remeshedVertices, m_remeshedPolygons);
     entry.faces = m_remeshedPolygons.size();
     m_foldLedger.push_back(std::move(entry));
+    // AUTOREMESHER_FOLD_LEDGER_DUMP=<prefix> also writes the mesh of the main
+    // steps, as <prefix>.<extraction number>.<step>.obj.
+    static const char* prefix = std::getenv("AUTOREMESHER_FOLD_LEDGER_DUMP");
+    if (nullptr == prefix)
+        return;
+    static std::atomic<int> extractions { 0 };
+    if ("raw" == name)
+        m_ledgerDump = ++extractions;
+    if ("raw" != name && "repaired" != name && name.find("smoothed") == std::string::npos && name.find("cleaned") == std::string::npos)
+        return;
+    std::ofstream out(std::string(prefix) + "." + std::to_string(m_ledgerDump) + "." + name + ".obj");
+    out.precision(10);
+    for (const auto& v : m_remeshedVertices)
+        out << "v " << v.x() << " " << v.y() << " " << v.z() << "\n";
+    for (const auto& face : m_remeshedPolygons) {
+        out << "f";
+        for (const size_t v : face)
+            out << " " << v + 1;
+        out << "\n";
+    }
 }
 
 void QuadExtractor::finishMesh()
