@@ -53,7 +53,9 @@
 
 ## What this means for Quadami [I]
 - Quadami holds a border on a map line only where the field follows it within 10 degrees. Partly aligned borders
-  are the case the paper leaves open. Open meshes (the blade is one) need this settled before part B.
+  are the case the paper leaves open.
+  Correction, same evening: the blade is a closed mesh (0 border edges), and on the three models 98 to 100 % of the
+  border length is held; see `2026-12-01-plan-part-b-tmesh.md`. This is not the blocker I took it for.
 - Part D needs anti-flip constraints or a repair that enforces them; the untangler with the whole numbers fixed is
   the nearest thing we have, and step 2 shows it does not clear maps whose whole numbers are bad.
 
