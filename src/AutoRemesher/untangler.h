@@ -71,6 +71,8 @@ public:
         // Updates of eps, each after one minimisation.
         size_t maximumIterations = 60;
         size_t newtonStepsPerIteration = 4;
+        // Iterations without fewer inverted triangles before giving up.
+        size_t patience = 10;
     };
 
     struct Stats {

@@ -323,7 +323,7 @@ bool Untangler::untangle(std::vector<double>* x, Stats* stats)
     // Where no inversion-free map exists eps stalls and the inverted
     // triangles move around, so the map with the fewest is kept, and the
     // loop ends once that has not improved for a while.
-    const size_t patience = 10;
+    const size_t patience = m_options.patience;
     std::vector<double> best = *x;
     size_t bestInverted = s.invertedBefore, sinceBest = 0;
     double bestDeterminant = s.minimumDeterminantBefore;

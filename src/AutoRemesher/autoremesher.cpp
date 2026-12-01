@@ -2478,6 +2478,52 @@ bool AutoRemesher::remeshIslands()
                 run.features.set("mark_turn_released_edges", (double)released);
             }
         }
+        if (nullptr != std::getenv("AUTOREMESHER_SPLIT_BEND_FACES")) {
+            // Research (TODO 5.7): a triangle with two feature edges has
+            // all three vertices on them; where the two lie on one isoline
+            // (a line bending by less than a corner inside the triangle)
+            // the map has to squash it flat. Splitting its third edge at
+            // the middle gives each half one feature edge and a free vertex.
+            const FeatureEdgeSet& set = run.isotropicFeatureEdges;
+            size_t split = 0;
+            const size_t count = ctx.triangles.size();
+            for (size_t t = 0; t < count; ++t) {
+                if (ctx.triangles[t].size() != 3)
+                    continue;
+                const std::vector<size_t> face = ctx.triangles[t];
+                size_t featured = 0, plain = 3;
+                for (size_t l = 0; l < 3; ++l) {
+                    if (set.contains(face[l], face[(l + 1) % 3]))
+                        ++featured;
+                    else
+                        plain = l;
+                }
+                if (2 != featured)
+                    continue;
+                // face = (b, c, a) from the plain edge b -> c.
+                const size_t b = face[plain], c = face[(plain + 1) % 3], a = face[(plain + 2) % 3];
+                const size_t m = ctx.vertices.size();
+                ctx.vertices.push_back((ctx.vertices[b] + ctx.vertices[c]) * 0.5);
+                ctx.triangles[t] = { a, b, m };
+                ctx.triangles.push_back({ a, m, c });
+                for (size_t other = 0; other < ctx.triangles.size(); ++other) {
+                    std::vector<size_t>& twin = ctx.triangles[other];
+                    if (twin.size() != 3)
+                        continue;
+                    for (size_t l = 0; l < 3; ++l) {
+                        if (twin[l] != c || twin[(l + 1) % 3] != b)
+                            continue;
+                        const size_t x = twin[(l + 2) % 3];
+                        twin = { c, m, x };
+                        ctx.triangles.push_back({ m, b, x });
+                        other = ctx.triangles.size();
+                        break;
+                    }
+                }
+                ++split;
+            }
+            run.features.set("bend_faces_split", (double)split);
+        }
         run.features.set("set_t_edges", (double)run.isotropicFeatureEdges.size());
         run.features.set("set_t_length_rel_h", featureEdgeLength(run.isotropicFeatureEdges, ctx.vertices) / h);
         ctx.isotropicMarkedEdgeCount = (size_t)std::count_if(run.isotropicFeatureEdges.flags.begin(),

@@ -133,6 +133,11 @@ namespace {
         // Research (TODO 5.7): rows that must each come out at 1 or more
         // (cone separations found on the relaxed cover), or null.
         const std::vector<std::vector<std::pair<size_t, double>>>* coneSeparationRows = nullptr;
+        // Research (TODO 5.7): a factor on each face's energy weight (the
+        // stiffening of the faces around inverted ones), or null, and how
+        // many times the cover was solved again for it.
+        const std::vector<double>* faceStiffening = nullptr;
+        size_t stiffenRound = 0;
     };
 
     void initializeFieldAndNormals(const SurfaceMesh& mesh, const std::vector<Vector3>* guidance,
@@ -1371,6 +1376,11 @@ namespace {
                 const std::vector<size_t>& variables = componentVariables[component];
                 Untangler::Options options;
                 options.alignment = untangleAlignment;
+                // Research (TODO 5.7): how long the untangler keeps trying.
+                if (const char* patience = std::getenv("AUTOREMESHER_UNTANGLE_PATIENCE"))
+                    options.patience = (size_t)std::max(1, std::atoi(patience));
+                if (const char* most = std::getenv("AUTOREMESHER_UNTANGLE_ITERATIONS"))
+                    options.maximumIterations = (size_t)std::max(1, std::atoi(most));
                 Untangler untangler(variables.size(), options);
                 for (size_t f : componentFaces[component]) {
                     const FaceFrame& frame = frames[f];
@@ -1803,7 +1813,7 @@ namespace {
             for (size_t l = 0; l < 3; ++l) {
                 size_t c = 3 * f + l, n = mesh.nextCorner(c);
                 const Vector2 target = frame.map(mesh.edgeVector(c));
-                const double weight = frame.su * frame.sv;
+                const double weight = frame.su * frame.sv * (nullptr != ctx.faceStiffening ? (*ctx.faceStiffening)[f] : 1.0);
                 s.addEnergy(2 * n, 1, 2 * c, -1, target.x(), weight);
                 s.addEnergy(2 * n + 1, 1, 2 * c + 1, -1, target.y(), weight);
             }
@@ -1998,6 +2008,46 @@ namespace {
                 return false;
             if (0 == iteration) {
                 result->set("continuous_rescale", matchCellCount(mesh, expectedCells, &s));
+                if (const char* stiffen = std::getenv("AUTOREMESHER_CONTINUOUS_STIFFEN")) {
+                    // Research (TODO 5.7): local stiffening of the relaxed
+                    // cover (Bommes et al. 2009, section 5.1, in its
+                    // simplest form). The faces at a vertex of an inverted
+                    // or degenerate face weigh `factor` times more and the
+                    // cover is built and solved again, up to `rounds` times.
+                    const size_t rounds = (size_t)std::max(0, std::atoi(stiffen));
+                    const char* factorText = std::getenv("AUTOREMESHER_CONTINUOUS_STIFFEN_FACTOR");
+                    const double factor = nullptr != factorText && std::atof(factorText) > 1.0 ? std::atof(factorText) : 4.0;
+                    std::vector<char> badVertex(mesh.vertexCount(), 0);
+                    size_t badFaces = 0;
+                    for (size_t f = 0; f < mesh.faceCount(); ++f) {
+                        const auto uv = [&](size_t c) { return Vector2(s.value(2 * c), s.value(2 * c + 1)); };
+                        if (Predicates::orient2d(uv(3 * f), uv(3 * f + 1), uv(3 * f + 2)) <= 0) {
+                            ++badFaces;
+                            for (size_t l = 0; l < 3; ++l)
+                                badVertex[mesh.cornerVertex(3 * f + l)] = 1;
+                        }
+                    }
+                    result->set("stiffen_bad_faces_round" + std::to_string(ctx.stiffenRound), (double)badFaces);
+                    result->set("stiffen_rounds", (double)ctx.stiffenRound);
+                    if (ctx.stiffenRound < rounds && badFaces > 0) {
+                        std::vector<double> stiffening = nullptr != ctx.faceStiffening ? *ctx.faceStiffening : std::vector<double>(mesh.faceCount(), 1.0);
+                        size_t stiffened = 0;
+                        for (size_t f = 0; f < mesh.faceCount(); ++f) {
+                            bool near = false;
+                            for (size_t l = 0; l < 3; ++l)
+                                near = near || badVertex[mesh.cornerVertex(3 * f + l)];
+                            if (near) {
+                                stiffening[f] *= factor;
+                                ++stiffened;
+                            }
+                        }
+                        result->set("stiffen_faces", (double)stiffened);
+                        CoverContext stiffer = ctx;
+                        stiffer.faceStiffening = &stiffening;
+                        stiffer.stiffenRound = ctx.stiffenRound + 1;
+                        return solveQuadCover(stiffer, values, progressHandler, diagnostics, result);
+                    }
+                }
                 if (nullptr == ctx.coneSeparationRows && nullptr != std::getenv("AUTOREMESHER_CONE_SEPARATION")) {
                     // The pairs are known only from the relaxed cover, so the
                     // system is built a second time with their rows. A
