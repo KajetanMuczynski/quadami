@@ -3022,6 +3022,50 @@ bool AutoRemesher::remeshIslands()
                     thinParts[i] = measureThinParts(vertices, triangles, std::sqrt(area / islandContexes[i].targetQuadCount));
             }
         });
+    // Research (TODO 5.7): AUTOREMESHER_THIN_FLOOR=<quads across> gives an
+    // island that is mostly thinner than a quad enough quads for that many
+    // across its thin part: its count is multiplied by the median of
+    // (quad edge / thickness)^2 over the thin area times across^2, at most
+    // AUTOREMESHER_THIN_FLOOR_CAP (8) times, when at least
+    // AUTOREMESHER_THIN_FLOOR_SHARE (0.5) of its area is thin. The island is
+    // remeshed again at the finer size, as a retry would.
+    std::vector<double> thinFloorFactors(islandContexes.size(), 1.0);
+    std::vector<double> thinGrowths(islandContexes.size(), 0.0);
+    for (size_t i = 0; i < islandContexes.size(); ++i)
+        thinGrowths[i] = medianThinGrowth(thinParts[i].growth);
+    if (const char* thinFloor = std::getenv("AUTOREMESHER_THIN_FLOOR")) {
+        const double across = std::max(0.1, std::atof(thinFloor));
+        const char* shareText = std::getenv("AUTOREMESHER_THIN_FLOOR_SHARE");
+        const double minimumShare = nullptr != shareText ? std::atof(shareText) : 0.5;
+        const char* capText = std::getenv("AUTOREMESHER_THIN_FLOOR_CAP");
+        const double cap = nullptr != capText && std::atof(capText) > 1.0 ? std::atof(capText) : 8.0;
+        tbb::parallel_for(tbb::blocked_range<size_t>(0, islandContexes.size()),
+            [&](const tbb::blocked_range<size_t>& range) {
+                for (size_t i = range.begin(); i != range.end(); ++i) {
+                    const ThinParts& thin = thinParts[i];
+                    if (islandContexes[i].leftOut || !(thin.area > 0.0) || thin.thinArea < minimumShare * thin.area)
+                        continue;
+                    const double factor = std::min(cap, thinGrowths[i] * across * across);
+                    if (!(factor > 1.05))
+                        continue;
+                    IslandContext ctx;
+                    buildIslandContext(i, ctx);
+                    ctx.voxelSize = islandContexes[i].voxelSize / std::sqrt(factor);
+                    ctx.targetQuadCount = islandContexes[i].targetQuadCount * factor;
+                    if (islandContexes[i].enveloped) {
+                        EnvelopeResult envelope;
+                        if (envelopeAt(ctx, islandContexes[i].envelopeRadius, &envelope))
+                            useEnvelope(ctx, std::move(envelope), islandContexes[i].envelopeRadius);
+                    }
+                    applyMarkedEdgeDensity(ctx);
+                    IslandRun run;
+                    resampleIsland(i, ctx, run, &retryDecimationStats);
+                    islandContexes[i] = std::move(ctx);
+                    islandRuns[i] = std::move(run);
+                    thinFloorFactors[i] = factor;
+                }
+            });
+    }
     auto t_thinPartsEnd = std::chrono::high_resolution_clock::now();
 
     tbb::parallel_for(tbb::blocked_range<size_t>(0, islandContexes.size()),
@@ -4151,6 +4195,8 @@ bool AutoRemesher::remeshIslands()
             record.set("output_quads", (double)quads);
             record.set("thin_area_share", thinParts[i].area > 0.0 ? thinParts[i].thinArea / thinParts[i].area : 0.0);
             record.set("thin_spots", (double)thinParts[i].spots);
+            record.set("thin_growth", thinGrowths[i]);
+            record.set("thin_floor_factor", thinFloorFactors[i]);
             // 0: not tried, 1: run without sharp edges kept, 2: tried, not faithful either.
             record.set("sharp_edges_dropped", (double)sharpEdgesDropped[i]);
             if (!m_markedEdges.empty()) {
