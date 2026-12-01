@@ -33,7 +33,7 @@ Part B PASSES. Rule 5 (blade): 4 of 24 runs do not meet the contract, under the 
    (all found to be binary fractions), so every constraint holds exactly; one step is 4.8e-7 cells. Then a path
    is a whole-number line, two paths meet at a whole-number point, and arrival order is a comparison of whole
    numbers. This replaces the cleaning of QEx (which needs whole-number shifts) and made Mandad and Campen 2019
-   unnecessary for part B. 852 of 852 solves that meet the contract got an exact copy [M].
+   unnecessary for part B. All 896 solves whose winding met the contract got an exact copy (reason 8: 0 times) [M].
 2. Vertices that are not start points are moved one step onto odd coordinates, start points and held lines stay
    even: no path can pass through a vertex or along an edge by coincidence. The traced map is therefore the
    exact copy, not the float map; the reviewer measured path pieces up to 20 steps (1e-5 cells) off the float
