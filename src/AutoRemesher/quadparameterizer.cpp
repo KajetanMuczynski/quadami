@@ -863,10 +863,23 @@ namespace {
         double transitionError = 0.0;
     };
 
+    // Research (TODO 5.7): with AUTOREMESHER_WINDING_DUMP=<prefix> and a
+    // stage name, writes one line per classified interior vertex to
+    // <prefix>.<solve>.<stage>.winding: vertex, rotation sum, the map's and
+    // the field's angle sums, their turn counts, and whether the vertex is
+    // a cone, has a zero-length map edge, or a flipped face in its fan.
     Winding measureWinding(const SurfaceMesh& mesh, const std::vector<int>& rotation,
-        const std::vector<FaceFrame>& frames, const std::vector<double>& uvs)
+        const std::vector<FaceFrame>& frames, const std::vector<double>& uvs, const char* stage = nullptr)
     {
         Winding winding;
+        std::ofstream dump;
+        if (const char* prefix = nullptr == stage ? nullptr : std::getenv("AUTOREMESHER_WINDING_DUMP")) {
+            static int solve = 0;
+            if (std::string("continuous") == stage)
+                ++solve;
+            dump.open(std::string(prefix) + "." + std::to_string(solve) + "." + stage + ".winding");
+            dump.precision(10);
+        }
         const auto uvOf = [&](size_t c) { return Vector2(uvs[2 * c], uvs[2 * c + 1]); };
         std::vector<char> flipped(mesh.faceCount(), 0), nearCone(mesh.faceCount(), 0), nearMiswound(mesh.faceCount(), 0),
             nearUnusual(mesh.faceCount(), 0);
@@ -917,6 +930,9 @@ namespace {
             const long mapTurns = std::lround((mapSum - base) / (2.0 * M_PI));
             const long fieldTurns = std::lround((fieldSum - base) / (2.0 * M_PI));
             const double fieldAngle = base + 2.0 * M_PI * fieldTurns;
+            if (dump.is_open())
+                dump << vertex << " " << rotationSum % 4 << " " << mapSum << " " << fieldSum << " " << mapTurns << " " << fieldTurns
+                     << " " << (cone ? 1 : 0) << " " << (degenerate ? 1 : 0) << " " << (starFlipped ? 1 : 0) << " " << incident.size() << "\n";
             if (cone) {
                 ++winding.cones;
                 if (std::fabs(fieldAngle - 3.0 * quarter) > 1.0 && std::fabs(fieldAngle - 5.0 * quarter) > 1.0) {
@@ -1849,7 +1865,7 @@ namespace {
                 // rounding.
                 const std::vector<double> uvs = cornerUvs(s, uvVariables);
                 appendUvOrientation(result, "continuous", measureUvOrientation(uvs));
-                appendWinding(result, "continuous", measureWinding(mesh, rotation, frames, uvs));
+                appendWinding(result, "continuous", measureWinding(mesh, rotation, frames, uvs, "continuous"));
                 dumpFlips(mesh, uvs, "continuous");
                 dumpCover(mesh, uvs, cornerConstraints, "continuous");
                 appendSeparations("continuous");
@@ -1885,7 +1901,7 @@ namespace {
             appendUvOrientation(result, "rounded", measureUvOrientation(uvs));
             appendSizeFidelity(result, "rounded", mesh, s, faceScaling, scale);
             result->set("rounded_cells", coverCellArea(mesh, s));
-            appendWinding(result, "rounded", measureWinding(mesh, rotation, frames, uvs));
+            appendWinding(result, "rounded", measureWinding(mesh, rotation, frames, uvs, "rounded"));
             dumpFlips(mesh, uvs, "rounded");
             dumpCover(mesh, uvs, cornerConstraints, "rounded");
             appendSeparations("rounded");
@@ -1901,7 +1917,7 @@ namespace {
             appendUvOrientation(result, "untangled", measureUvOrientation(uvs));
             appendSizeFidelity(result, "untangled", mesh, s, faceScaling, scale);
             result->set("untangled_cells", coverCellArea(mesh, s));
-            appendWinding(result, "untangled", measureWinding(mesh, rotation, frames, uvs));
+            appendWinding(result, "untangled", measureWinding(mesh, rotation, frames, uvs, "untangled"));
             dumpFlips(mesh, uvs, "untangled");
             dumpCover(mesh, uvs, cornerConstraints, "untangled");
             result->set("untangled_energy", s.energy());
