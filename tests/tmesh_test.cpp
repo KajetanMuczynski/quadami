@@ -23,6 +23,7 @@
 // point, one cell).
 #include <AutoRemesher/SurfaceMesh>
 #include <AutoRemesher/TMesh>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <vector>
@@ -54,6 +55,8 @@ void expectClean(const TMeshReport& report, const char* name)
     expect(report.cellsUnequalSides == 0, "B3: opposite sides equal");
     expect(report.flaggedEdgesOffArcs == 0, "B4: held edges on arcs");
     expect(report.anomalies == 0, "no anomaly");
+    std::printf("    area: map %.9g, cells %.9g\n", report.mapArea, report.cellArea);
+    expect(std::fabs(report.cellArea - report.mapArea) <= 1e-9 * report.mapArea, "the cells' areas add up to the map's");
 }
 
 struct Chart {

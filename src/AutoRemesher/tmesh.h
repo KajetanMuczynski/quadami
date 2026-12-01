@@ -21,6 +21,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace AutoRemesher {
@@ -70,6 +71,10 @@ struct TMeshReport {
     size_t heldUnaligned = 0, borderEdges = 0, borderUnaligned = 0;
     size_t alignedNodeEdges = 0, anomalies = 0;
     double longestTrace = 0.0, totalTraceLength = 0.0; // in cells
+    // A second route to B1 that does not use the cells' corners: the map's
+    // area from its triangles, and the sum of width times height over the
+    // four-cornered cells, both in cells of the grid.
+    double mapArea = 0.0, cellArea = 0.0;
     double seconds = 0.0;
     // For part C: per path its arcs in order, and each arc's length in cells.
     std::vector<std::vector<size_t>> traceArcs;
@@ -79,8 +84,10 @@ struct TMeshReport {
 // uv: two whole numbers per corner, all even; held: per corner, non-zero
 // where the edge to the next corner is held on a map line; unit: the size
 // of one whole-number step in cells.
+// dump: when not empty, the T-mesh is written there as an OBJ of line
+// pieces on the surface (paths and the flagged mesh edges).
 TMeshReport traceTMesh(const SurfaceMesh& mesh, std::vector<std::int64_t> uv,
-    const std::vector<signed char>& held, double unit);
+    const std::vector<signed char>& held, double unit, const std::string& dump = std::string());
 
 }
 

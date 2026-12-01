@@ -30,6 +30,7 @@
 #include <AutoRemesher/Untangler>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -2294,8 +2295,12 @@ namespace {
                         tmesh.reason = 7;
                     else if (!exactCoverCopy(s, uvVariables, &exact, &unit))
                         tmesh.reason = 8;
-                    else
-                        tmesh = traceTMesh(mesh, exact, cornerConstraints, unit);
+                    else {
+                        static std::atomic<int> dumps { 0 };
+                        const char* prefix = std::getenv("AUTOREMESHER_TMESH_DUMP");
+                        tmesh = traceTMesh(mesh, exact, cornerConstraints, unit,
+                            nullptr == prefix ? std::string() : std::string(prefix) + "." + std::to_string(dumps++) + ".obj");
+                    }
                     result->set("tmesh_traced", TMeshReport::Traced == tmesh.reason ? 1.0 : 0.0);
                     result->set("tmesh_reason", (double)tmesh.reason);
                     result->set("tmesh_unit", unit);
@@ -2326,6 +2331,8 @@ namespace {
                     result->set("tmesh_longest_trace", tmesh.longestTrace);
                     result->set("tmesh_trace_length", tmesh.totalTraceLength);
                     result->set("tmesh_faces", (double)mesh.faceCount());
+                    result->set("tmesh_map_area", tmesh.mapArea);
+                    result->set("tmesh_cell_area", tmesh.cellArea);
                     result->set("tmesh_seconds", tmesh.seconds);
                 }
                 appendSeparations("continuous");

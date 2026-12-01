@@ -23,6 +23,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <limits>
 #include <map>
 #include <queue>
@@ -119,6 +120,8 @@ namespace {
     struct Segment {
         size_t trace;
         P2 start, direction; // the path in this face: start + t * direction, t its distance
+        size_t face = 0;
+        double from = 0.0, to = 0.0; // distances where it enters and leaves the face
     };
 
     struct Event {
@@ -135,6 +138,7 @@ namespace {
         size_t trace, face;
         P2 start, direction;
         size_t inEdge; // half-edge of the face it comes in through
+        double from; // distance there
     };
 
     struct Meeting {
@@ -527,7 +531,7 @@ namespace {
 
         // The path's piece in one face: where it leaves, and the meetings
         // with the pieces already there.
-        void enterFace(size_t traceIndex, size_t face, P2 start, P2 direction, size_t inEdge, size_t startCorner)
+        void enterFace(size_t traceIndex, size_t face, P2 start, P2 direction, size_t inEdge, size_t startCorner, double from)
         {
             Trace& trace = m_traces[traceIndex];
             const auto side = [&](size_t corner) { return cross(direction, at(corner) - start); };
@@ -551,7 +555,9 @@ namespace {
                     out = s == sign(side(inEdge)) ? next(inEdge) : third;
             }
             const size_t segmentIndex = m_segments.size();
-            m_segments.push_back({ traceIndex, start, direction });
+            m_segments.push_back({ traceIndex, start, direction, face, from, from });
+            if (trace.natural == 1 && trace.naturalCorner == (startCorner == npos ? previous(inEdge) : npos))
+                m_segments.back().to = (double)trace.naturalNumerator;
             ++m_report.segments;
             const P2 a = at(3 * face), b = at(3 * face + 1), c = at(3 * face + 2);
             for (size_t otherIndex : m_segmentsInFace[face]) {
@@ -604,6 +610,7 @@ namespace {
                 numerator = -numerator;
                 hit = -hit;
             }
+            m_segments[segmentIndex].to = (double)numerator / (double)denominator;
             if (m_flagged[out]) {
                 trace.natural = 2;
                 trace.naturalNumerator = numerator;
@@ -615,7 +622,8 @@ namespace {
                 return;
             }
             const size_t oc = m_mesh.oppositeCorner(out);
-            m_entries.push_back({ traceIndex, oc / 3, rot(start - m_shift[out], -m_turn[out]), rot(direction, -m_turn[out]), oc });
+            m_entries.push_back({ traceIndex, oc / 3, rot(start - m_shift[out], -m_turn[out]), rot(direction, -m_turn[out]), oc,
+                (double)numerator / (double)denominator });
             push(floorDivide(numerator, denominator), 0, m_entries.size() - 1);
         }
 
@@ -655,7 +663,7 @@ namespace {
         {
             for (size_t i = 0; i < m_traces.size(); ++i) {
                 const Trace& trace = m_traces[i];
-                m_entries.push_back({ i, trace.startCorner / 3, at(trace.startCorner), trace.startDirection, npos });
+                m_entries.push_back({ i, trace.startCorner / 3, at(trace.startCorner), trace.startDirection, npos, 0.0 });
                 push(0, 0, m_entries.size() - 1);
             }
             const size_t budget = 64 * m_mesh.faceCount() + 100000;
@@ -672,7 +680,7 @@ namespace {
                         return false;
                     }
                     enterFace(entry.trace, entry.face, entry.start, entry.direction, entry.inEdge,
-                        entry.inEdge == npos ? trace.startCorner : npos);
+                        entry.inEdge == npos ? trace.startCorner : npos, entry.from);
                     continue;
                 }
                 const Meeting& meeting = m_meetings[event.index];
@@ -791,6 +799,7 @@ namespace {
                 const bool stopped = trace.stop != never
                     && (trace.natural == 0 || trace.stop * trace.naturalDenominator < trace.naturalNumerator);
                 const double end = stopped ? (double)trace.stop : (double)trace.naturalNumerator / (double)trace.naturalDenominator;
+                m_traceEnd.push_back(end);
                 m_report.longestTrace = std::max(m_report.longestTrace, end * m_unit);
                 m_report.totalTraceLength += end * m_unit;
                 std::sort(trace.junctions.begin(), trace.junctions.end(),
@@ -907,10 +916,53 @@ namespace {
                 usedVertices += !m_mesh.cornersAroundVertex(v).empty();
             const long euler = (long)usedVertices - (long)((corners + border) / 2) + (long)m_mesh.faceCount();
             m_report.eulerDefect = (long)m_nodes.size() - (long)m_arcs.size() + (long)m_report.cells - euler;
+            for (size_t f = 0; f < m_mesh.faceCount(); ++f)
+                m_report.mapArea += .5 * (double)cross(at(3 * f + 1) - at(3 * f), at(3 * f + 2) - at(3 * f)) * m_unit * m_unit;
             if (m_report.anomalies > 0)
                 m_report.reason = TMeshReport::Anomaly;
         }
 
+    public:
+        // The T-mesh as line pieces on the surface: the pieces of the paths
+        // face by face, then the flagged mesh edges.
+        void dump(const std::string& path) const
+        {
+            std::ofstream out(path);
+            out.precision(9);
+            size_t points = 0;
+            const auto line = [&](const Vector3& a, const Vector3& b) {
+                out << "v " << a.x() << " " << a.y() << " " << a.z() << "\nv " << b.x() << " " << b.y() << " " << b.z() << "\n";
+                out << "l " << points + 1 << " " << points + 2 << "\n";
+                points += 2;
+            };
+            for (const Segment& segment : m_segments) {
+                if (segment.trace >= m_traceEnd.size())
+                    continue;
+                const double to = std::min(segment.to, m_traceEnd[segment.trace]);
+                if (to <= segment.from)
+                    continue;
+                const size_t c = 3 * segment.face;
+                const P2 a = at(c), b = at(c + 1), d = at(c + 2);
+                const double area = (double)cross(b - a, d - a);
+                const auto onSurface = [&](double t) {
+                    const double x = (double)segment.start.x + t * (double)segment.direction.x - (double)a.x;
+                    const double y = (double)segment.start.y + t * (double)segment.direction.y - (double)a.y;
+                    const double wb = (x * (double)(d - a).y - y * (double)(d - a).x) / area;
+                    const double wd = ((double)(b - a).x * y - (double)(b - a).y * x) / area;
+                    return m_mesh.position(m_mesh.cornerVertex(c)) * (1.0 - wb - wd)
+                        + m_mesh.position(m_mesh.cornerVertex(c + 1)) * wb + m_mesh.position(m_mesh.cornerVertex(c + 2)) * wd;
+                };
+                line(onSurface(segment.from), onSurface(to));
+            }
+            out << "o flagged_edges\n";
+            for (size_t c = 0; c < m_mesh.cornerCount(); ++c) {
+                const size_t oc = m_mesh.oppositeCorner(c);
+                if (m_flagged[c] && (oc == npos || c < oc))
+                    line(m_mesh.position(m_mesh.cornerVertex(c)), m_mesh.position(m_mesh.cornerVertex(next(c))));
+            }
+        }
+
+    private:
         void walkCells()
         {
             std::vector<char> visited(2 * m_arcs.size(), 0);
@@ -970,6 +1022,7 @@ namespace {
                         continue;
                     }
                     sides[0] += run;
+                    m_report.cellArea += sides[0] * sides[1];
                     const double longest = *std::max_element(sides.begin(), sides.end());
                     const double mismatch = std::max(std::fabs(sides[0] - sides[2]), std::fabs(sides[1] - sides[3])) / std::max(longest, 1e-300);
                     m_report.worstSideMismatch = std::max(m_report.worstSideMismatch, mismatch);
@@ -993,6 +1046,7 @@ namespace {
         std::vector<VertexClass> m_class;
         std::map<size_t, std::pair<std::vector<Slot>, std::pair<int, bool>>> m_slots;
         std::vector<Trace> m_traces;
+        std::vector<double> m_traceEnd;
         std::vector<Segment> m_segments;
         std::vector<std::vector<size_t>> m_segmentsInFace;
         std::priority_queue<Event> m_queue;
@@ -1008,13 +1062,15 @@ namespace {
 }
 
 TMeshReport traceTMesh(const SurfaceMesh& mesh, std::vector<std::int64_t> uv,
-    const std::vector<signed char>& held, double unit)
+    const std::vector<signed char>& held, double unit, const std::string& dump)
 {
     const auto start = std::chrono::steady_clock::now();
     TMeshReport report;
     if (uv.size() == 2 * mesh.cornerCount() && mesh.faceCount() > 0) {
         Builder builder(mesh, uv, held, unit, report);
         builder.run();
+        if (!dump.empty() && (TMeshReport::Traced == report.reason || TMeshReport::Anomaly == report.reason))
+            builder.dump(dump);
     } else
         report.reason = TMeshReport::NotSeamless;
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
