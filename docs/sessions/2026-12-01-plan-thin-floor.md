@@ -53,3 +53,26 @@ under half thin are not touched. Off by default.
 ## What would falsify a pass
 The rings clean only because the retry now starts higher (their final quad count, not the floor, doing the work):
 checked by the folded share against the final quad count, as this evening.
+
+## Addendum: a narrower rule, written after the planned variant failed and before any run of this one
+Read: `thin_floor=1` fails (faces +39 % at 5,000, 41 open thin pieces raised for nothing); the rings need about one
+and a half quads across (4 folded faces in 8,554 at 149 and more quads). All 41 other raised islands are open; the
+ten rings are closed.
+New switch: `thin_floor_closed=1` restricts the floor to islands without a border: there a quad has to go round
+the thin part, on an open sheet nothing wraps.
+THIS RULE WAS CHOSEN AFTER SEEING WHICH ISLANDS FOLD. On Dragon_Flail it selects exactly the ten rings, so a pass
+there mostly repeats the quad-count curve already measured and is weak evidence for the rule. The test that counts
+is B, on meshes that played no part in choosing it.
+A. Dragon_Flail, closed only, `thin_floor=1.5` (primary) and 1.25, 12 runs each.
+   - Gate: only the ten rings are raised; every other island-run identical to the reference.
+   - PASS: rings 62 or fewer (-90 %), faces at 5,000 +20 % or less, non-quads +10 or fewer, model total 651 or less.
+   - FAIL: rings over 311, or faces at 5,000 over +30 %.
+B. `closed` (13 meshes; thin tori of 0.03, 0.05 and 0.1 and thin ellipsoids), default settings, `thin_floor=1.5`
+   closed only, plain + 5 replicates. Reference `2fdc91bbf1ee+0b4a1de4` (320 folded, 0 non-quads; its outputs are
+   the default ones).
+   - Gate: runs in which no island is raised are byte-identical to the reference.
+   - PASS: over the runs that are raised, folded faces fall by 50 % or more, and the set's non-quads rise by 5 or
+     fewer. FAIL: they fall by less than 20 %, or rise. If nothing is raised: no test, said as such.
+   - Expectation: I do not know. The thin tori may fold from their map and not from too few quads around.
+C. Harm check, same switches: the blade (open, so nothing should be raised: byte-identical to `7f42cf56cfbd`'s
+   default arm) and the three models (reported per model: folded faces, non-quads, faces).

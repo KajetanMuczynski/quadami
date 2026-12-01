@@ -3039,11 +3039,16 @@ bool AutoRemesher::remeshIslands()
         const double minimumShare = nullptr != shareText ? std::atof(shareText) : 0.5;
         const char* capText = std::getenv("AUTOREMESHER_THIN_FLOOR_CAP");
         const double cap = nullptr != capText && std::atof(capText) > 1.0 ? std::atof(capText) : 8.0;
+        const bool closedOnly = nullptr != std::getenv("AUTOREMESHER_THIN_FLOOR_CLOSED");
         tbb::parallel_for(tbb::blocked_range<size_t>(0, islandContexes.size()),
             [&](const tbb::blocked_range<size_t>& range) {
                 for (size_t i = range.begin(); i != range.end(); ++i) {
                     const ThinParts& thin = thinParts[i];
                     if (islandContexes[i].leftOut || !(thin.area > 0.0) || thin.thinArea < minimumShare * thin.area)
+                        continue;
+                    // AUTOREMESHER_THIN_FLOOR_CLOSED: only islands without a
+                    // border, where a quad has to go around the thin part.
+                    if (closedOnly && islandContexes[i].inputTopology.boundaryEdges > 0)
                         continue;
                     const double factor = std::min(cap, thinGrowths[i] * across * across);
                     if (!(factor > 1.05))
