@@ -1,4 +1,7 @@
 # 2026-12-01 · Claude (cloud thread) · Reading only: what replaces rounding, and where the continuous map folds
+
+> Correction, 2026-12-01 evening: "read in full" below is wrong for Quantized Global Parametrization (2015), the 2021 T-mesh quantization paper, the 2019 prescribed-cones paper and the 2024 Penner paper. They were read through a web fetch that returns a small model's summary. The 2015 paper was read from its PDF later the same day; see `2026-12-01-qgp-read-and-noise.md`.
+
 - Repos/commits: exp/guide-ring-cycles, this commit (`tools/bench/cone_collapse.py`; no solver change, no remesh runs).
   Follows `2026-12-01-results-cover-lattice.md`.
 - Asked (Kajetan): no testing, pen and paper. Read the quantization papers in full; then research the fold-free
