@@ -42,3 +42,14 @@ edges are put on the same isoline, so all three vertices get one coordinate.
 ## What would falsify a pass
 Arm 1: the same count of forced-flat faces from the dumped map (zero-area triangles), not the untangler's flag.
 Arm 3: the fall coming from the cones moving (other cone counts), checked by `continuous_cones`.
+
+## Addendum, written after arms 1 to 3 on the blade were read and before the runs below
+Read so far: arm 1 and arm 2 pass on the blade, arm 3 passes its own line (367 -> 25 cones wound wrong) and lands at
+52 folded faces with `cones` (the review's line is 50); every run used all 5 stiffening rounds and still had bad faces.
+- `closed` with `split_bend_faces=1`, `untangle_patience=60`, `untangle_iterations=300`: arm 1's line for `closed`
+  (5 or fewer forced-flat faces, reference 49), and clean runs against 404 of 468.
+- Blade, `continuous_stiffen=10` with `cones`: the same lines as arm 3. This is a second try at the review's
+  threshold of 50; a pass here is weaker evidence than a first-try pass and needs the no-harm sets before any
+  conclusion about tracing and quantization.
+- Blade, everything together (`split_bend_faces`, patience 60, `continuous_stiffen=10`, `cones`): clean runs after
+  the whole-island repair (reference 6, 18 with split and patience), folded faces and line length. No new threshold.
