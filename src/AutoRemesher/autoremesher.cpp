@@ -166,6 +166,18 @@ namespace {
     // How many more bad faces than the run without marks, per planned quad
     // and at least 2, a run that keeps its marks may have away from them.
     const double markedFoldBudgetPerQuad = 0.001;
+
+    // Research (TODO 5.7): AUTOREMESHER_MARKED_ALLOWANCE=<bad faces> replaces
+    // the two bad faces a marked run may have more than the plain one, per
+    // island and near each marked line, before lines are dropped (0: a line
+    // goes as soon as it costs one bad face). With AUTOREMESHER_MARKED_FALLBACK
+    // =off (keep every line) these are the three policies a user could choose
+    // from (docs/sessions/2026-12-01-plan-marked-line-policies.md).
+    double markedAllowance()
+    {
+        const char* value = std::getenv("AUTOREMESHER_MARKED_ALLOWANCE");
+        return nullptr != value && value[0] != '\0' && std::atof(value) >= 0.0 ? std::atof(value) : 2.0;
+    }
     const size_t maximumIslandRetries = 4;
     const double maximumRetriedIslandTriangleCount = 1024.0;
 
@@ -3277,7 +3289,8 @@ bool AutoRemesher::remeshIslands()
                     const size_t plainBad = badFaces(run, &plainFaithful, ctx, &plainFlags);
                     markedFallbackWhy[i] = { { (double)markedBad, (double)plainBad, markedFaithful ? 1.0 : 0.0,
                         plainFaithful ? 1.0 : 0.0, -1, -1 } };
-                    bool drop = (plainFaithful && !markedFaithful) || (plainFaithful == markedFaithful && markedBad > plainBad + 2);
+                    const double allowance = markedAllowance();
+                    bool drop = (plainFaithful && !markedFaithful) || (plainFaithful == markedFaithful && (double)markedBad > (double)plainBad + allowance);
                     if (drop && markedFaithful) {
                         const double quadWidth = islandContexes[i].targetQuadCount > 0.0
                             ? std::sqrt(islandContexes[i].area / islandContexes[i].targetQuadCount)
@@ -3291,12 +3304,12 @@ bool AutoRemesher::remeshIslands()
                         markedFallbackWhy[i][5] = (double)std::accumulate(plainNear.begin(), plainNear.end(), (size_t)0);
                         std::vector<size_t> keptChains;
                         for (size_t c = 0; c < chains.size(); ++c) {
-                            if (markedNear[c] <= plainNear[c] + 2)
+                            if ((double)markedNear[c] <= (double)plainNear[c] + allowance)
                                 keptChains.push_back(c);
                         }
                         // Folds away from the marks are let through only up to
                         // markedFoldBudgetPerQuad of the planned quads.
-                        const double budget = std::max(2.0, markedFoldBudgetPerQuad * islandContexes[i].targetQuadCount);
+                        const double budget = allowance <= 0.0 ? 0.0 : std::max(allowance, markedFoldBudgetPerQuad * islandContexes[i].targetQuadCount);
                         if (keptChains.size() == chains.size()) {
                             drop = (double)markedBad > (double)plainBad + budget;
                         } else if (!keptChains.empty()) {
@@ -3344,7 +3357,7 @@ bool AutoRemesher::remeshIslands()
                             ? std::sqrt(islandContexes[i].area / islandContexes[i].targetQuadCount)
                             : 0.0;
                         const double radius = markedChainFoldRadius * quadWidth;
-                        const double budget = std::max(2.0, markedFoldBudgetPerQuad * islandContexes[i].targetQuadCount);
+                        const double budget = allowance <= 0.0 ? 0.0 : std::max(allowance, markedFoldBudgetPerQuad * islandContexes[i].targetQuadCount);
                         // One draw; with guide_retry up to N, on draws of their own.
                         bool keptDraw = false;
                         for (int draw = 0; draw < guideRetry && !keptDraw; ++draw) {
