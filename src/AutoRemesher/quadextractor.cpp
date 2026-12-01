@@ -326,6 +326,19 @@ bool QuadExtractor::extract()
     return true;
 }
 
+void QuadExtractor::ledger(const std::string& name)
+{
+    static const bool on = nullptr != std::getenv("AUTOREMESHER_FOLD_LEDGER");
+    if (!on)
+        return;
+    LedgerEntry entry;
+    entry.name = name;
+    entry.folded = AutoRemesher::foldedOrTwistedFaceCount(m_remeshedVertices, m_remeshedPolygons, false);
+    entry.bad = AutoRemesher::foldedOrTwistedFaceCount(m_remeshedVertices, m_remeshedPolygons);
+    entry.faces = m_remeshedPolygons.size();
+    m_foldLedger.push_back(std::move(entry));
+}
+
 void QuadExtractor::finishMesh()
 {
     // The fractions are the measured share of extraction each step costs.  The
@@ -336,8 +349,11 @@ void QuadExtractor::finishMesh()
             m_progressHandler(fraction, name);
     };
 
+    m_foldLedger.clear();
+    ledger("raw");
     report(0.29f, "Fixing holes");
     fixHoles();
+    ledger("holes_fixed");
 
 #if AUTO_REMESHER_DEV
     {
@@ -399,6 +415,7 @@ void QuadExtractor::finishMesh()
         }
     }
 
+    ledger("repaired");
     // Sliding T's crease vertices along their creases (TODO 2.8) keeps the
     // creases sharp, but on some hard-surface islands the clean-up passes
     // then leave a few more quads folded or twisted. An island where any
@@ -459,18 +476,22 @@ void QuadExtractor::smoothAndCleanUp(bool quiet)
             m_progressHandler(fraction, name);
     };
 
+    const std::string pass = m_slideCreases ? "slides_" : "plain_";
     report(0.31f, "Smoothing and projecting");
     smoothAndProject(5);
+    ledger(pass + "smoothed");
 
     report(0.44f, "Splitting seven edge faces");
     splitSevenEdgeFaces();
     report(0.45f, "Splitting six edge faces");
     splitSixEdgeFaces();
+    ledger(pass + "split");
     // A pentagon is the best place for a triangle to end up, it comes out of the
     // collapse as a quad, so the triangles run first and the merge takes care of
     // whatever pentagons are left over
     report(0.46f, "Cleaning up triangles");
     cleanupTriangles();
+    ledger(pass + "triangles");
     report(0.53f, "Merging shared five edge faces");
     ProgressHandler mergeProgress;
     if (m_progressHandler && !quiet) {
@@ -479,24 +500,33 @@ void QuadExtractor::smoothAndCleanUp(bool quiet)
         };
     }
     mergeSharedFiveEdgeFaces(mergeProgress ? &mergeProgress : nullptr);
+    ledger(pass + "merged");
     // Runs last, it only reconnects quad pairs, so it wants the triangles and
     // pentagons to have become quads already
     report(0.85f, "Switching high valence edges");
     switchHighValenceEdges();
+    ledger(pass + "switched");
     report(0.89f, "Converting triangle and five edge fans");
     convertTriangleAndFiveEdgeFans();
+    ledger(pass + "fans");
     report(0.93f, "Collapsing three valence diagonals");
     collapseThreeValenceDiagonals();
+    ledger(pass + "diagonals");
     report(0.95f, "Merging double shared edge quads");
     mergeDoubleSharedEdgeQuads();
+    ledger(pass + "doubles");
     report(0.96f, "Merging three and five valence triangles");
     mergeThreeAndFiveValenceTriangles();
+    ledger(pass + "tris35");
     report(0.97f, "Collapsing three valence corners");
     collapseThreeValenceCorners();
+    ledger(pass + "corners");
     report(0.98f, "Splitting high valence triangle fans");
     splitHighValenceTriangleFans();
+    ledger(pass + "highfans");
     report(0.99f, "Collapsing three valence edge pairs");
     collapseThreeValenceEdgePairs();
+    ledger(pass + "edgepairs");
     // The passes since the first sweep can pinch a thin part down to a closed
     // crumb of a few faces (3 on a capsule attached by a thin neck), so the
     // crumbs are swept once more.  The sweep reorders the faces, so a mesh in
@@ -507,6 +537,7 @@ void QuadExtractor::smoothAndCleanUp(bool quiet)
         if (pieces.size() > 1)
             removeIsolatedFaces();
     }
+    ledger(pass + "cleaned");
 }
 
 bool QuadExtractor::extractWithQexFrontEnd()

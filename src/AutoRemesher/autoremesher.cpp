@@ -2634,6 +2634,18 @@ bool AutoRemesher::remeshIslands()
                 record.set("trace_capped", qex.traceCapped ? 1.0 : 0.0);
                 run.diagnostics.push_back(std::move(record));
             }
+            const bool foldLedger = nullptr != std::getenv("AUTOREMESHER_FOLD_LEDGER");
+            if (foldLedger && !extractor.foldLedger().empty()) {
+                // Research (TODO 5.7): where the folded faces of the output
+                // come from, step by step.
+                DiagnosticRecord record("fold_ledger");
+                for (const auto& entry : extractor.foldLedger()) {
+                    record.set(entry.name + "_folded", (double)entry.folded);
+                    record.set(entry.name + "_bad", (double)entry.bad);
+                    record.set(entry.name + "_faces", (double)entry.faces);
+                }
+                run.diagnostics.push_back(std::move(record));
+            }
             if (extracted) {
                 run.extracted = true;
                 if (m_keepPreviewData) {
@@ -2667,8 +2679,16 @@ bool AutoRemesher::remeshIslands()
                     creases.normalize();
                     SurfaceProjector projector(ctx.enveloped ? &ctx.envelopeVertices : &m_vertices,
                         ctx.enveloped ? &ctx.envelopeTriangles : &trianglesIslands[islandIndex], &creases);
+                    const size_t foldedBefore = foldLedger ? QuadExtractor::foldedFaceCount(*positions, quads) : 0;
+                    const size_t badBefore = foldLedger ? QuadExtractor::foldedOrTwistedFaceCount(*positions, quads) : 0;
                     const auto projection = projector.project(positions, quads);
                     DiagnosticRecord record("surface_projection");
+                    if (foldLedger) {
+                        record.set("folded_before", (double)foldedBefore);
+                        record.set("bad_before", (double)badBefore);
+                        record.set("folded_after", (double)QuadExtractor::foldedFaceCount(*positions, quads));
+                        record.set("bad_after", (double)QuadExtractor::foldedOrTwistedFaceCount(*positions, quads));
+                    }
                     record.set("vertices", (double)projection.vertices);
                     record.set("projected", (double)projection.projected);
                     record.set("kept_unmatched", (double)projection.keptUnmatched);
@@ -2685,6 +2705,10 @@ bool AutoRemesher::remeshIslands()
                     const auto relaxation = projector.relax(positions, quads, surfaceRelaxIterations,
                         &pinned);
                     DiagnosticRecord relaxRecord("surface_relax");
+                    if (foldLedger) {
+                        relaxRecord.set("folded_after", (double)QuadExtractor::foldedFaceCount(*positions, quads));
+                        relaxRecord.set("bad_after", (double)QuadExtractor::foldedOrTwistedFaceCount(*positions, quads));
+                    }
                     relaxRecord.set("snapped", (double)relaxation.snapped);
                     relaxRecord.set("snap_folding", (double)relaxation.snapFolding);
                     relaxRecord.set("free", (double)relaxation.free);
@@ -2801,6 +2825,13 @@ bool AutoRemesher::remeshIslands()
                 }
                 for (auto& record : finishRecords)
                     run.diagnostics.push_back(std::move(record));
+                if (foldLedger) {
+                    DiagnosticRecord record("fold_final");
+                    record.set("folded", (double)QuadExtractor::foldedFaceCount(run.remeshedVertices, run.remeshedQuads));
+                    record.set("bad", (double)QuadExtractor::foldedOrTwistedFaceCount(run.remeshedVertices, run.remeshedQuads));
+                    record.set("faces", (double)run.remeshedQuads.size());
+                    run.diagnostics.push_back(std::move(record));
+                }
             }
         }
         updateProgress(islandIndex, 1.0f);

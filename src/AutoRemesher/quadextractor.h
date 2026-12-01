@@ -29,6 +29,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -122,6 +123,21 @@ public:
     int creaseSlides() const
     {
         return m_creaseSlides;
+    }
+
+    // Research (TODO 5.7), filled only with AUTOREMESHER_FOLD_LEDGER: the
+    // folded faces, folded or twisted faces and faces after each step of
+    // the finish, in the order the steps ran ("slides_" and "plain_" are the
+    // finish with and without crease slides).
+    struct LedgerEntry {
+        std::string name;
+        size_t folded = 0;
+        size_t bad = 0;
+        size_t faces = 0;
+    };
+    const std::vector<LedgerEntry>& foldLedger() const
+    {
+        return m_foldLedger;
     }
 
     // When a vertex slid, the finish that was not kept (with slides when
@@ -235,6 +251,8 @@ private:
     bool m_slideCreases = false;
     size_t m_slidingVertexCount = 0;
     int m_creaseSlides = -1;
+    std::vector<LedgerEntry> m_foldLedger;
+    void ledger(const std::string& name);
     std::vector<Vector3> m_alternativeVertices;
     std::vector<std::vector<size_t>> m_alternativePolygons;
     size_t m_targetQuadCount = 0;
