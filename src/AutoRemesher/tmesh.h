@@ -71,9 +71,12 @@ struct TMeshReport {
     size_t heldUnaligned = 0, borderEdges = 0, borderUnaligned = 0;
     size_t alignedNodeEdges = 0, anomalies = 0;
     double longestTrace = 0.0, totalTraceLength = 0.0; // in cells
-    // A second route to B1 that does not use the cells' corners: the map's
-    // area from its triangles, and the sum of width times height over the
-    // four-cornered cells, both in cells of the grid.
+    // A second route to B1 and B2: the map's area from its triangles, and
+    // the sum of width times height over the four-cornered cells, both in
+    // cells of the grid. The cells' sides come from the same walk as B1
+    // (its corners split them), the map's area does not.
+    // B4 below holds by construction (the flagged edges are made arcs); what
+    // it rests on is heldUnaligned and borderUnaligned being zero.
     double mapArea = 0.0, cellArea = 0.0;
     double seconds = 0.0;
     // For part C: per path its arcs in order, and each arc's length in cells.
