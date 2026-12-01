@@ -515,6 +515,9 @@ namespace {
                 return neighbours;
             };
             std::vector<size_t> toRelease;
+            // (arm's first vertex after the tip is not needed for the
+            // control: only how many edges each arm was given.)
+            std::vector<size_t> armSteps;
             size_t wedges = 0;
             for (size_t v = 0; v < mesh.vertexCount(); ++v) {
                 const auto& fan = mesh.cornersAroundVertex(v);
@@ -536,6 +539,7 @@ namespace {
                             const size_t arms[2] = { mesh.cornerVertex(mesh.nextCorner(first)), mesh.cornerVertex(before) };
                             for (const size_t arm : arms) {
                                 size_t from = v, at = arm;
+                                armSteps.push_back(steps);
                                 for (size_t k = 0; k < steps; ++k) {
                                     toRelease.push_back(halfEdge(from, at));
                                     const std::vector<size_t> next = heldNeighbours(at);
@@ -549,6 +553,39 @@ namespace {
                             break;
                         }
                         c = mesh.oppositeCorner(before);
+                    }
+                }
+            }
+            if (nullptr != std::getenv("AUTOREMESHER_RELEASE_WEDGES_CONTROL")) {
+                // The control: as many stretches of the same lengths, on
+                // held lines somewhere else (never on an edge the wedges
+                // would release).
+                std::vector<char> atWedge(corners, 0);
+                for (const size_t c : toRelease)
+                    if (none != c) {
+                        atWedge[c] = 1;
+                        if (none != mesh.oppositeCorner(c))
+                            atWedge[mesh.oppositeCorner(c)] = 1;
+                    }
+                std::vector<size_t> starts;
+                for (size_t c = 0; c < corners; ++c)
+                    if (held(c) && !atWedge[c] && (none == mesh.oppositeCorner(c) || c < mesh.oppositeCorner(c)))
+                        starts.push_back(c);
+                toRelease.clear();
+                for (size_t arm = 0; arm < armSteps.size() && !starts.empty(); ++arm) {
+                    const size_t start = starts[(size_t)((arm + 1) * 2654435761ull % starts.size())];
+                    size_t from = mesh.cornerVertex(start), at = mesh.cornerVertex(mesh.nextCorner(start));
+                    for (size_t k = 0; k < armSteps[arm]; ++k) {
+                        const size_t c = halfEdge(from, at);
+                        if (none == c || atWedge[c])
+                            break;
+                        toRelease.push_back(c);
+                        const std::vector<size_t> next = heldNeighbours(at);
+                        if (2 != next.size())
+                            break;
+                        const size_t onward = next[0] == from ? next[1] : next[0];
+                        from = at;
+                        at = onward;
                     }
                 }
             }

@@ -44,3 +44,14 @@ would show the cause; the remedy (a corner at the tip, one arm kept, or trying v
 - The forced-flat triangle of this afternoon is the smallest case of the same thing (a 33 to 38 degree bend).
 - 2026-12-01 morning: "the folds on pCylinder1 and Dragon_Flail do not follow the marked lines". Not in conflict:
   on pCylinder1 the held edges in question are borders, not marks.
+
+## Addendum: a control, written after the intervention arm was read and before the control runs
+Read: the intervention passes (bad faces before rounding -86 % on Dragon_Flail, -71 % on pCylinder1, -3 % on
+sword_piece_2). But the switch found far more wedges than the dumps show (626 on Dragon_Flail at 5,000, 2,275 edges
+released), because it runs before a later step that already drops some held edges. So the fall could come from
+holding fewer edges at all, not from the wedges.
+- Control: `release_wedges_control=1` releases the same number of stretches of the same lengths on held lines
+  elsewhere (never an edge the wedge release would touch), chosen by a fixed hash. Same set, same replicates.
+- If the wedges are the cause: the control leaves the bad faces before rounding within 30 % of the reference on both
+  models. If the control also brings a fall of 60 % or more on either model, the wedge reading is REFUTED for that
+  model: it is the amount of held edge. Between 30 and 60 %: the wedge release is only partly specific.
