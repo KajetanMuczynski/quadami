@@ -615,8 +615,12 @@ namespace {
     // 30 degree wedge 412 of 4488 triangles of T flipped once the remesh kept
     // its creases (TODO 2.5).  These edges keep their field lock but get no
     // isoline constraint.
+    //
+    // `borders` (research, TODO 5.7): a border edge counts as an edge of the
+    // sector too, so a sector between two border edges, or between a border
+    // edge and a hard one, is found and its border edges are let go as well.
     std::vector<char> acuteSectorCorners(const SurfaceMesh& mesh, const std::vector<char>& hardCorners,
-        double quadEdgeLength)
+        double quadEdgeLength, bool borders = false)
     {
         constexpr double maximumAcuteAngle = 0.25 * M_PI;
         constexpr double minimumReachAngle = M_PI / 6.0;
@@ -634,7 +638,7 @@ namespace {
         // around its start vertex, face by face, to the next hard edge.
         std::vector<std::pair<size_t, double>> apexes;
         for (size_t c0 = 0; c0 < mesh.cornerCount(); ++c0) {
-            if (!hardCorners[c0] || mesh.isBoundaryCorner(c0))
+            if (borders ? !(hardCorners[c0] || mesh.isBoundaryCorner(c0)) : (!hardCorners[c0] || mesh.isBoundaryCorner(c0)))
                 continue;
             double angle = 0.0;
             size_t c = c0;
@@ -644,8 +648,10 @@ namespace {
                 if (angle >= maximumAcuteAngle)
                     break;
                 const size_t next = mesh.oppositeCorner(mesh.previousCorner(c));
-                if (SurfaceMesh::npos == next)
+                if (SurfaceMesh::npos == next) {
+                    closed = borders;
                     break;
+                }
                 if (hardCorners[next]) {
                     closed = true;
                     break;
@@ -659,7 +665,7 @@ namespace {
         if (apexes.empty())
             return acute;
         for (size_t c = 0; c < mesh.cornerCount(); ++c) {
-            if (!hardCorners[c])
+            if (!(hardCorners[c] || (borders && mesh.isBoundaryCorner(c))))
                 continue;
             const Vector3& a = mesh.position(mesh.cornerVertex(c));
             const Vector3& b = mesh.position(mesh.cornerVertex(mesh.nextCorner(c)));
@@ -2474,7 +2480,15 @@ bool QuadParameterizer::parameterize(const std::vector<Vector3>& vertices,
         &rotation, &rerounded);
     for (size_t c = 0; c < corners; ++c)
         rerounded[c] = rerounded[c] || followed[c];
-    std::vector<char> acute = acuteSectorCorners(mesh, hardCorners, scale);
+    std::vector<char> acute = acuteSectorCorners(mesh, hardCorners, scale, nullptr != std::getenv("AUTOREMESHER_ACUTE_BORDERS"));
+    {
+        size_t acuteBorder = 0;
+        for (size_t c = 0; c < corners; ++c)
+            acuteBorder += acute[c] && mesh.isBoundaryCorner(c) && ConstraintNone != cornerConstraints[c];
+        DiagnosticRecord record("acute_borders");
+        record.set("border_edges_released", (double)acuteBorder);
+        result->diagnostics.push_back(std::move(record));
+    }
     if (hasGuides) {
         // What became of the guides' edges alone (research, TODO 5.7), as
         // the rule stands; then, with AUTOREMESHER_GUIDE_ACUTE=keep, a guide

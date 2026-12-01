@@ -55,3 +55,23 @@ holding fewer edges at all, not from the wedges.
 - If the wedges are the cause: the control leaves the bad faces before rounding within 30 % of the reference on both
   models. If the control also brings a fall of 60 % or more on either model, the wedge reading is REFUTED for that
   model: it is the amount of held edge. Between 30 and 60 %: the wedge release is only partly specific.
+
+## Addendum 2: after the control and the outside reviewer, before the `acute_borders` runs
+Read: the control brings -22 % on Dragon_Flail and -45 % on pCylinder1, and the output's folded faces improve as
+much with the control as with the wedge release. The reviewer (fresh worker, own code) reproduced every count and
+found: the wedge release let go 58 to 100 % of the held coordinates on the islands it fixed, so it is not a test of
+"near the tips"; the effect is specific to wedges only on Dragon_Flail's repeated parts; and an existing rule,
+`acuteSectorCorners` (TODO 2.5), already takes the isoline off hard edges at sectors under 45 degrees but skips every
+sector that touches a border. All 146 wedges left in the dumps involve a border edge. I checked the code: true.
+So the claim "wedges under 45 degrees break the two models" is withdrawn as worded. The narrower one is tested here.
+- `acute_borders=1`: the existing rule, with border edges counted as edges of a sector and let go within its
+  existing reach (one quad edge / sin(angle), angle at least 30 degrees: at most 2 quad edges from the tip).
+  Same set and replicates, with `continuous_repair=1`. Gate: `border_edges_released` > 0 on pCylinder1.
+- PASS (border corners under 45 degrees are what collapses the small pieces): pCylinder1's island-runs with
+  `continuous_rescale` over 10 fall from 140 to 14 or fewer, and its bad faces before rounding fall by 60 % or more.
+- FAIL: more than 70 of the 140 still collapsed.
+- Dragon_Flail's repeated parts (wedge of 5 degrees, a strip half a quad wide and 14 long): I expect little, since
+  the rule's reach is capped at 2 quad edges. Reported, no threshold.
+- Reported: folded faces and non-quads of the output, islands without output and collapsed, against the reference
+  and both earlier arms. If the small pieces keep their output here (unlike with the wedge release), this is a
+  candidate fix and not only a test.
