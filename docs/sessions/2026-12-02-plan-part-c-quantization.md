@@ -113,3 +113,21 @@ cell are forced apart. No number is predicted.
 - Stage I leaving an edge at 0 on a T-mesh that passed part B (C4): the paper's existence claim would not hold
   for our T-meshes.
 - The two validity tests (cell by cell, path by path) disagreeing on any solve (C3).
+
+## Addendum, 2026-12-02 13:40, before any code: M2 after Kajetan's question
+Asked: "M2 - are we sure that this is the correct call, and further iterations will not fix it?"
+- What cannot change: a number below 0 is never kept, not even for one step. A negative edge is an inverted
+  cell; the paper works only in x >= 0 (its equation 5), and its validity test relies on it (the region at
+  distance zero is connected only because cells have non-negative size).
+- What was too weak: plain rejection. The step is retried anyway after every kept step, with the numbers as
+  they are then, so it is not lost for good. But in the SAME state a second-cheapest strip through the same
+  edge, one that does not cross an edge at 1 twice, may exist and plain rejection never looks for it.
+- M2, replaced: when the cheapest strip through the chosen edge would take an edge f below 0, f is barred
+  for this search and the cheapest strip is searched again; repeated until a strip is found or none exists
+  (each round bars at least one more edge, so it ends). If the edge that would go below 0 is the chosen edge
+  itself (it is at 1 and every strip crosses it twice), the step is rejected. This is the paper's own rule for
+  edges at 0 (no subtraction through them) carried one step further.
+- Reported, no line: how often the first strip was refused for this reason, and how often a later one was kept.
+  The paper calls entries of 2 rare; the count shows whether that holds for our T-meshes.
+- Not covered by this, and not specific to M2: a pair of steps that is good together while the first alone is
+  refused. That is the greedy method's known limit (the paper says so); the 2023 flow solver is the answer to it.
