@@ -566,6 +566,36 @@ and turn into contours on curved sides.
 Limit of the cover grid: the charts of neighbouring triangles differ by a quarter turn and a translation
 that the continuous solve has not yet made an integer (the rounding does that), so lines jump along the
 cover's seams, and cones show as points where 3 or 5 lines meet but can still move in the rounding.
+The jumps were rejected in review too (2026-12-02: "some lines straight up don't align"); §4.9 removes
+them for the drawing.
+
+### 4.9 Seam-snapped lines (2026-12-02)
+
+Cause [M]: on Spot at 3,000 quads the cover has 1,754 seam corners; the translation across a seam is a
+median 0.35 quads off a whole number (max 0.5), so the integer lines on its two sides miss each other by
+up to half a quad (the back of the head and the rump in his screenshots).
+
+Fix, add-on only (`addon/quadami/cover_seams.py`; the core and the run are untouched): at the shown
+scale k each seam's translation t goes to round(k t) / k, and the change is spread over the map as a
+smooth offset d per uv vertex, least squares of `sum |d_i - d_j|^2` over chart edges plus
+`10 sum |d_b - R d_a - (round(k t)/k - t)|^2` over seam corners, by Jacobi-preconditioned conjugate
+gradients in numpy (Blender has no scipy). The system is linear and block-diagonal per island, so the
+drawn map is `k (uv - G(t)) + G(round(k t))`: the first term is solved once, the second only when a
+seam's rounding changes, and between those the shader scales the map as before (one more vec2 per
+corner). Covers up to 12,000 uv vertices solve inside the draw; bigger ones 0.15 s after the count
+stops moving, keeping the previous snap meanwhile.
+
+Measured [M] (Spot, plan-only, one run each, k = 0.92, 1.0, 1.08): median jump per seam corner, before
+→ after: 3,000 quads (13k-triangle cover) 0.33-0.36 → 0.005-0.006; 10,000 (41k) 0.32-0.36 → 0.006;
+30,000 (124k) 0.32-0.36 → 0.006-0.008 quads. 95th percentile after 0.07-0.10, 0.04, 0.03. Solve
+time: one-off 0.05 / 0.24 / 0.9 s (map base and first snap), each rounding change after it 0.01-0.03 /
+0.04-0.10 / 0.09-0.54 s. Screenshots (Blender 4.0.2 under Xvfb, same plan, raw vs snapped):
+`preview-0.4-round3/` in the shared folder.
+
+What is left [M, I]: the residual sits at cones (a 3- or 5-valent point moves to the snapped charts'
+fixed point, which is fine to draw) and at a few seam branch points where the rounded translations do not
+add up to zero; the least squares bends the lines there by up to a third of a quad instead of breaking
+them. The lines are still the continuous map: the run's own rounding can put loops and poles elsewhere.
 
 ## 5. Design critique (what may have been missed)
 

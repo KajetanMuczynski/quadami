@@ -35,6 +35,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "quadami"))
+import cover_seams  # noqa: E402
 import density  # noqa: E402
 import input_cache  # noqa: E402
 import names  # noqa: E402
@@ -737,6 +738,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(attributes["pos"].shape, (9, 3))
         np.testing.assert_array_equal(attributes["pos"][3:6], positions[[1, 2, 3]])
         np.testing.assert_array_equal(attributes["uv"], uvs[:3].reshape(-1, 2))
+        np.testing.assert_array_equal(attributes["snap"], 0.0)
         # The map's factor follows each island's quads: sqrt(q(N) / q0).
         for quads in (200, 1000, 1250):
             q, q0 = plan.island_quads(quads)[:2], plan.island_quads(plan.quads)[:2]
@@ -745,6 +747,67 @@ class PlanTest(unittest.TestCase):
                 np.sqrt(q / q0)[[0, 0, 0, 0, 0, 0, 1, 1, 1]], rtol=1e-5)
         plan.cover = None
         self.assertIsNone(density.cover_attributes(plan))
+
+    def seam_strip(self, rotation, translation):
+        """A 4 x 2 grid of quads (two triangles each) cut along x = 2: the
+        right half's map is the left's turned by `rotation` quarter turns and
+        moved by `translation`, as on a seam of the plan's cover."""
+        xs, ys = np.meshgrid(np.arange(5.0), np.arange(3.0), indexing="ij")
+        positions = np.stack([xs.ravel(), ys.ravel(), np.zeros(15)], 1).astype(np.float32)
+        index = lambda x, y: 3 * x + y  # noqa: E731
+        triangles, uvs = [], []
+        turn = cover_seams.ROTATIONS[rotation]
+        for x in range(4):
+            for y in range(2):
+                for tri in (((x, y), (x + 1, y), (x + 1, y + 1)), ((x, y), (x + 1, y + 1), (x, y + 1))):
+                    triangles.append([index(*p) for p in tri])
+                    uv = np.array(tri, np.float64)
+                    if x >= 2:
+                        uv = uv @ turn.T + translation
+                    uvs.append(uv)
+        return positions, np.array(triangles, np.int32), np.array(uvs), np.zeros(len(triangles), np.int64)
+
+    def test_seam_snap(self):
+        for rotation, translation in ((0, (0.3, -0.45)), (1, (2.4, 0.7)), (2, (0.0, 0.0))):
+            positions, triangles, uvs, island = self.seam_strip(rotation, np.array(translation))
+            snap = cover_seams.SeamSnap(triangles, uvs, island)
+            # Two seam edges, two corners each.
+            self.assertEqual(snap.seam_count, 4)
+            for k in (1.0, 0.9, 1.15):
+                before = snap.jumps(uvs, [k])
+                snapped = snap.snapped_uvs([k])
+                after = snap.jumps(snapped, [k])
+                np.testing.assert_allclose(after, 0.0, atol=1e-3)
+                # Edges keep their shape: the offset is one translation per chart here.
+                e = snapped[:, 1] - snapped[:, 0]
+                np.testing.assert_allclose(e, uvs[:, 1] - uvs[:, 0], atol=1e-3)
+            self.assertTrue(rotation == 2 or before.max() > 0.1)
+        # Charts that agree are one chart: no seams.
+        positions, triangles, uvs, island = self.seam_strip(0, np.zeros(2))
+        self.assertEqual(cover_seams.SeamSnap(triangles, uvs, island).seam_count, 0)
+
+    def test_snapped_cover_follows_rounding(self):
+        plan = self.plan()
+        positions, triangles, uvs, _ = self.seam_strip(1, np.array([2.4, 0.7]))
+        plan.cover = worker.PlanCover(positions, triangles, uvs.astype(np.float32), np.zeros(len(triangles), np.int64))
+        preview = density.Preview("x", None, plan, positions, triangles, {})
+        attributes = preview.snapped_cover(plan.quads)
+        self.assertEqual(attributes["uv"].shape, (3 * len(triangles), 2))
+        self.assertTrue(preview.cover_current(plan.quads))
+        scales = density.island_scales(plan, plan.quads)
+        self.assertAlmostEqual(float(scales[0]), 1.0, places=6)
+        # A count whose scale moves a seam's rounding needs a new snap.
+        moved = [q for q in range(int(plan.quads * 0.8), int(plan.quads * 1.2), 7)
+                 if not preview.cover_current(q)]
+        self.assertTrue(moved)
+        # What the shader draws, uv * k + snap, meets on whole quads at every count.
+        snap = preview.seams
+        for quads in (plan.quads, moved[0], moved[-1]):
+            k = density.island_scales(plan, quads)
+            attributes = preview.snapped_cover(quads)
+            drawn = (attributes["uv"].astype(np.float64) * k[0] + attributes["snap"]).reshape(-1, 3, 2)
+            np.testing.assert_allclose(snap.jumps(drawn, [1.0]), 0.0, atol=1e-3)
+            np.testing.assert_allclose(drawn / k[0], snap.snapped_uvs(k), atol=1e-4)
 
     def test_band(self):
         self.assertTrue(density.in_band(5000, 4000))

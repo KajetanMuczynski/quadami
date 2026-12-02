@@ -32,14 +32,22 @@ each part's map by the square root of its quads.  If asked, a faint tint
 where the plan puts smaller (orange) or larger (blue) quads than the median.
 
 The map is the one before the rounding: its charts do not meet on whole
-quads yet, so lines jump along the seams between them, and the run's
-rounding still moves loops and poles.  So the lines show size and
-direction; the exact loops and poles appear only in the run.  Not drawn once the object's mesh changed, a plan
-setting (PLAN_SETTINGS) differs from the one it was made with, Target
+quads, so its raw lines would jump along the seams between them.  For the
+drawing, each seam is snapped to whole quads at the shown count and the
+change is spread smoothly over the map (cover_seams.py); only around the
+poles and a few seam branch points a line may still bend.  The run's
+rounding still moves loops and poles, so the lines show size and
+direction; the exact loops and poles appear only in the run.  Not drawn
+once the object's mesh changed, a plan setting (PLAN_SETTINGS) differs from the one it was made with, Target
 Quads left the plan's band, or the object is gone.
 """
 
 import numpy as np
+
+try:
+    from . import cover_seams
+except ImportError:  # the unit tests import the modules on their own
+    import cover_seams
 
 # Settings that change the plan beyond the count; a change asks for a new plan.
 PLAN_SETTINGS = ("adaptivity", "sharp_edge_degrees", "resolution", "anisotropy", "edge_scaling",
@@ -86,22 +94,29 @@ def vertex_attributes(plan):
     return a.astype(np.float32), share.astype(np.float32), floor.astype(np.float32)
 
 
-def cover_attributes(plan):
+def cover_attributes(plan, uvs=None, snap=None):
     """Per corner of the plan's cover (three per triangle, not shared): pos,
     uv, and its island's share and floor (over edge_scaling^2) and quads at
     the plan's count, q0, so the map at N quads is uv * sqrt(max(N * share,
     floor) / q0).  Triangles of islands without quads are left out.  None
-    without a cover."""
+    without a cover.  uvs, snap: (F, 3, 2) seam snapping (cover_seams.py):
+    the map drawn is uv * scale + snap; by default the cover's own map and
+    no snap."""
     cover = plan.cover
     if cover is None:
         return None
+    if uvs is None:
+        uvs = cover.uvs
+    if snap is None:
+        snap = np.zeros_like(uvs)
     scale2 = plan.edge_scaling ** 2
     q0 = plan.island_quads(plan.quads)
     keep = q0[cover.island] > 0
     island = np.repeat(cover.island[keep], 3)
     return {
         "pos": np.ascontiguousarray(cover.positions[cover.triangles[keep]].reshape(-1, 3), dtype=np.float32),
-        "uv": np.ascontiguousarray(cover.uvs[keep].reshape(-1, 2), dtype=np.float32),
+        "uv": np.ascontiguousarray(uvs[keep].reshape(-1, 2), dtype=np.float32),
+        "snap": np.ascontiguousarray(snap[keep].reshape(-1, 2), dtype=np.float32),
         "share": (plan.share / scale2)[island].astype(np.float32),
         "floorq": (plan.floor / scale2)[island].astype(np.float32),
         "q0": q0[island].astype(np.float32),
@@ -113,6 +128,22 @@ def cover_scale(share, floor, q0, quads):
     q = np.maximum(quads * share.astype(np.float64), floor)
     with np.errstate(divide="ignore", invalid="ignore"):
         return np.where(q0 > 0, np.sqrt(q / q0), 0.0)
+
+
+def island_scales(plan, quads):
+    """Per island: the factor the grid's vertex shader puts on the cover's
+    map at `quads` (cover_scale), 0 for islands without quads."""
+    scale2 = plan.edge_scaling ** 2
+    return cover_scale(plan.share / scale2, plan.floor / scale2, plan.island_quads(plan.quads), quads)
+
+
+# Seam snapping of the lines (cover_seams.py): solved in the draw on covers
+# up to this many uv vertices (a solve takes about 0.01-0.06 s there; Spot
+# at 3,000 quads has 7,500), else after the count stops moving for
+# SNAP_DELAY (0.1-0.9 s at 22k-65k), so dragging Target Quads on a big plan
+# stays smooth and its lines settle once it stops.
+SNAP_INLINE_VERTICES = 12000
+SNAP_DELAY = 0.15
 
 
 def shader_edges(a, share, floor, quads):
@@ -143,6 +174,11 @@ class Preview:
         self.guide_pairs = np.zeros((0, 2), np.int64) if guide_pairs is None else np.asarray(guide_pairs, np.int64)
         self.batch = None
         self.cover_batch = None
+        # Seam snapping (cover_seams.SeamSnap), the seams' rounding the
+        # cover batch is snapped for and a count waiting for a solve.
+        self.seams = None
+        self.cover_key = None
+        self.snap_pending = None
         self._median = (None, 0.0)
 
     def edge_range(self, quads):
@@ -161,6 +197,26 @@ class Preview:
             kept = edges[edges > 0]
             self._median = (quads, float(np.median(kept)) if kept.size else self.reference)
         return self._median[1]
+
+    def snapped_cover(self, quads):
+        """The cover's grid attributes with the seams snapped at quads
+        (cover_seams.py); None without a cover."""
+        cover = self.plan.cover
+        if cover is None:
+            return None
+        if self.seams is None:
+            self.seams = cover_seams.SeamSnap(cover.triangles, cover.uvs, cover.island)
+        scales = island_scales(self.plan, quads)
+        attributes = cover_attributes(self.plan, self.seams.base_uvs(), self.seams.snap(scales))
+        self.cover_key = self.seams.key(scales)
+        return attributes
+
+    def cover_current(self, quads):
+        """Whether the cover batch's seam snapping holds at quads (between
+        changes of a seam's rounding the shader's scale is all that moves)."""
+        if self.seams is None or self.cover_key is None:
+            return False
+        return self.seams.key(island_scales(self.plan, quads)) == self.cover_key
 
     def guide_loops(self, quads):
         """[(closed, quads along)] for each connected run of guide edges, the
@@ -242,6 +298,39 @@ def geometry_changed(_scene, depsgraph):
             return
 
 
+def _schedule_snap(preview, quads):
+    """Snaps the preview's lines for quads once the count has stayed there
+    for SNAP_DELAY (a timer, so the draw that asked is not held up)."""
+    import bpy
+    first = preview.snap_pending is None
+    preview.snap_pending = (quads, _now())
+    if not first:
+        return
+
+    def run():
+        if preview is not _preview or preview.snap_pending is None:
+            preview.snap_pending = None
+            return None
+        wanted, since = preview.snap_pending
+        waited = _now() - since
+        if waited < SNAP_DELAY:
+            return SNAP_DELAY - waited
+        preview.snap_pending = None
+        if not preview.cover_current(wanted):
+            from gpu_extras.batch import batch_for_shader
+            _, grid_shader = _get_shaders()
+            preview.cover_batch = batch_for_shader(grid_shader, "TRIS", preview.snapped_cover(wanted))
+            _redraw_all()
+        return None
+
+    bpy.app.timers.register(run, first_interval=SNAP_DELAY)
+
+
+def _now():
+    import time
+    return time.monotonic()
+
+
 def _redraw_all():
     import bpy
     for window in getattr(bpy.context.window_manager, "windows", []):
@@ -303,7 +392,7 @@ GRID_VERTEX_SOURCE = """
 void main()
 {
     float q = max(settings.x * share, floorq);
-    coverUv = uv * (q0 > 0.0 ? sqrt(q / q0) : 0.0);
+    coverUv = q0 > 0.0 ? uv * sqrt(q / q0) + snap : vec2(0.0);
     vec3 toEye = eye.w > 0.5 ? normalize(eye.xyz - pos) : eye.xyz;
     gl_Position = modelViewProjection * vec4(pos + toEye * (settings.z * settings.y), 1.0);
 }
@@ -350,7 +439,7 @@ def _get_shaders():
             _create_shader("density_tint", (("VEC3", "pos"), ("FLOAT", "a"), ("FLOAT", "share"), ("FLOAT", "floorq")),
                            (("FLOAT", "edge"),), TINT_VERTEX_SOURCE, TINT_FRAGMENT_SOURCE),
             _create_shader("density_grid", (("VEC3", "pos"), ("VEC2", "uv"), ("FLOAT", "share"), ("FLOAT", "floorq"),
-                                            ("FLOAT", "q0")),
+                                            ("FLOAT", "q0"), ("VEC2", "snap")),
                            (("VEC2", "coverUv"),), GRID_VERTEX_SOURCE, GRID_FRAGMENT_SOURCE),
         )
     return _shaders
@@ -395,8 +484,14 @@ def draw_preview(preview, matrix, view_matrix, window_matrix, perspective, quads
         preview.batch = batch_for_shader(tint_shader, "TRIS", {
             "pos": preview.positions, "a": a, "share": share, "floorq": floor},
             indices=preview.triangles)
-    if grid and preview.cover_batch is None and preview.plan.cover is not None:
-        preview.cover_batch = batch_for_shader(grid_shader, "TRIS", cover_attributes(preview.plan))
+    if grid and preview.plan.cover is not None:
+        if preview.cover_batch is None:
+            preview.cover_batch = batch_for_shader(grid_shader, "TRIS", preview.snapped_cover(quads))
+        elif not preview.cover_current(quads):
+            if preview.seams.uv_vertex_count <= SNAP_INLINE_VERTICES:
+                preview.cover_batch = batch_for_shader(grid_shader, "TRIS", preview.snapped_cover(quads))
+            else:
+                _schedule_snap(preview, quads)
     inverse = matrix.inverted_safe()
     view_inverse = view_matrix.inverted_safe()
     if perspective:
