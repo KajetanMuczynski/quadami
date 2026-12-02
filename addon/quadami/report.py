@@ -259,6 +259,8 @@ def warning_lines(report, width=WARNING_WIDTH, measure=len):
     if report.get("status") == "ok" and guides > 0:
         add("Followed %d guide edges. To remesh without them, click the X next to Draw Guide "
             "(Clear Guides) and remesh again." % guides, False)
+    if report.get("modifiers"):
+        add(report["modifiers"], False)
     if report.get("kept"):
         add("Copied from the original: %s." % kept_text(report["kept"]), False)
     if report.get("status") == "ok" and report.get("islands", {}).get("holes", 0):

@@ -33,7 +33,7 @@ import numpy as np
 
 # Settings that change the plan beyond the count; a change asks for a new plan.
 PLAN_SETTINGS = ("adaptivity", "sharp_edge_degrees", "resolution", "anisotropy", "edge_scaling",
-                 "smooth_normal_degrees", "follow_marks")
+                 "smooth_normal_degrees", "follow_marks", "use_modifiers")
 
 # The preview's range around the count it was planned at, in percent: the
 # overlay follows Target Quads from -BAND to +BAND.  +-20 % quads moves the

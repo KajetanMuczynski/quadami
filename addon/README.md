@@ -21,7 +21,8 @@ This file is for building and packaging. **Using** the add-on: [docs/USER-GUIDE.
   are the Qt app's; the tooltips describe the measured effect of each. The
   default target is 5000 quads, not the CLI's 50000, so a first click on a
   laptop finishes quickly.
-- **Remesh** reads the evaluated mesh (modifiers applied, object space), starts
+- **Remesh** reads the evaluated mesh (modifiers applied, object space; with
+  Use Modifiers off, a temporary copy of the object without modifiers), starts
   the worker and returns control to Blender. Progress shows in the status bar
   and the panel.
 - **Esc** (or **Cancel** in the panel) asks the worker to stop. The core stops
