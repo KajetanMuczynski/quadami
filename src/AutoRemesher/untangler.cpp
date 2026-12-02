@@ -222,16 +222,35 @@ void Untangler::jacobian(const Triangle& triangle, const std::vector<double>& x,
     }
 }
 
-double Untangler::firstZeroOfDeterminant(const double* j, const double* d)
+double Untangler::firstZeroOfDeterminant(const double* input, const double* step)
 {
     const double infinity = std::numeric_limits<double>::infinity();
     const double bound = 4.0 * std::numeric_limits<double>::epsilon();
+    // The zeros do not change when J and D are scaled alike, so both are
+    // brought to a largest entry near 1 by a power of two (exact): products
+    // of very small or very large entries then neither underflow nor
+    // overflow (a second review found the bound too large below 1e-77).
+    double largest = 0.0;
+    for (size_t entry = 0; entry < 4; ++entry)
+        largest = std::max(largest, std::max(std::fabs(input[entry]), std::fabs(step[entry])));
+    if (!(largest > 0.0) || !std::isfinite(largest))
+        return 0.0;
+    int exponent = 0;
+    std::frexp(largest, &exponent);
+    double j[4], d[4];
+    for (size_t entry = 0; entry < 4; ++entry) {
+        j[entry] = std::ldexp(input[entry], -exponent);
+        d[entry] = std::ldexp(step[entry], -exponent);
+    }
+    // What is left of underflow (one of J, D far smaller than the other)
+    // is covered by lowering each coefficient by this much more.
+    const double floor = 4.0 * std::numeric_limits<double>::min();
     // det(J + t D) = c + b t + a t^2. Lowering a coefficient lowers the
     // quadratic for every t > 0, so its first zero can only come earlier.
-    const double c = j[0] * j[3] - j[1] * j[2] - bound * (std::fabs(j[0] * j[3]) + std::fabs(j[1] * j[2]));
+    const double c = j[0] * j[3] - j[1] * j[2] - bound * (std::fabs(j[0] * j[3]) + std::fabs(j[1] * j[2])) - floor;
     const double b = j[0] * d[3] + d[0] * j[3] - j[1] * d[2] - d[1] * j[2]
-        - bound * (std::fabs(j[0] * d[3]) + std::fabs(d[0] * j[3]) + std::fabs(j[1] * d[2]) + std::fabs(d[1] * j[2]));
-    const double a = d[0] * d[3] - d[1] * d[2] - bound * (std::fabs(d[0] * d[3]) + std::fabs(d[1] * d[2]));
+        - bound * (std::fabs(j[0] * d[3]) + std::fabs(d[0] * j[3]) + std::fabs(j[1] * d[2]) + std::fabs(d[1] * j[2])) - floor;
+    const double a = d[0] * d[3] - d[1] * d[2] - bound * (std::fabs(d[0] * d[3]) + std::fabs(d[1] * d[2])) - floor;
     if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) || !(c > 0.0))
         return 0.0;
     if (a == 0.0)

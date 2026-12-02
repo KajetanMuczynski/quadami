@@ -121,7 +121,7 @@ public:
     // rounding error, so the true first zero is never before the value
     // returned. 0 when no step can be vouched for (det J not safely positive,
     // or a value that is not finite); infinity when there is no zero.
-    static double firstZeroOfDeterminant(const double* j, const double* d);
+    static double firstZeroOfDeterminant(const double* input, const double* step);
 
     // Starts from `x` and overwrites it. Returns true if no triangle is left
     // inverted.

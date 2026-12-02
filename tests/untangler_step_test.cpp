@@ -73,7 +73,32 @@ int main()
         expect(Untangler::firstZeroOfDeterminant(j, bad) == 0.0, "a step that is not a number gives 0");
         expect(Untangler::firstZeroOfDeterminant(j, huge) == 0.0, "a step whose square overflows gives 0");
         const double big[4] = { 1e200, 0.0, 0.0, 1e200 };
-        expect(Untangler::firstZeroOfDeterminant(big, d) == 0.0, "a start whose determinant overflows gives 0");
+        expect(Untangler::firstZeroOfDeterminant(big, d) >= 1e100, "a start of size 1e200 that a step only enlarges has no zero within reach");
+    }
+    // The zeros do not depend on the common size of J and D: the same case
+    // at sizes from 2^-900 to 2^900 gives the same bound, bit for bit (a
+    // second review found the first version wrong below 1e-77).
+    {
+        const double j[4] = { 1.25, 0.5, -0.75, 2.0 }, d[4] = { -1.5, 0.25, 0.5, -1.0 };
+        const double reference = Untangler::firstZeroOfDeterminant(j, d);
+        // det = 2.875 - 4.3125 t + 1.375 t^2, first zero at 0.96133...
+        expect(reference > 0.9613 && reference < 0.9614, "the size case has its bound just under the first zero");
+        for (int power : { -900, -500, -300, -260, 260, 300, 500, 900 }) {
+            double sj[4], sd[4];
+            for (int entry = 0; entry < 4; ++entry) {
+                sj[entry] = std::ldexp(j[entry], power);
+                sd[entry] = std::ldexp(d[entry], power);
+            }
+            expect(Untangler::firstZeroOfDeterminant(sj, sd) == reference, "the bound does not depend on the common size");
+        }
+        // A step far smaller than the start: the zero is far away, and the
+        // bound must not be past it; a start far smaller than the step: no
+        // step is vouched for or the bound is tiny.
+        const double tiny[4] = { -1e-200, 0.0, 0.0, 0.0 }, unit[4] = { 1.0, 0.0, 0.0, 1.0 };
+        const double far = Untangler::firstZeroOfDeterminant(unit, tiny);
+        expect(far <= 1e200, "a tiny step: the bound is not past the zero at 1e200");
+        const double small[4] = { 1e-200, 0.0, 0.0, 1e-200 }, shrink[4] = { -1.0, 0.0, 0.0, 0.0 };
+        expect(Untangler::firstZeroOfDeterminant(small, shrink) <= 1e-200, "a tiny start: the bound is not past the zero at 1e-200");
     }
     // Random steps against a finer evaluation: det(J + s t D) stays positive
     // for s < 1 in long double, also for starts close to singular. Only where
