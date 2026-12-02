@@ -354,3 +354,24 @@ themselves? Are we able to dynamically swap between two methods for the best res
   are held". That was inferred. The other candidate is the class's stop rule (an update that lowers the energy
   by less than 1e-3 ends the run). Diagnostic, blade only: the same runs with that share set to 1e-9. If the
   energy then falls much further, my explanation was wrong and the stop rule was the limit.
+
+## Addendum 6, 2026-12-02, before any code for step Z: its order and its size
+Asked (Kajetan), on doing step Z next in the Python reference on part C's final numbers: "Yeah, no objections
+here, if something happens on step Z, we can work from there".
+- Order changed against addendum 3: step Z is built and tested (Python reference) before stage 0. Reason: the
+  646 final layouts of part C were certified as meshes by the reviewer's `quadcert.py` this morning, so step Z
+  has valid numbers to work on today, and it is the step with the most risk. Stage 0 changes how the quantizer
+  tests validity and is expected to change none of these numbers; it still comes before line F.
+- What step Z meets on those numbers, counted from the quantizer's dumps (my count, one route):
+  | Set | Solves with a zero cell | Cells | Zero strips (one size 0) | Cells with both sizes 0 | Strips with one edge on each long side | Strips with something critical on both long sides | Zero edges inside a side of positive length on both its cells |
+  |---|---|---|---|---|---|---|---|
+  | Blade | 20 of 20 | 5,226 | 1,011 | 0 | 468 | 396 | 408 |
+  | `primitives` | 186 of 204 | 14,450 | 2,572 | 6 | 975 | 677 | 996 |
+  | `closed` | 405 of 422 | 14,152 | 3,320 | 26 | 1,374 | 1,140 | 1,253 |
+  So no easy subset carries the sets: a fifth of the cells are zero strips, a third of those cannot simply be laid
+  onto one of their long sides (something that must not move sits on both), and zero edges between two cells of
+  positive size (where a path has to be moved, the paper's operator 1 in full) occur in the hundreds per set.
+- Line Z1 stands as written in addendum 1. After step Z, step T is run again on the final numbers; line T1 then
+  is the T1 of the plan (not the test on stage-I numbers).
+- Not decided here, to be written before the code: how the three operators are carried out on the embedded mesh
+  (which triangles change cell, where a cut may end, when an edge is split).
