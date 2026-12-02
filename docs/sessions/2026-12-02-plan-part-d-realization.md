@@ -164,3 +164,88 @@ master. Everything stays behind experiment switches on `exp/guide-ring-cycles`.
   reviewer's meshes say.
 - The signed area differing from the implied quads (D2): the rows would not carry the quantization.
 - Rule V and `quadcert.py` disagreeing on any state (V2).
+
+## Addendum 1, 2026-12-02 18:10, before any code: the construction first, the 2015 step dropped
+Asked (Kajetan): "Im not sure I agree with the choice. Given that 2019 is more work in code, but guarantee and
+stability, and also a newer approach, this seems like the better choice here, try to convince me otherwise.
+The validity rule is okay i think. Im not the biggest fan of N1, since weaker parts are the things I wanna
+omit. Speed is the least valuable part here, I much rather lean towards a guarantee".
+- I tried and could not hold the order. (1) My own guess for the 2015 step was 15 to 40 folded faces against a
+  pass line of 20, so its likely outcome was "build the construction anyway". (2) Its weak part, N1, leans on
+  the repair step, which our own records show leaving leftovers (4 of 24 blade runs, 46 of 468 `closed` runs on
+  the easier continuous map). (3) The one case where it would have saved the big build (clean maps, folds from
+  elsewhere) is answered more sharply by the construction: with no flipped triangle by construction, a folded
+  quad that is left cannot come from the map. (4) Found while checking: Myles, Pietroni, Zorin 2014 builds its
+  guaranteed continuous map with the same machinery (partition, zero cells removed, one map per cell), traced
+  on the field. So this build is also most of a guaranteed part A. Read of that paper: abstract, introduction
+  and overview only (text lines 13-104); its method sections not read.
+- Also read for this addendum: Lyon 2019 appendix A.3 (proof of proposition 6.1) and section 5.2 to 5.2.1.
+- Stage 0 (rule V and lines V1-V5) stands as written. "Stage 1" and "Stage 2" above are replaced by the stage 1
+  below. N1 to N4 and the control arm R2 fall away with the 2015 step. Lines D1, D2 and F are replaced below.
+
+### Stage 1: the map built cell by cell (Lyon 2019, section 6; aligned borders only)
+Steps of the paper, in order, each with its own line:
+- E. Embedding. Every T-mesh node becomes a mesh vertex and every arc a path of mesh edges.
+- Z. Zero cells. The paper's three operators until none applies: (1) a zero arc is collapsed from a node that is
+  not critical onto its other node (a border node moves only along the border), (2) a zero cell with T-joints
+  on its long sides is split by new zero arcs across it, (3) a zero cell between two non-zero arcs is collapsed
+  by laying one arc onto the other. New paths by shortest path over mesh edges that neither cross nor touch
+  other arcs; where none exists, mesh edges are split.
+- T. One map per cell. The cell's border goes onto its W x H rectangle, nodes at their whole-number places;
+  the inside by a convex-combination map (Tutte).
+- S. Assembly. The cells' maps are written into the solver's unknowns (corner coordinates and seam
+  translations), every whole number held.
+- O. Optimisation that keeps every triangle the right way round.
+- X. Extraction and cleanup as now.
+Rules of my own, stated now (P1-P9):
+- P1. Step E by splitting, not snapping: the mesh edges an arc crosses are split at the crossing points, so the
+  arc lies exactly where it was traced. The 2019 paper prefers snapping onto nearby vertices and edges and
+  splitting only when needed, but does not give the snapping procedure; splitting is what it names as the
+  other way (Myles 2014). Gain: nothing is searched, so nothing can fail to be found, and the partition is
+  exactly the traced one. Cost: about two to three times the triangles, and thin triangles.
+- P2. Aligned borders only (no virtual arcs). Pieces held back by M3 fall under P7.
+- P3. Along a cell's side the mesh vertices between two nodes are placed in proportion to their distance along
+  the arc on the surface. The same arc gives the same places in both cells beside it.
+- P4. Before step T, a mesh edge inside a cell that joins two vertices of the same side is split. Without it a
+  triangle with all three corners on one side has zero area whatever the map does. The paper does not mention it.
+- P5. Uniform weights in step T (Tutte, as the paper cites).
+- P6. Step O is our own energy (the repair step's: shape and area against the field's frame, Garanzha 2021),
+  run from the valid map with the whole numbers held; a step is kept only if every triangle stays strictly
+  positive by the exact predicate, otherwise it is halved, up to 20 times, then the optimisation stops. At most
+  300 rounds. The paper names other optimisers (Rabinovich 2017, Shtengel 2017), which we do not have.
+  Triangles whose area on the surface is under 1e-12 of the mean take no part in the energy; they are still
+  checked.
+- P7. A piece parts B or C cannot handle is rounded greedily as today, reported apart, not in the deciding line.
+- P8. The three small departures of part C (kept two-armed nodes, order on ties, 1e-12 margin) stay.
+- P9. No floor on loops of 1 or 2; counted, and a run that has one is listed.
+What the guarantee covers, so that the line is read right: after step T no triangle of the map is flipped, by
+construction, on the pieces that reach step T. It does not cover the quality of the map (step O has no
+guarantee beyond keeping validity), folded quads that come from distortion or from extraction, or the pieces
+part A's substitutes do not clear. Proposition 6.1 is proven for the paper's separation test; rule V refuses
+the same three cases the proof goes through (two critical nodes together, a critical node on a foreign border,
+two parts of a border touching), by my reading of A.3, not by a proof of mine.
+
+Lines of stage 1 (blade first; every traced solve unless said)
+- E1 after E: every arc is a path of mesh edges; arcs meet only at nodes; every face lies in exactly one cell;
+  every cell is a disc with four corners; the cells' areas on the surface sum to the mesh's within 1e-9 of it.
+- Z1 after Z: no operator is left applicable and none was stuck (the proposition says none can be); every zero
+  arc is one vertex; every zero cell holds no face; every face lies in exactly one cell of positive size; no
+  critical node moved; the border is still covered by border arcs.
+- T1 after T: every triangle strictly positive by the exact predicate. This is the guarantee, measured.
+- S1 after S: every constraint of the solver holds within 1e-9; every whole-number unknown is whole within
+  1e-9; the signed area in cells equals the implied quads within 1e-6 of it; no vertex is wound wrong.
+- O1 after O: still no bad face; the energy is not above its start.
+- D3 with the switch off every output is byte-identical. D4 no run fails; quads within 0.6 to 1.5 of the target.
+- F, the deciding line, folded faces summed over the 20 traced blade runs (R1, the same arm with greedy
+  rounding: 112; best existing arm: 42): PASS if 20 or fewer, with line length followed not more than 2 points
+  under R1's and non-quads not above R1's. FAIL if 42 or more. Otherwise UNDECIDED.
+Reported, no line: mesh edges split in E, P4 and Z; operators applied by kind; quads extracted against implied
+quads (stated now: I expect them equal); the worst and median distortion before and after O; time per step.
+How F is read, fixed now: T1 and O1 holding means no folded quad comes from a flipped triangle. PASS: the
+claim holds on the blade. Not PASS: the folds come from distortion or from extraction and cleanup; which one
+is read from the distortion numbers and from where the folded quads lie, and reported as the result.
+Stated now: I expect E1, T1 and S1 to hold once the code is right, and Z1 to be where the fix rounds go. For F
+I have no better guess than before: 15 to 40 is withdrawn, since it was a guess about another method.
+Order: stage 0; then E, Z, T, S on the blade with their lines; then O and X and line F; then `primitives` and
+`closed` (no run fails, folded faces on runs with a traced solve not above R1's, all lines above); then the
+models once, reported. The anti-ratchet rules above hold for every line here.
