@@ -37,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 17;
+const int InterfaceVersionMinor = 18;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -175,9 +175,30 @@ private:
 // at once.  It should return quickly and must not call back into the core.
 typedef std::function<void(float fraction, const char* step)> RemeshProgressHandler;
 
+struct RemeshResult;
+
+// Since 1.18.  See RemeshCallbacks::planReady.
+typedef std::function<bool(const RemeshResult& plan)> RemeshPlanHandler;
+
+// Since 1.18.  With RemeshCallbacks::planReady, the run's progress is
+// mapped so that it reaches this fraction when the plan is ready.
+constexpr float PlanReadyProgress = 0.5f;
+
 struct RemeshCallbacks {
     RemeshProgressHandler progress;
     const CancelToken* cancel = nullptr;
+    // Since 1.18.  remesh() without symmetry only (a symmetric run ignores
+    // it: its parts are cut halves, not the planned mesh): when set, the run also plans itself as
+    // planRemesh() does, once every island is decimated and before any is
+    // parameterized, and calls this on the calling thread with what
+    // planRemesh() would return for the same request (status Ok, the plan,
+    // the input counts and the diagnostics so far).  Returning true goes on
+    // with the run, false ends it as Cancelled.  The run's mesh is the same
+    // with or without it; planning costs about as much again as the run's
+    // own solve of each island.  This is how a host shows a density preview
+    // and then lets the same run continue instead of starting over
+    // (docs/PREVIEW.md §4.8).
+    RemeshPlanHandler planReady;
 };
 
 enum class RemeshStatus {
@@ -368,11 +389,27 @@ struct PlanIsland {
 // takes the values of the nearest one that has them.  Planned, not
 // realised: the run's extraction, retries and rounding move the count and
 // the size by some percent.
+//
+// Since 1.18, `cover`: the meshes the islands were planned on (their
+// isotropic remesh, in input units) with the continuous cover's map of each
+// corner, where one uv unit is one quad of the island's plannedQuads and the
+// quads' edges run along the integer lines of u and v.  The charts of two
+// neighbouring faces differ by a quarter turn and a translation that is not
+// yet an integer (the run rounds it), so lines jump there.  It holds no face
+// of a left-out island or of one whose cover solve failed.
+struct PlanCover {
+    std::vector<float> positions; // 3 per vertex
+    std::vector<uint32_t> triangles; // 3 per face
+    std::vector<float> cornerUvs; // 2 per corner, corner c of face f at 3f + c
+    std::vector<uint32_t> triangleIslands; // per face, the index in RemeshPlan::islands
+};
+
 struct RemeshPlan {
     std::vector<float> vertexEdgeLengths;
     std::vector<uint32_t> vertexIslands;
     std::vector<PlanIsland> islands;
     double plannedQuads = 0.0;
+    PlanCover cover;
 };
 
 struct RemeshResult {
