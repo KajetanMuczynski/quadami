@@ -371,9 +371,9 @@ def _mesh_arrays(context, obj, follow_marks=()):
     whether most of its faces are smooth shaded, the vertex pairs of the
     edges carrying the marks in follow_marks or a guide (guide_tool.py;
     guides are always sent and never count as a flood), the marks left
-    out because they flood the mesh (_flooded_marks), and how many of the
-    sent edges are guides (none when the object's guides were lost to
-    modifiers that change its edges)."""
+    out because they flood the mesh (_flooded_marks), and the sent edges
+    that are guides, (G, 2) vertex pairs (none when the object's guides were
+    lost to modifiers that change its edges)."""
     depsgraph = context.evaluated_depsgraph_get()
     evaluated = obj.evaluated_get(depsgraph)
     mesh = evaluated.to_mesh()
@@ -406,7 +406,7 @@ def _mesh_arrays(context, obj, follow_marks=()):
     finally:
         evaluated.to_mesh_clear()
     smooth = bool(smooth_faces.size) and 2 * np.count_nonzero(smooth_faces) >= smooth_faces.size
-    return positions.reshape(-1, 3), triangles.reshape(-1, 3), smooth, marked, flooded, len(guide_edges)
+    return positions.reshape(-1, 3), triangles.reshape(-1, 3), smooth, marked, flooded, guide_edges
 
 
 def _source(obj):
@@ -596,7 +596,7 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
         if len(triangles) == 0:
             self.report({"ERROR"}, "The mesh has no faces")
             return {"CANCELLED"}
-        if not self._guide_edges and guide_tool.guide_flags(obj.data) is not None:
+        if not len(self._guide_edges) and guide_tool.guide_flags(obj.data) is not None:
             self.report({"WARNING"}, "The guides were not used: a modifier changes the mesh's edges. "
                         "Apply the modifiers, then draw the guides")
         parameters = settings.parameters()
@@ -611,8 +611,10 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
                                                 parameters["target_quads"])
         if reference and (worker.worker_interface(executable) or (0, 0)) >= worker.LOST_PARTS_REFERENCE_INTERFACE:
             parameters["lost_parts_reference"] = reference
+        measure_guides = (worker.worker_interface(executable) or (0, 0)) >= worker.GUIDE_REPORT_INTERFACE
         job = worker.RemeshJob(executable, positions, triangles, parameters, marked,
-                               input_cache=_input_cache_path(executable, positions, triangles, marked))
+                               input_cache=_input_cache_path(executable, positions, triangles, marked),
+                               guide_edges=self._guide_edges if measure_guides else None)
         try:
             job.start()
         except (OSError, ValueError) as error:
@@ -678,7 +680,7 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
             self.report({"ERROR"}, "%s: %s" % (NAME, _last_message))
             return {"CANCELLED"}
         new_obj, _last_report = _build_object(context, source, outcome, self._smooth, self._warnings,
-                                              self._addon_settings, self._guide_edges)
+                                              self._addon_settings, len(self._guide_edges))
         _last_run["result"] = new_obj.name
         _keep(context, source, new_obj, _last_report, _settings(context))
         _track(source, self._history_key, new_obj, _last_report)
@@ -1193,6 +1195,7 @@ def register():
         bpy.utils.register_class(cls)
     guide_tool.register()
     guide_tool.source_of = _source
+    guide_tool.report_of = lambda obj: obj.get(REPORT_PROPERTY)
     density.draw_state = _overlay_state
     bpy.app.handlers.depsgraph_update_post.append(density.geometry_changed)
     bpy.app.handlers.load_post.append(_file_loaded)
@@ -1218,5 +1221,6 @@ def unregister():
     delattr(bpy.types.Scene, ID)
     guide_tool.unregister()
     guide_tool.source_of = None
+    guide_tool.report_of = None
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

@@ -344,6 +344,39 @@ class ReportTest(unittest.TestCase):
         clean = dict(thin, diagnostics={"thin_parts_warned": 0}, warnings=[])
         self.assertEqual(report.warning_lines(clean), [])
 
+    def test_guide_report(self):
+        """Per guide from the core's report: unbroken, broken (where), not
+        followed; an older core's report only says the edges were used."""
+        guides = [
+            {"loop": True, "followed_share": 1.0, "unbroken": True, "poles": 0, "breaks": []},
+            {"loop": True, "followed_share": 0.97, "unbroken": False, "poles": 2,
+             "breaks": [{"kind": "pole", "at": [1, 0, 0]}, {"kind": "pole", "at": [0, 1, 0]},
+                        {"kind": "turn", "at": [0, 0, 1]}]},
+            {"loop": False, "followed_share": 0.1, "unbroken": False, "poles": 0,
+             "breaks": [{"kind": "gap", "at": [0, 0, -1]}]},
+        ]
+        measured = {"status": "ok", "parameters": {"target_quads": 2000}, "output": {"quads": 2000},
+                    "input": {"feature_edges": 40}, "guide_edges": 40, "guides": guides}
+        self.assertIn(("Guides", "1 of 3 unbroken", True), report.summary_rows(measured))
+        text = " ".join(line for line, _, _ in report.warning_lines(measured))
+        self.assertIn("1 of 3 guides came out as one unbroken edge loop", text)
+        self.assertIn("1 is broken at 3 places in all", text)
+        self.assertIn("1 was not followed", text)
+        self.assertIn("(2 poles, 1 turn)", text)
+        self.assertNotIn("Followed", text)
+        # Dots only where a followed guide breaks.
+        self.assertEqual(report.guide_break_points(measured), [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)])
+        single = dict(measured, guides=guides[:1])
+        self.assertIn(("Guides", "1 of 1 unbroken", False), report.summary_rows(single))
+        self.assertIn("The guide came out as one unbroken edge loop.",
+                      " ".join(line for line, _, _ in report.warning_lines(single)))
+        self.assertFalse(any(problem for _, _, problem in report.warning_lines(single)))
+        older = dict(measured)
+        del older["guides"]
+        self.assertFalse(any(label == "Guides" for label, _, _ in report.summary_rows(older)))
+        self.assertIn("Used 40 guide edges", " ".join(line for line, _, _ in report.warning_lines(older)))
+        self.assertEqual(report.guide_break_points(older), [])
+
     def test_spike_rows(self):
         flattened = {"status": "ok", "parameters": {"target_quads": 3000, "repair_folds": True, "flatten_spikes": True},
                      "output": {"quads": 2950},
@@ -849,6 +882,28 @@ class CliTest(unittest.TestCase):
         self.assertIsNone(plain.report["lost_parts"]["reference"])
         # Measuring only: the same output.
         self.assertTrue(np.array_equal(plain.positions, outcome.positions))
+
+    def test_guide_edges(self):
+        """--guide-edges: the report says per guide how it came out, and the
+        output is the one without them (only measured)."""
+        rings, segments = 64, 128
+        equator = np.array([(1 + (rings // 2 - 1) * segments + j, 1 + (rings // 2 - 1) * segments + (j + 1) % segments)
+                            for j in range(segments)], dtype=np.int32)
+        positions = self.positions.astype(np.float32)
+        parameters = {"target_quads": 800}
+        plain = worker.remesh(EXECUTABLE, positions, self.triangles, parameters, marked_edges=equator)
+        measured = worker.remesh(EXECUTABLE, positions, self.triangles, parameters, marked_edges=equator,
+                                 guide_edges=equator)
+        self.assertEqual(measured.status, "ok", measured.message + "\n" + measured.log)
+        self.assertNotIn("guides", plain.report)
+        guides = measured.report["guides"]
+        self.assertEqual(len(guides), 1)
+        self.assertTrue(guides[0]["loop"])
+        self.assertEqual(guides[0]["input_edges"], segments)
+        self.assertGreater(guides[0]["followed_share"], report.GUIDE_NOT_FOLLOWED_SHARE)
+        self.assertEqual(guides[0]["unbroken"], not guides[0]["breaks"])
+        self.assertTrue(np.array_equal(plain.positions, measured.positions))
+        self.assertTrue(np.array_equal(plain.face_indices, measured.face_indices))
 
     def test_remesh(self):
         updates = []

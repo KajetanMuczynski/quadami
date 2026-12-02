@@ -58,6 +58,79 @@ def spike_text(diagnostics):
 FLOOR_EXTRA_SHARE = 0.25
 
 
+# The core's GuideNotFollowedShare (remesh.h): a guide with less of its
+# length along output edges than this was not followed.
+GUIDE_NOT_FOLLOWED_SHARE = 0.5
+BREAK_KIND_TEXT = (("pole", "pole", "poles"), ("turn", "turn", "turns"), ("gap", "gap", "gaps"))
+
+
+def _plural(count, one, many):
+    return "%d %s" % (count, one if count == 1 else many)
+
+
+def guide_counts(report):
+    """(unbroken, broken, not followed, {kind: breaks}) over the report's
+    guides (cores from interface 1.17, run with the guide edges), or None. A
+    guide is unbroken when one edge loop runs along all of it (closed on a
+    closed guide), broken where that loop stops, not followed when no quad
+    edges run along most of it."""
+    guides = report.get("guides")
+    if not guides:
+        return None
+    unbroken = broken = lost = 0
+    kinds = {}
+    for guide in guides:
+        if guide.get("followed_share", 0.0) < GUIDE_NOT_FOLLOWED_SHARE:
+            lost += 1
+        elif guide.get("unbroken"):
+            unbroken += 1
+        else:
+            broken += 1
+            for stop in guide.get("breaks", []):
+                kinds[stop.get("kind", "pole")] = kinds.get(stop.get("kind", "pole"), 0) + 1
+    return unbroken, broken, lost, kinds
+
+
+def guide_break_points(report):
+    """Where the edge loops along the followed guides stop, as (x, y, z) in
+    the result mesh's own coordinates (the panel draws them as dots)."""
+    points = []
+    for guide in report.get("guides") or []:
+        if guide.get("followed_share", 0.0) < GUIDE_NOT_FOLLOWED_SHARE or guide.get("unbroken"):
+            continue
+        points.extend(tuple(float(c) for c in stop["at"]) for stop in guide.get("breaks", []) if len(stop.get("at", ())) == 3)
+    return points
+
+
+def guide_text(report):
+    """The panel's sentence on the guides, or None (no guides, or a core that
+    does not measure them)."""
+    counts = guide_counts(report)
+    if counts is None:
+        return None
+    unbroken, broken, lost, kinds = counts
+    total = unbroken + broken + lost
+    if total == 1:
+        if unbroken:
+            text = "The guide came out as one unbroken edge loop."
+        elif broken:
+            text = "The guide is broken at %s." % _plural(sum(kinds.values()), "place", "places")
+        else:
+            text = "The guide was not followed: no quad edges run along most of it."
+    else:
+        text = "%d of %d guides came out as one unbroken edge loop." % (unbroken, total)
+        if broken:
+            text += " %s broken at %s in all." % ("1 is" if broken == 1 else "%d are" % broken,
+                                                  _plural(sum(kinds.values()), "place", "places"))
+        if lost:
+            text += " %s not followed: no quad edges run along most of %s." % (
+                "1 was" if lost == 1 else "%d were" % lost, "it" if lost == 1 else "them")
+    if broken:
+        parts = [_plural(kinds[kind], one, many) for kind, one, many in BREAK_KIND_TEXT if kinds.get(kind)]
+        text += " Red dots mark the breaks (%s) while the eye icon next to Guides is on." % ", ".join(parts)
+    return text
+
+
 def summary_rows(report):
     """(label, value, is_problem) rows for a report dict from --report-json."""
     rows = []
@@ -97,6 +170,12 @@ def summary_rows(report):
         folded = output.get("folded_or_twisted_faces", output.get("folded_faces", 0))
         twisted = output.get("twisted_quads", 0)
         rows.append(("Folded faces", "%d (%d twisted)" % (folded, twisted) if twisted else str(folded), folded > 0))
+        # How the guides came out (cores from interface 1.17): unbroken = one
+        # edge loop along all of the guide, closed on a closed guide.
+        guides = guide_counts(report)
+        if guides is not None:
+            unbroken, broken, lost, _kinds = guides
+            rows.append(("Guides", "%d of %d unbroken" % (unbroken, unbroken + broken + lost), bool(broken or lost)))
         # The core's input cleanup: faces that use a vertex twice and
         # duplicate triangles it removed, open seams it welded, pinched vertices it split, islands with almost no area
         # for their length (zero-width slivers) it left out, triangles on a zero-length edge it dropped and
@@ -257,8 +336,20 @@ def warning_lines(report, width=WARNING_WIDTH, measure=len):
         add("Followed %d marked edges (Follow Marks%s). If you don't want quads along them, untick "
             "Follow Marks and remesh again." % (marks - guides, ", besides the guides" if guides else ""), False)
     if report.get("status") == "ok" and guides > 0:
-        add("Followed %d guide edges. To remesh without them, click the X next to Draw Guide "
-            "(Clear Guides) and remesh again." % guides, False)
+        measured = guide_text(report)
+        if measured is None:
+            # A core before interface 1.17 does not say how the guides came out.
+            add("Used %d guide edges: quads run along the guides, but on detailed shapes they are often "
+                "not one closed edge loop." % guides, False)
+        else:
+            unbroken, broken, lost, _kinds = guide_counts(report)
+            add(measured, bool(broken or lost))
+            if broken:
+                add("A break is where Alt+click in Edit Mode stops selecting the loop: a pole (a vertex "
+                    "with 3 or 5 edges) on the guide, a turn where the loop leaves it, or a gap. On detailed "
+                    "sculpts a few breaks are normal; poles tend to sit where a guide bends sharply.", False)
+        add("To remesh without the guides, click the X next to Draw Guide (Clear Guides) and "
+            "remesh again.", False)
     if report.get("kept"):
         add("Copied from the original: %s." % kept_text(report["kept"]), False)
     if report.get("status") == "ok" and report.get("islands", {}).get("holes", 0):

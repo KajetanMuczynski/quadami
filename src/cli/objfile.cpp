@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 #define TINYOBJLOADER_USE_DOUBLE
 #define TINYOBJLOADER_IMPLEMENTATION
@@ -70,6 +71,38 @@ namespace Cli {
                     featureEdges->push_back((uint32_t)shape.lines.indices[offset + i].vertex_index);
                 }
                 offset += (size_t)count;
+            }
+        }
+        return true;
+    }
+
+    bool readLines(const std::string& path, std::vector<uint32_t>* edges, std::string* error)
+    {
+        std::ifstream stream(toPath(path), std::ios::in | std::ios::binary);
+        if (!stream) {
+            *error = "cannot open " + path;
+            return false;
+        }
+        edges->clear();
+        std::string text;
+        while (std::getline(stream, text)) {
+            if (text.size() < 2 || 'l' != text[0] || (' ' != text[1] && '\t' != text[1]))
+                continue;
+            std::istringstream fields(text.substr(2));
+            fields.imbue(std::locale::classic());
+            long long previous = 0, index = 0;
+            bool first = true;
+            while (fields >> index) {
+                if (index < 1 || index > 0xffffffffLL) {
+                    *error = "bad vertex index in " + path;
+                    return false;
+                }
+                if (!first) {
+                    edges->push_back((uint32_t)(previous - 1));
+                    edges->push_back((uint32_t)(index - 1));
+                }
+                previous = index;
+                first = false;
             }
         }
         return true;

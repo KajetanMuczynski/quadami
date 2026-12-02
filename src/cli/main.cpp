@@ -90,6 +90,12 @@ const char* const usage = "Usage: autoremesher-cli -i input.obj -o output.obj [o
                           "                              --input the mesh comes from the file, and a file\n"
                           "                              that cannot give it fails with \"input cache\n"
                           "                              unusable\" in the report\n"
+                          "  --guide-edges <file>        the edges of the user's guides as line elements\n"
+                          "                              (l a b ..., indices into the input's vertices):\n"
+                          "                              the report then says per guide whether an edge\n"
+                          "                              loop runs along it unbroken and where it stops.\n"
+                          "                              Only measured: to follow a guide, also mark its\n"
+                          "                              edges in the input\n"
                           "  --stdin-control             cancel when stdin receives the line \"cancel\"\n"
                           "                              or is closed; the report then says \"cancelled\"\n"
                           "  -h, --help                  show this text\n"
@@ -102,6 +108,7 @@ const char* const usage = "Usage: autoremesher-cli -i input.obj -o output.obj [o
 struct Options {
     std::string inputPath;
     std::string inputCachePath;
+    std::string guideEdgesPath;
     std::string outputPath;
     std::string reportJsonPath;
     std::string stageDiagnosticsPath;
@@ -181,6 +188,8 @@ int parseArguments(const std::vector<std::string>& arguments, Options* options)
             options->inputPath = value;
         else if ("--input-cache" == name)
             options->inputCachePath = value;
+        else if ("--guide-edges" == name)
+            options->guideEdgesPath = value;
         else if ("-o" == name || "--output" == name)
             options->outputPath = value;
         else if ("--report-json" == name)
@@ -289,8 +298,9 @@ int run(const std::vector<std::string>& arguments)
     request.inputCacheTag = AUTOREMESHER_BUILD_ID;
     std::string error;
     // Without --input the mesh comes from the input cache.
-    if (options.inputPath.empty()
-        || Cli::readObj(options.inputPath, &request.positions, &request.triangles, &request.featureEdges, &error)) {
+    if ((options.inputPath.empty()
+            || Cli::readObj(options.inputPath, &request.positions, &request.triangles, &request.featureEdges, &error))
+        && (options.guideEdgesPath.empty() || Cli::readLines(options.guideEdgesPath, &request.guideEdges, &error))) {
         RemeshCallbacks callbacks;
         callbacks.progress = printProgress;
         if (options.stdinControl)

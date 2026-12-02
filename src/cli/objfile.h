@@ -37,6 +37,11 @@ namespace Cli {
     bool readObj(const std::string& path, std::vector<double>* positions,
         std::vector<uint32_t>* triangles, std::vector<uint32_t>* featureEdges, std::string* error);
 
+    // Line elements (`l a b c ...`, 1-based as in an OBJ) of a file that
+    // holds only those: each consecutive pair goes into edges, 0-based
+    // (RemeshRequest::guideEdges).  Other lines are ignored.
+    bool readLines(const std::string& path, std::vector<uint32_t>* edges, std::string* error);
+
     // Coordinates with 17 significant digits, so doubles read back exactly.
     bool writeObj(const std::string& path, const RemeshMesh& mesh, std::string* error);
 
