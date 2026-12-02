@@ -375,3 +375,50 @@ here, if something happens on step Z, we can work from there".
   is the T1 of the plan (not the test on stage-I numbers).
 - Not decided here, to be written before the code: how the three operators are carried out on the embedded mesh
   (which triangles change cell, where a cut may end, when an edge is split).
+
+## Addendum 7, 2026-12-02, before any code for step Z: how the operators are carried out
+The paper moves arcs one at a time (collapse a zero arc, split a zero cell, collapse a simple zero cell) and
+finds each new path by a shortest-path search. The reference does the same thing from the other end: it moves
+triangles between cells, and the arcs are then wherever two cells meet. My formulation; what must come out is
+fixed by the numbers and is checked against them (Z2 below), so a wrong formulation cannot pass unseen.
+What must come out. The numbers define a layout without zero cells (the one the certificate builds): the cells
+of positive size, and along each of their sides the nodes at whole-number places. Step Z has to hand every
+triangle to one cell of positive size so that the cells' borders on the mesh are that layout.
+Rules (Q1-Q7):
+- Q1. Zero strip (one size zero), with long sides L and R that the layout lays on one curve. At every height
+  along it one of the two sides is kept and the strip's triangles there go to the cell across the other side.
+  A side is kept wherever it carries something critical (a critical node, a marked line, a border); rule V
+  says both never carry one at the same height. Elsewhere the side kept is that of the nearest critical thing
+  along the strip, L if there is none.
+- Q2. Cuts across a strip, each a path of mesh edges from L to R inside the strip: (a) where the kept side
+  changes, between the two critical things, from a vertex inside the L edge there to one inside the R edge;
+  (b) at every node of the side that is not kept, ending on the kept side at the node with the same
+  whole-number height if there is one, else at a vertex inside the edge that spans that height. The pieces
+  between cuts go to the neighbours named by Q1.
+- Q3. A neighbour that is itself a zero cell takes the triangles and is dealt with in its turn. Order: strips by
+  index; the loop ends when no zero cell is left (each turn removes one).
+- Q4. Cell with both sizes zero: all its triangles go to the neighbour across the first side that is not
+  critical; its nodes become one.
+- Q5. Zero edge with cells of positive size on both sides (two T-joints the layout puts on one point): the stem
+  of the node that is not critical (the lower index if neither is) is moved to the other node: a path of mesh
+  edges inside the cell between the stem and the zero edge, from the other node to the stem's first vertex
+  after its own node, and the triangles between that path and the zero edge change to the cell behind the
+  stem. Done after all zero cells are gone.
+- Q6. A path that does not exist. Paths are shortest paths over mesh edges inside one cell that touch its
+  border only at their two ends. If there is none, every edge of that cell that joins its two long sides (for
+  Q5: every edge that has one end on the zero edge) is split at its midpoint and the search is repeated, at
+  most 4 times; then the solve is counted as stuck. Splits are inside flat triangles and do not change the
+  surface.
+- Q7. Afterwards the border of every cell is read from the mesh: its vertices where three or more cells meet,
+  where a critical node sits, and at the mesh's border are its nodes, and the paths between them its edges.
+Lines of step Z (they replace Z1 of addendum 1, which was worded for the paper's operators):
+- Z1 no solve stuck (Q6); every triangle in exactly one cell of positive size; every cell a disc; surface area
+  unchanged; no critical node's vertex and no edge of a marked line or border changed.
+- Z2 the borders read by Q7 are the layout the numbers define, computed apart from step Z by the certificate's
+  construction (unit squares glued through the T-mesh edges): the same cells, around each cell the same nodes
+  in the same order at the same whole-number places, the same neighbour across every unit of every side.
+- Then T1 on the final numbers, both embedding arms and mix-10, as the plan's T1; and the reviewer's grid-map
+  test (`gridcheck.py`) on the result as the second route.
+Reported, no line: strips by kind, cuts, switches, edges split by Q6, Q5 moves, triangles that changed cell.
+Stated now: I expect the first run to fail somewhere in Q2 or Q5 on cells one triangle wide, and Q6 to be
+where the fix rounds go. Anti-ratchet rules as before.
