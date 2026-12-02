@@ -73,6 +73,14 @@ public:
         size_t newtonStepsPerIteration = 4;
         // Iterations without fewer inverted triangles before giving up.
         size_t patience = 10;
+        // Research (TODO 5.7, part D): start from a map with no inverted
+        // triangle and never leave it; eps stays at 1e-10. 0: off. 1: the
+        // step is halved until no triangle is inverted, the energy is not
+        // asked. 2: halved until none is inverted and Armijo's condition
+        // holds. 3: the step starts at 0.9 of the first length at which a
+        // triangle would turn over (or 1) and is halved while the energy
+        // does not go down.
+        int keepValid = 0;
     };
 
     struct Stats {
@@ -88,6 +96,10 @@ public:
         size_t factorizations = 0;
         // No triangle inverted and the energy no longer decreasing.
         bool converged = false;
+        // keepValid only: kept steps shorter than 0.01, kept steps that
+        // validity cut short, and the energy before and after.
+        size_t smallSteps = 0, cutByValidity = 0;
+        double startEnergy = 0.0, endEnergy = 0.0;
         double seconds = 0.0;
     };
 
@@ -115,6 +127,7 @@ private:
     };
 
     void jacobian(const Triangle& triangle, const std::vector<double>& x, double* j) const;
+    double firstInversion(const std::vector<double>& x, const std::vector<double>& step) const;
     double energy(const std::vector<double>& x, double eps, double* minimumDeterminant,
         size_t* inverted) const;
 

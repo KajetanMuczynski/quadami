@@ -222,6 +222,40 @@ void Untangler::jacobian(const Triangle& triangle, const std::vector<double>& x,
     }
 }
 
+// The smallest step length at which some triangle's determinant reaches
+// zero along `step`, infinity if none does: det J(a) is a quadratic in a.
+double Untangler::firstInversion(const std::vector<double>& x, const std::vector<double>& step) const
+{
+    double first = std::numeric_limits<double>::infinity();
+    for (const Triangle& triangle : m_triangles) {
+        double j[4], d[4] = { 0.0, 0.0, 0.0, 0.0 };
+        jacobian(triangle, x, j);
+        for (size_t k = triangle.firstVariable; k < triangle.firstVariable + triangle.variableCount; ++k) {
+            const double value = step[m_variables[k]];
+            const double* gradient = &m_gradients[4 * k];
+            for (size_t entry = 0; entry < 4; ++entry)
+                d[entry] += gradient[entry] * value;
+        }
+        const double c = determinant(j), b = j[0] * d[3] + d[0] * j[3] - j[1] * d[2] - d[1] * j[2], a = determinant(d);
+        double root = std::numeric_limits<double>::infinity();
+        if (std::fabs(a) < 1e-300) {
+            if (b < 0.0)
+                root = -c / b;
+        } else {
+            const double discriminant = b * b - 4.0 * a * c;
+            if (discriminant >= 0.0) {
+                const double q = -.5 * (b + (b >= 0.0 ? 1.0 : -1.0) * std::sqrt(discriminant));
+                const double r1 = q / a, r2 = q != 0.0 ? c / q : std::numeric_limits<double>::infinity();
+                for (double r : { r1, r2 })
+                    if (r > 0.0 && r < root)
+                        root = r;
+            }
+        }
+        first = std::min(first, root);
+    }
+    return first;
+}
+
 double Untangler::energy(const std::vector<double>& x, double eps, double* minimumDeterminant,
     size_t* inverted) const
 {
@@ -264,7 +298,7 @@ bool Untangler::untangle(std::vector<double>* x, Stats* stats)
     energy(*x, 1.0, &minimumDeterminant, &s.invertedBefore);
     s.minimumDeterminantBefore = s.minimumDeterminantAfter = minimumDeterminant;
     s.invertedAfter = s.invertedBefore;
-    if (0 == s.invertedBefore || 0 == m_variableCount) {
+    if ((0 == s.invertedBefore && 0 == m_options.keepValid) || 0 == m_variableCount) {
         s.converged = 0 == s.invertedBefore;
         s.seconds = secondsSince(start);
         return 0 == s.invertedBefore;
@@ -318,7 +352,9 @@ bool Untangler::untangle(std::vector<double>* x, Stats* stats)
     std::vector<double> localValues(slotOffset.back()), localGradients(m_variables.size());
 
     const double lambda = m_options.lambda;
-    double eps = 1.0;
+    const int keepValid = m_options.keepValid;
+    double eps = keepValid ? 1e-10 : 1.0;
+    s.startEnergy = energy(*x, eps, nullptr, nullptr);
     double previousEnergy = std::numeric_limits<double>::infinity();
     // Where no inversion-free map exists eps stalls and the inverted
     // triangles move around, so the map with the fewest is kept, and the
@@ -396,6 +432,37 @@ bool Untangler::untangle(std::vector<double>* x, Stats* stats)
             const double before = current;
             double alpha = 1.0;
             bool accepted = false;
+            if (keepValid) {
+                bool cut = false;
+                if (3 == keepValid) {
+                    const std::vector<double> direction(step.data(), step.data() + step.size());
+                    const double limit = .9 * firstInversion(*x, direction);
+                    if (limit < 1.0) {
+                        alpha = limit;
+                        cut = true;
+                    }
+                }
+                for (int halving = 0; halving < 20; ++halving, alpha *= .5) {
+                    for (size_t i = 0; i < m_variableCount; ++i)
+                        trial[i] = (*x)[i] + alpha * step[(Eigen::Index)i];
+                    size_t inverted = 0;
+                    const double value = energy(trial, eps, nullptr, &inverted);
+                    cut = cut || inverted > 0;
+                    const bool energyFits = 1 == keepValid || (2 == keepValid && value <= current + 1e-4 * alpha * slope)
+                        || (3 == keepValid && value < current);
+                    if (0 == inverted && energyFits) {
+                        x->swap(trial);
+                        accepted = 1 == keepValid || value < current;
+                        current = value;
+                        s.smallSteps += alpha < .01;
+                        s.cutByValidity += cut;
+                        break;
+                    }
+                }
+                if (!accepted || current > (1.0 - 1e-6) * before)
+                    break;
+                continue;
+            }
             for (int halving = 0; halving < 40; ++halving, alpha *= .5) {
                 for (size_t i = 0; i < m_variableCount; ++i)
                     trial[i] = (*x)[i] + alpha * step[(Eigen::Index)i];
@@ -417,7 +484,8 @@ bool Untangler::untangle(std::vector<double>* x, Stats* stats)
         energy(*x, eps, &minimumDeterminant, &inverted);
         const double sigma = std::max(1.0 - current / startEnergy, 0.1);
         const double mu = (1.0 - sigma) * chi(minimumDeterminant, eps).value;
-        eps = minimumDeterminant < mu ? 2.0 * std::sqrt(mu * (mu - minimumDeterminant)) : 1e-10;
+        if (!keepValid)
+            eps = minimumDeterminant < mu ? 2.0 * std::sqrt(mu * (mu - minimumDeterminant)) : 1e-10;
         if (inverted <= bestInverted) {
             if (inverted < bestInverted)
                 sinceBest = 0;
@@ -434,6 +502,7 @@ bool Untangler::untangle(std::vector<double>* x, Stats* stats)
         previousEnergy = current;
     }
     x->swap(best);
+    s.endEnergy = energy(*x, eps, nullptr, nullptr);
     s.invertedAfter = bestInverted;
     s.minimumDeterminantAfter = bestDeterminant;
     s.seconds = secondsSince(start);

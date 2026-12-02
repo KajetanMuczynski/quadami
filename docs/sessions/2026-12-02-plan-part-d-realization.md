@@ -319,3 +319,22 @@ for both things and lets see what happens, I want concrete results, measured, no
   there, so no cell has zero size and step Z has nothing to do, and the layout is a valid one on the real mesh
   with about twice the wanted quads. T1 measured on it is a test of step T, not the T1 of the final layout,
   and nothing about folded faces follows from it.
+
+## Addendum 4, 2026-12-02 20:10, before the P6 test is written: its arms and its limits
+- The Python reference has no Newton step of its own, and a step rule measured with another optimiser would
+  not carry over. So P6 is tested with the C++ repair class itself (its energy, its projected Newton step), fed
+  the per-cell start from the Python reference: the unknowns are the vertices inside the cells; the vertices on
+  arcs are held where step T put them. This tests the step rule on real starts. It is not the whole step O
+  (there the arcs move too), and its end energy is not the quality of a final map.
+- eps is fixed at 1e-10 from the start (the start is valid; the class otherwise starts at 1 and may pass through
+  flipped states). No alignment term (the cells' frames are turned against the reference charts). Target of a
+  triangle: its shape in the continuous map; weight: that shape's area. 75 updates of 4 Newton steps (300
+  rounds); the class's own stop rule (the energy falling by less than 1e-3 over an update) is left as it is.
+- Three arms, one more than addendum 3 named, added before any run:
+  - H0, addendum 1 to the letter: halve until no triangle is flipped; the energy is not asked.
+  - H1: halve until no triangle is flipped and Armijo's condition holds (the class's present search plus the
+    validity test). This is what "halving" means when done properly.
+  - R, addendum 2: 0.9 of the first step length at which a triangle would turn over (or 1), then halve while
+    the energy does not go down.
+- Reported per arm and embedding: rounds taken, kept steps under 0.01, steps cut by validity, the energy at the
+  start and the end, flipped triangles at the end (0 required), the smallest determinant at the end, time.

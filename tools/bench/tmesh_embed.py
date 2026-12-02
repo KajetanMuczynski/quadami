@@ -491,6 +491,7 @@ def snap(mesh):
         for n in nodes:
             node_vertex[n] = v
     ids = sorted(tris)
+    snap.tuv = [tuple(tuv[i]) for i in ids]  # the triangles' corners in their parent face's chart, for tmesh_cellmap.py
     return [tris[i] for i in ids], [parent[i] for i in ids], arc_of, node_vertex, len(left), refusals, largest
 
 
