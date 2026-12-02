@@ -110,8 +110,50 @@ it is not measured until the borders can move.
 - A start from which rule H0, H1 or R ends with a flipped triangle or stalls.
 
 ## What I did not re-check
-- Everything above is one implementation each (mine); the reviewer's report is appended below when it arrives.
+- The reviewer's report is below; what it did not check is listed there.
 - "Strictly positive" is floating point throughout; no exact predicate was run on the maps.
 - The energy floor is my arithmetic, not a run.
 - The three models were not run. Line F was not run. The final (stage II) numbers were not used anywhere.
 - The mixed arms were run on the blade only.
+
+## The reviewer's verdict (fresh worker, own scripts in `tools/bench/review/2026-12-02-part-d/`)
+- A, step E: STANDS. [M, reviewer] 646 solves x 2 arms, 0 failures by its own test: arcs simple paths meeting only
+  at nodes; every cell a disc whose border equals a tracer cell's in cyclic order and direction; every piece inside
+  its original face (off its plane by at most 7e-14), positively oriented, areas adding up. The blade's counts
+  reproduced exactly.
+- B, step T: STANDS, including what I had not tested. [M, reviewer] On 646 x 2: across every arc edge the two cells'
+  images are axis-parallel, equally long, a quarter turn apart with a shift whole to 2.9e-14; angle sums are right
+  at every vertex to 9.4e-10 degrees (quarters x 90 at cones, 360 elsewhere); critical nodes within 1.1e-14 of
+  whole points; every embedded triangle in exactly one cell; quads equal. So the cells' maps do fit together
+  into an integer-grid map with the right cones.
+  - Its first rule for border nodes flagged 192 on `primitives`; after reading the tracer it corrected the rule
+    (an open fan spans last minus first ordinal) and all 192 are 180 degrees. Corrected after seeing the result.
+  - The 3 tiny triangles are one place (`ellipsoid_0.15_0.1/fast-t2000`, u1, u4, u5, cell 10): a corner triangle
+    with all corners on the border, so its area comes from where rule P3 puts border vertices, not from the solve.
+    A refined solve confirms the sign. [I, reviewer] Nothing in the code guards against a border step of zero;
+    the smallest seen is 2.1e-8.
+- C, P6 on the blade: WEAKENED. [M, reviewer] All 120 lines reproduced with its own driver, energy and count of
+  flipped triangles (0 everywhere). Against my wording: the end energies agree within 0.021 %, not 0.02 %; the
+  "52 %" is one solve (`t5541/u3`, 4.97 times, 71 % of the gap) and the median is +17.8 % (I had already corrected
+  this to the median above); `firstInversion` was never too large on 524 real steps, but against exact arithmetic it
+  is too large when the start determinant is under 1e-12 of |J|^2 and returns infinity at overflow sizes and for
+  NaN. No effect here (smallest determinant 4.6e-5, and every trial is tested again), but it is a defect.
+- D, "because the borders are held": WEAKENED, and now measured. Not the stop rule and not eps (1e-6 and 1e-14
+  give the same end state). With border vertices that are no nodes sliding along their arcs: split falls 11.0 %
+  instead of 7.2 %, snap 35.2 % instead of 4.7 %, no flipped triangle, and snap ends 11 % above split. A bound:
+  with the cells' sizes held the energy cannot fall more than 16.8 % (split) or 45.5 % (snap). So held borders are
+  the main limit for snap and a minor one for split, where 83 % of the start energy is fixed by the whole numbers.
+  The sliding end state passed the grid-map test on 3 of the 20 solves it was run on; the other 17 were not tested.
+  Rounds per run are 8 to 24, not 8 to 20.
+- Holes in my `tmesh_embed.check()` [M, reviewer, by deliberate damage; no instance in the data]: it passes one
+  turned-over triangle in the split arm, and a cell whose border arcs come in another cyclic order. The reviewer's
+  own test covers both and found none.
+- Not checked by the reviewer: whether split-arm arcs lie on the traced segments geometrically; loop arcs and zero
+  cells (none occur); the P6 end states on the public sets (only their arithmetic); the stage-II numbers; the
+  mixed arms; the C++ dumps themselves; replicates beyond u0 to u5.
+
+## What changes after the review
+- [M] Snap against split is closer than my table says once borders may slide: 11 % apart on the blade, not 20 %.
+  The choice between split, mix and snap stays open until line F.
+- To fix before the C++ steps rely on them: `firstInversion`'s edge cases; a guard for a zero step along a border
+  in rule P3; the two holes in `check()`.
