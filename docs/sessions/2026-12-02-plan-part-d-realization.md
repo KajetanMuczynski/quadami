@@ -1,0 +1,166 @@
+# 2026-12-02 · Claude (cloud thread) · PLAN: part D, from the whole numbers to a map and a mesh (written before any code)
+- Asked (Kajetan): "About the torus rule, look out to not over-rule it, as in too many rules declining legitimate
+  runs. And start the plan D planned, as before state me the whole, to catch stuff like M2".
+- Standing rules: no ratchet, no running in circles, results and whys all listed, match the paper where it is
+  confirmed to work, say what was and was not read.
+- Read again today from the PDF text: Campen, Bommes, Kobbelt 2015, section 7 and 7.1 (lines 767-834 of the
+  text); Lyon, Campen, Bommes, Kobbelt 2019, section 6 (lines 690-900). Not read: Myles, Pietroni, Zorin 2014
+  (both papers lean on it for the guarantee), Colin de Verdière and Lazarus 2005 (system of loops).
+- Code read today: `solveQuadCover` around the cone-separation rows (quadparameterizer.cpp 1936-2135, 2228-2275)
+  and the solver's interface (mixedintegerleastsquares.h). No code exists yet for this part.
+
+## Change against what I said three hours ago
+I recommended building part D after the 2019 paper (re-embed the T-mesh, map each cell). After re-reading both
+sections I put the 2015 step first and the 2019 construction second. Reasons:
+- The 2015 step is one change to the pipeline we have: the same solver, the same repair, the same extraction,
+  only the whole numbers come from the quantization instead of greedy rounding. That is the controlled test of
+  the claim this whole line of work rests on ("the choice of whole numbers is the limit").
+- It is small: the solver already takes extra rows over paths between cones and is already built twice per
+  solve. The 2019 construction is new code throughout (arcs moved onto mesh edges without crossing, three
+  operators, mesh splits, one map per cell, then an optimiser that keeps triangles the right way round).
+- The 2019 construction changes everything at once. If it came first and failed, we would not know why.
+- What the 2015 step lacks is the guarantee. The paper gets its robustness from inequality constraints in
+  IPOPT, which we do not have. If the map still has flipped triangles, the 2019 construction is the answer to
+  exactly that, and it is then built with a measured reason.
+This moves the stop line: see "To weigh" 2.
+
+## Stage 0: validity is the definition (replaces line C3 and rule M1; closes the torus hole)
+Rule V. A vector of whole numbers is valid exactly when the layout it implies is a quad mesh of the piece:
+1. every unit segment is used by two cell sides (one on a border), and around every vertex the squares form one
+   closed fan (one open fan on a border);
+2. its Euler number is the T-mesh's;
+3. every critical node is a vertex with no other critical node on it, and has the valence of its quarters;
+4. no critical node lies on a marked line or border it is not on.
+Nothing else is refused. There is no rule for tori, no rule for pieces without cones and no floor on the length
+of a loop: a period of 1 is valid, a period of 0 is not a mesh and falls to 1 and 2.
+- How it is computed: lattice points and unit segments on the sides of cells are joined through the T-mesh
+  edges (a cell of width zero joins its two long sides); the inside of a cell is a plain grid and is counted by
+  formula. Cost per test is the sum of the numbers, not the number of quads.
+- Where it runs: in stage II on every step that lowered the energy, in place of the cell-by-cell test. Stage I
+  is unchanged (it only adds).
+- The old cell-by-cell test and M1 stay in the code as a comparison that changes nothing: counted are the steps
+  on which the two disagree, each way.
+- M2 (bar the edge and search again), M3 (cells that are no rectangles are not quantized) and M4 (the cap) stay.
+
+Lines of stage 0 (sets: blade 20 solves, `primitives` 204, `closed` 422; plain + 5 replicates as before)
+- V1 built-in cases: the six of C8 give the same numbers; a sheared torus whose short period is 0.39 cells
+  ends with both periods 1 or more and more than 0 quads.
+- V2 no over-ruling and no under-ruling, against the reviewer's `quadcert.py` (kept in
+  `tools/bench/review/2026-12-02-part-c/`): on the states the reviewer's `fuzz2.py` makes with its seeds
+  (22,053 in its run), its 61 collapsed torus states and its 6 holes, the C++ rule and `quadcert.py` give the
+  same answer on every state. A state the rule
+  refuses and `quadcert.py` accepts is over-ruling; the reverse is under-ruling. Both must be 0.
+- V3 every final vector of the three sets passes `quadcert.py`; C1, C2, C4, C5 hold as in part C.
+- V4 a random descent that keeps only steps rule V accepts (as the reviewer's `descent.py`, here run by the
+  C++ rule, 3 seeds, 200 kept steps per solve) writes out its last state and every 50th; `quadcert.py` refuses
+  none of them, on any solve.
+- V5 outputs unchanged with the switch (measurement only, as C6).
+Reported, no line: solves whose final numbers differ from part C's, with the step where they part (stated now:
+I expect 0, because the old test agreed with the reviewer on every state it was tried on); disagreements between
+the old test and rule V; time per solve (stated now: I expect under 3 s for the slowest).
+
+## Stage 1: the numbers go into the solver (2015, section 7)
+What the paper does: for a path in the T-mesh between two critical nodes i and j the numbers along it add up to
+an offset (X, Y); the constraint is uv(i) = transition(uv(j)) + (X, Y), the transition collected over every
+mesh edge the path crosses, its translations being unknowns. One constraint per path of a spanning tree of the
+critical nodes, plus one per loop of a system of loops. Then the map is solved again under these constraints.
+Construction here:
+1. The tracer hands out, for every T-mesh edge, the mesh edges it crosses in order (for an edge that runs along
+   mesh edges: one face beside each), and for every critical node its mesh vertex.
+2. Paths: a breadth-first tree over the T-mesh from one critical node (the root). Each other critical node is
+   tied to the nearest critical node above it in the tree. Loops: the T-mesh edges that are neither in the tree
+   nor crossed by a spanning tree of the cells (2 per handle, 1 per border ring); each gives one constraint
+   around its loop, unless the solver finds its row already implied by the others (one such loop is expected on
+   every piece with a border); that one becomes a check. Every remaining T-mesh edge is not imposed and is
+   used as a check (line D1).
+3. Solver: each constraint becomes one extra unknown per coordinate, tied to the solver's unknowns by a row
+   (as the cone-separation rows are today). New in the solver: an unknown can be given the value it is fixed
+   at; these are fixed in the first pass, all at once.
+4. Per piece: continuous map as now (blade arm of parts B and C) -> T-mesh -> numbers by rule V -> the system
+   is built again with the rows -> first pass fixes them -> whole-map repair with every whole number held ->
+   extraction and cleanup as now.
+Departures from the paper, stated now (N1-N7):
+- N1. No inequality constraints, no IPOPT, no soft start with re-linearisation. The equalities are imposed hard
+  at once on our least-squares solve, and flipped triangles are left to our repair step (Garanzha 2021), run
+  over the whole map. The paper says of its own way that it is not guaranteed; ours is weaker than the paper's.
+- N2. Loops by tree and cotree, not the canonical system of loops of the paper's reference. Any independent
+  set of loops gives the same constraint space.
+- N3. The energy of the last solve pulls towards the repaired continuous map (what the arm does today when it
+  rounds), not towards the field objective as in the paper.
+- N4. The root's own two coordinates are not given by the numbers (they say where the grid sits, not its
+  shape). They are rounded to the nearest whole number by the existing rule. This is the only rounding left.
+- N5. A piece parts B or C cannot handle (contract of part A not met, cells that are no rectangles, any failure
+  code) is rounded greedily as today. Such runs are reported apart and are not in the deciding line.
+- N6. The kept two-armed nodes at line ends, the order of candidates on ties and the 1e-12 margin (departures
+  3 to 5 of the part C results) stay as they are. Changing them now would move part C's numbers.
+- N7. The thin-loop floor (loops of 1 or 2) is not in this plan. Such loops are counted; a run that has one is
+  listed.
+Arms on the blade (24 runs, marked lines, fold fallback off; the settings of parts B and C)
+- R1, exists: the arm with greedy rounding. 141 folded faces in 24 runs; 112 in the 20 runs part B traces.
+- R2, new control: R1 plus whole-map repair after rounding. Differs from D only in where the numbers come from.
+- D: stage 1.
+- Best existing arm, for the bar (`cones` + stiffening 10, run `92fa37b63be0+510f205a`): 51 in 24 runs, 42 in
+  the same 20.
+
+Lines of stage 1
+- D1 rows complete and consistent, every traced solve: after the first pass every whole-number unknown of the
+  solver is within 1e-6 of a whole number, and every check edge of step 2 closes within 1e-6.
+- D2 the map carries the numbers: the signed area of the map, in cells, equals the implied quads within 1e-6
+  of it, every traced solve.
+- D3 with the switch off every output is byte-identical.
+- D4 no run fails; quads within 0.6 to 1.5 of the target (the output gate's range).
+- F, the deciding line, folded faces summed over the 20 traced blade runs:
+  PASS if 20 or fewer, and at most half of R2's, and line length followed not more than 2 points under R2's,
+  and non-quads not above R2's. FAIL if 42 or more, or not below R2's. Otherwise UNDECIDED.
+Reported, no line: bad faces and wrongly wound vertices of the map after the first pass and after the repair;
+runs with a clean map; quads extracted against implied quads on runs with a clean map (stated now: I expect
+them equal); all 24 runs with the fallback runs apart; time.
+How F is read, fixed now:
+- PASS: the claim holds on the blade. Next: public sets and models (below), then the plan for the remainder.
+- Not PASS with maps that are not clean after the repair on most runs: the solve is the limit, not the
+  numbers. Stage 2 is planned and built. The approach is not dropped.
+- Not PASS with clean maps on most runs: the folds come from somewhere else than the map (extraction, cleanup,
+  geometry). Then "the choice of whole numbers is the limit" is wrong as the only cause, and that is reported
+  as the result. Stage 2 would not help and is not built.
+Stated now: I do not know which it will be. My guess is 15 to 40 folded faces in the 20 runs, with flipped
+triangles after the first pass in most runs and a clean map after the repair in more than half.
+After the blade, with no change in between: `primitives` and `closed` (R2 and D; line: no run fails, folded
+faces on the runs with a traced solve not above R2's, D1-D4), then the three models once, reported.
+
+## Stage 2, outline only: the construction with the guarantee (2019, section 6)
+Built only on the second reading of F above. Its own plan and lines are written then. What it takes: arcs and
+nodes moved onto mesh edges and vertices by shortest paths that neither cross nor touch other arcs, mesh edges
+split where no such path exists; zero arcs collapsed, zero cells split and collapsed (three operators, the
+paper's proposition 6.1); every cell mapped onto its rectangle by a convex-combination map (Tutte); then an
+optimiser that keeps every triangle the right way round, for which our repair step is the candidate.
+
+## Rules (anti-ratchet), as in parts B and C
+- Lines, sets, arms and readings above are not changed after the first result. A failed line is reported failed.
+- At most two fix-and-rerun rounds per failing line, only for a defect in the code, each named in the results.
+  A failure of the method is a wall and is reported as one.
+- No new switch, tolerance or exemption after results. No run dropped. Every run reported once.
+- Stage 0 is finished and reported before stage 1's runs. A fresh worker tries to disprove each verdict.
+
+## Not in this plan
+Free borders in the tracer (19 model solves), the thin-loop floor, part A's missing pieces, any change to
+master. Everything stays behind experiment switches on `exp/guide-ring-cycles`.
+
+## To weigh (for Kajetan)
+1. The order: 2015 step first, 2019 construction only if the map is the limit. Reasons at the top. The cost of
+   being wrong: one extra stage before the construction; the gain if right: the deciding number much earlier.
+2. The stop line moves. I said: drop the approach if part D does not bring the blade clearly under 72. With two
+   stages that holds for stage 1 only on the third reading (clean maps, folds elsewhere). On the second reading
+   the decision waits for stage 2.
+3. Rule V has no special case, so it cannot decline a legitimate run by a rule of ours; what protects against a
+   wrong implementation is V2. What it does not give is a floor: a torus may come out one quad around.
+4. N3: pulling to the repaired map or to the field. I keep the arm's behaviour so that R2 and D differ in one
+   thing only.
+5. N5 means the 4 blade runs part A's substitutes do not clear stay as they are. F is taken on 20 runs.
+6. Rule V makes the quantizer's test exact but slower. If the slowest solve goes above about 10 s that is
+   reported; a faster test that must agree with rule V would be a later, separate change.
+
+## What would falsify the plan's assumptions
+- A check edge that does not close (D1): the numbers of part C would not describe one map, against what the
+  reviewer's meshes say.
+- The signed area differing from the implied quads (D2): the rows would not carry the quantization.
+- Rule V and `quadcert.py` disagreeing on any state (V2).
