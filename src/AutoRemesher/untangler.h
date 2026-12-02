@@ -115,6 +115,14 @@ public:
     void addTriangle(const std::array<Vector2, 3>& target, double weight,
         const std::array<Coordinate, 6>& corners);
 
+    // The first step length t > 0 at which det(J + t D) reaches zero, for a
+    // triangle with det J > 0 (J and D row-major), from below: the three
+    // coefficients of the quadratic are each lowered by a bound on their
+    // rounding error, so the true first zero is never before the value
+    // returned. 0 when no step can be vouched for (det J not safely positive,
+    // or a value that is not finite); infinity when there is no zero.
+    static double firstZeroOfDeterminant(const double* j, const double* d);
+
     // Starts from `x` and overwrites it. Returns true if no triangle is left
     // inverted.
     bool untangle(std::vector<double>* x, Stats* stats);

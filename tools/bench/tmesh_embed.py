@@ -507,9 +507,19 @@ def snap(mesh, reach=None):
     return [tris[i] for i in ids], [parent[i] for i in ids], arc_of, node_vertex, len(left), refusals, largest
 
 
-def check(g, pos, tris, arc_of, node_vertex):
+def check(g, pos, tris, arc_of, node_vertex, parent=None):
     """Line E1 on an embedding. Returns a Counter of failures by clause and a dict of numbers."""
     bad = collections.Counter()
+    # Every triangle faces the way its original face does (a review found this missing).
+    if parent is not None:
+        def normal(p, q, r):
+            a, b = v3(p, q), v3(p, r)
+            return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+        for t, f in zip(tris, parent):
+            n = normal(*(pos[v] for v in t))
+            m = normal(*(g["pos"][v] for v in g["faces"][f]))
+            if not n[0] * m[0] + n[1] * m[1] + n[2] * m[2] > 0.0:
+                bad["triangle turned over or flat on the surface"] += 1
     # Arcs as paths between their nodes; arcs meet only at nodes.
     by_arc = collections.defaultdict(list)
     for e, arc in arc_of.items():
@@ -589,9 +599,10 @@ def check(g, pos, tris, arc_of, node_vertex):
     members = collections.defaultdict(list)
     for i in range(len(tris)):
         members[find(i)].append(i)
-    wanted = {}
+    wanted, wanted_order = {}, {}
     for c, steps in enumerate(g["cells"]):
         wanted[frozenset((arc, direction) for arc, direction, _ in steps)] = c
+        wanted_order[c] = [(arc, direction) for arc, direction, _ in steps]
     found = set()
     for cell, faces_in in members.items():
         border, edges, corners = set(), set(), set()
@@ -614,6 +625,36 @@ def check(g, pos, tris, arc_of, node_vertex):
             bad["cell that is no disc"] += 1
         if frozenset(border) in wanted:
             found.add(wanted[frozenset(border)])
+            # The same arcs in the same cyclic order (a review found only the set was compared): the
+            # border is walked from side to side through the corner classes.
+            starts = {}
+            for i in faces_in:
+                t = tris[i]
+                for k in range(3):
+                    if frozenset((t[k], t[(k + 1) % 3])) in arc_of:
+                        starts.setdefault(cfind(3 * i + k), []).append((i, k))
+            sides = sum(len(v) for v in starts.values())
+            if any(len(v) != 1 for v in starts.values()):
+                bad["cell whose border is not one loop"] += 1
+            else:
+                i, k = next(iter(starts.values()))[0]
+                walk = []
+                for _ in range(sides):
+                    t = tris[i]
+                    a, b = t[k], t[(k + 1) % 3]
+                    arc = arc_of[frozenset((a, b))]
+                    step = (arc, 0 if (arc, a, b) in forward else 1)
+                    if not walk or walk[-1] != step:
+                        walk.append(step)
+                    onward = starts.get(cfind(3 * i + (k + 1) % 3))
+                    if not onward:
+                        break
+                    i, k = onward[0]
+                if len(walk) > 1 and walk[0] == walk[-1]:
+                    walk.pop()
+                order = wanted_order[wanted[frozenset(border)]]
+                if not any(walk == order[r:] + order[:r] for r in range(len(order))):
+                    bad["cell with its border arcs in another order"] += 1
         else:
             bad["cell with other border arcs than the tracer's"] += 1
     if len(found) != len(g["cells"]):
@@ -653,11 +694,11 @@ def main(argv):
         g = parse(record["tgeom"])
         solves += 1
         mesh = Split(g).build()
-        bad, numbers = check(g, mesh.pos, mesh.tris, mesh.arc_of, mesh.node_vertex)
+        bad, numbers = check(g, mesh.pos, mesh.tris, mesh.arc_of, mesh.node_vertex, mesh.parent)
         bad.update(mesh.problems)
         mean_edge = sum(norm(v3(g["pos"][a], g["pos"][b])) for a, b, c in g["faces"]) / len(g["faces"])
         tris, parent, arc_of, node_vertex, left, refusals, largest = snap(mesh)
-        bad2, numbers2 = check(g, mesh.pos, tris, arc_of, node_vertex)
+        bad2, numbers2 = check(g, mesh.pos, tris, arc_of, node_vertex, parent)
         for arm, b, nums, extra in (("split", bad, numbers, len(mesh.inserted)), ("snap", bad2, numbers2, left)):
             total[arm]["solves"] += 1
             total[arm]["solves_with_a_failure"] += bool(b)

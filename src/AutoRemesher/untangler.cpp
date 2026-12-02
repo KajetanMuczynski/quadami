@@ -222,8 +222,37 @@ void Untangler::jacobian(const Triangle& triangle, const std::vector<double>& x,
     }
 }
 
+double Untangler::firstZeroOfDeterminant(const double* j, const double* d)
+{
+    const double infinity = std::numeric_limits<double>::infinity();
+    const double bound = 4.0 * std::numeric_limits<double>::epsilon();
+    // det(J + t D) = c + b t + a t^2. Lowering a coefficient lowers the
+    // quadratic for every t > 0, so its first zero can only come earlier.
+    const double c = j[0] * j[3] - j[1] * j[2] - bound * (std::fabs(j[0] * j[3]) + std::fabs(j[1] * j[2]));
+    const double b = j[0] * d[3] + d[0] * j[3] - j[1] * d[2] - d[1] * j[2]
+        - bound * (std::fabs(j[0] * d[3]) + std::fabs(d[0] * j[3]) + std::fabs(j[1] * d[2]) + std::fabs(d[1] * j[2]));
+    const double a = d[0] * d[3] - d[1] * d[2] - bound * (std::fabs(d[0] * d[3]) + std::fabs(d[1] * d[2]));
+    if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) || !(c > 0.0))
+        return 0.0;
+    if (a == 0.0)
+        return b < 0.0 ? -c / b : infinity;
+    const double discriminant = b * b - 4.0 * a * c;
+    if (!std::isfinite(discriminant))
+        return 0.0;
+    if (discriminant < 0.0)
+        return infinity;
+    // c > 0: with a < 0 the zeros have opposite signs, with a > 0 the same
+    // sign, positive only for b < 0. The form without cancellation.
+    const double q = -.5 * (b + (b >= 0.0 ? 1.0 : -1.0) * std::sqrt(discriminant));
+    double root = infinity;
+    for (double r : { q / a, q != 0.0 ? c / q : infinity })
+        if (r > 0.0 && r < root)
+            root = r;
+    return std::isfinite(root) || root == infinity ? root : 0.0;
+}
+
 // The smallest step length at which some triangle's determinant reaches
-// zero along `step`, infinity if none does: det J(a) is a quadratic in a.
+// zero along `step`, infinity if none does.
 double Untangler::firstInversion(const std::vector<double>& x, const std::vector<double>& step) const
 {
     double first = std::numeric_limits<double>::infinity();
@@ -236,22 +265,7 @@ double Untangler::firstInversion(const std::vector<double>& x, const std::vector
             for (size_t entry = 0; entry < 4; ++entry)
                 d[entry] += gradient[entry] * value;
         }
-        const double c = determinant(j), b = j[0] * d[3] + d[0] * j[3] - j[1] * d[2] - d[1] * j[2], a = determinant(d);
-        double root = std::numeric_limits<double>::infinity();
-        if (std::fabs(a) < 1e-300) {
-            if (b < 0.0)
-                root = -c / b;
-        } else {
-            const double discriminant = b * b - 4.0 * a * c;
-            if (discriminant >= 0.0) {
-                const double q = -.5 * (b + (b >= 0.0 ? 1.0 : -1.0) * std::sqrt(discriminant));
-                const double r1 = q / a, r2 = q != 0.0 ? c / q : std::numeric_limits<double>::infinity();
-                for (double r : { r1, r2 })
-                    if (r > 0.0 && r < root)
-                        root = r;
-            }
-        }
-        first = std::min(first, root);
+        first = std::min(first, firstZeroOfDeterminant(j, d));
     }
     return first;
 }

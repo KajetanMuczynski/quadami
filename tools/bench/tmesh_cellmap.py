@@ -117,6 +117,11 @@ class CellMaps:
             for e, pieces in chains:
                 x = edges[e][self.which]
                 steps3 = [E.norm(E.v3(self.pos[a], self.pos[b])) for a, b in pieces]
+                if min(steps3) <= 0.0:
+                    # Rule P3's guard: two border vertices at one place on the surface would get one place
+                    # in the map and flatten a triangle; such a chain is spaced evenly by count instead.
+                    self.count["border chains with a step of length 0 (spaced evenly)"] += 1
+                    steps3 = [1.0] * len(pieces)
                 whole = sum(steps3)
                 done = 0.0
                 for (a, b), step in zip(pieces, steps3):
