@@ -496,7 +496,7 @@ def snap(mesh, reach=None):
                     changed = True
                     break
     for w in left:
-        reasons = [legal(w, a) for a in targets(w)]
+        reasons = [legal(w, a) or "farther than the reach" for a in targets(w)]
         refusals[sorted(reasons)[0]] += 1
     node_vertex = {}
     for v, nodes in node_at.items():
