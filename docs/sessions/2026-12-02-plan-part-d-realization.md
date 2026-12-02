@@ -165,7 +165,7 @@ master. Everything stays behind experiment switches on `exp/guide-ring-cycles`.
 - The signed area differing from the implied quads (D2): the rows would not carry the quantization.
 - Rule V and `quadcert.py` disagreeing on any state (V2).
 
-## Addendum 1, 2026-12-02 18:10, before any code: the construction first, the 2015 step dropped
+## Addendum 1, 2026-12-02 17:40 (commit time, workspace clock), before any code: the construction first, the 2015 step dropped
 Asked (Kajetan): "Im not sure I agree with the choice. Given that 2019 is more work in code, but guarantee and
 stability, and also a newer approach, this seems like the better choice here, try to convince me otherwise.
 The validity rule is okay i think. Im not the biggest fan of N1, since weaker parts are the things I wanna
@@ -250,7 +250,7 @@ Order: stage 0; then E, Z, T, S on the blade with their lines; then O and X and 
 `closed` (no run fails, folded faces on runs with a traced solve not above R1's, all lines above); then the
 models once, reported. The anti-ratchet rules above hold for every line here.
 
-## Addendum 2, 2026-12-02 18:30, before any code: P1 as two arms, P6 without blind halving
+## Addendum 2, 2026-12-02 17:45 (commit time), before any code: P1 as two arms, P6 without blind halving
 Asked (Kajetan): "P1- are we able to cheaply try some known ways of snapping to check if its really better and
 stable? P6 - are we sure that halving is the correct choice here? cant we parametrize it differently and try
 to swap some values and coordinates? This is an educated guess from me".
@@ -288,7 +288,7 @@ shortest paths one after another can force later paths the wrong way round and g
   ship); coordinates in which every value is a valid map (Penner coordinates, 2024 and 2025 papers: known to
   me from a summary and an unread text), which is another road to part A, not a replacement for step O.
 
-## Addendum 3, 2026-12-02 19:00, before any code: how the two tests are run, and part A's candidates
+## Addendum 3, 2026-12-02 17:56 (commit time), before any code: how the two tests are run, and part A's candidates
 Asked (Kajetan): "Remember the candidate for part A, since this is a real thing we have to try. Run the tests
 for both things and lets see what happens, I want concrete results, measured, not guessed or overestimated".
 - Part A's candidates, recorded so they are not lost; neither is in this plan: (1) coordinates in which every
@@ -320,7 +320,7 @@ for both things and lets see what happens, I want concrete results, measured, no
   with about twice the wanted quads. T1 measured on it is a test of step T, not the T1 of the final layout,
   and nothing about folded faces follows from it.
 
-## Addendum 4, 2026-12-02 20:10, before the P6 test is written: its arms and its limits
+## Addendum 4, 2026-12-02 18:18 (commit time; written before the P6 code, committed with it): its arms and its limits
 - The Python reference has no Newton step of its own, and a step rule measured with another optimiser would
   not carry over. So P6 is tested with the C++ repair class itself (its energy, its projected Newton step), fed
   the per-cell start from the Python reference: the unknowns are the vertices inside the cells; the vertices on
@@ -338,3 +338,19 @@ for both things and lets see what happens, I want concrete results, measured, no
     the energy does not go down.
 - Reported per arm and embedding: rounds taken, kept steps under 0.01, steps cut by validity, the energy at the
   start and the end, flipped triangles at the end (0 required), the smallest determinant at the end, time.
+
+## Addendum 5, 2026-12-02, before these runs: a mixed embedding, and a check of one explanation of mine
+Asked (Kajetan): "About distortion when snap is worse, are we able to do something with the cell borders
+themselves? Are we able to dynamically swap between two methods for the best results?"
+- Known when this was written: on the blade, with the cells' borders held, the snap arm's energy is about half
+  again the split arm's (474,734 against 311,402 at the start), while it has a fifth of the thin triangles.
+- Mixed arms, thresholds fixed now: the snap procedure, but an inserted vertex may only be collapsed onto a
+  vertex within 0.10 (arm mix-10) or 0.25 (arm mix-25) of the length of the mesh edge it was inserted on (for a
+  vertex inserted inside a face: of that face's mean edge length). Reported for each next to split and snap, on
+  the blade: E1, T1, triangles, triangles under 1 degree, and the energy at the start and the end of the P6
+  test with rule R. No line; this is a look at whether a dial between the two arms is worth carrying.
+- Not changed in this round: rule P3 (where vertices sit along a border) and the held borders of the P6 test.
+- A check of my own explanation. I told Kajetan the P6 runs end after 8 to 20 rounds "because the cell borders
+  are held". That was inferred. The other candidate is the class's stop rule (an update that lowers the energy
+  by less than 1e-3 ends the run). Diagnostic, blade only: the same runs with that share set to 1e-9. If the
+  energy then falls much further, my explanation was wrong and the stop rule was the limit.

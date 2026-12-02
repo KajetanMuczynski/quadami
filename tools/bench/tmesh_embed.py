@@ -375,7 +375,7 @@ class Split:
         return tris
 
 
-def snap(mesh):
+def snap(mesh, reach=None):
     """The snap arm, from a built Split: collapses inserted vertices back along their host edge or
     into a corner of their host face. Returns (tris, parent, arc_of, left, refusals, largest move)."""
     g = mesh.g
@@ -470,6 +470,18 @@ def snap(mesh):
     def distance(w, a):
         return norm(v3(pos[w], pos[a]))
 
+    def within(w, a):
+        """The mixed arms: only targets within `reach` of the host edge's length (a face's mean edge)."""
+        if reach is None:
+            return True
+        host = mesh.inserted[w]
+        if host[0] == "e":
+            scale = distance(host[1], host[2])
+        else:
+            f = g["faces"][host[1]]
+            scale = (distance(f[0], f[1]) + distance(f[1], f[2]) + distance(f[2], f[0])) / 3
+        return distance(w, a) <= reach * scale
+
     left = set(mesh.inserted)
     changed = True
     while changed:
@@ -477,7 +489,7 @@ def snap(mesh):
         order = sorted(left, key=lambda w: min(distance(w, a) for a in targets(w)))
         for w in order:
             for a in sorted(targets(w), key=lambda a: distance(w, a)):
-                if legal(w, a) is None:
+                if within(w, a) and legal(w, a) is None:
                     largest = max(largest, distance(w, a))
                     collapse(w, a)
                     left.discard(w)

@@ -4,7 +4,7 @@
 // Research (TODO 5.7, part D, rule P6): runs the repair class from a valid
 // start with one of its keep-valid step rules and prints what happened.
 //
-//   untangle_steps PROBLEM RULE      RULE: 1 halve until valid, 2 the same and
+//   untangle_steps PROBLEM RULE [STOP]   RULE: 1 halve until valid, 2 the same and
 //                                    Armijo, 3 first-inversion bound
 //
 // PROBLEM is written by tools/bench/tmesh_cellmap.py --problems: the number
@@ -38,6 +38,8 @@ int main(int argc, char** argv)
     options.keepValid = std::atoi(argv[2]);
     options.maximumIterations = 75;
     options.newtonStepsPerIteration = 4;
+    if (argc > 3)
+        options.stopTolerance = std::atof(argv[3]); // a diagnostic: how far the energy falls with a later stop
     Untangler untangler(variables, options);
     for (size_t t = 0; t < triangles; ++t) {
         std::array<Vector2, 3> target;

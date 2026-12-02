@@ -493,7 +493,7 @@ bool Untangler::untangle(std::vector<double>* x, Stats* stats)
             bestDeterminant = minimumDeterminant;
             best = *x;
         }
-        if (0 == inverted && current > (1.0 - 1e-3) * previousEnergy) {
+        if (0 == inverted && current > (1.0 - m_options.stopTolerance) * previousEnergy) {
             s.converged = true;
             break;
         }

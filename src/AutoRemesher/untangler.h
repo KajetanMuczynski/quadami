@@ -81,6 +81,9 @@ public:
         // triangle would turn over (or 1) and is halved while the energy
         // does not go down.
         int keepValid = 0;
+        // An update of eps that lowers the energy by less than this share ends
+        // the run once no triangle is inverted.
+        double stopTolerance = 1e-3;
     };
 
     struct Stats {

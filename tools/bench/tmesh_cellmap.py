@@ -162,7 +162,7 @@ class CellMaps:
         for i in self.members[component]:
             classes = tuple(self.find(3 * i + k) for k in range(3))
             local.append(classes)
-            reference.append([tuple(float(x) for x in p) for p in self.tuv[i]])
+            reference.append([tuple(float(x) * self.g["unit"] for x in p) for p in self.tuv[i]])  # in cells
             for k, c in enumerate(classes):
                 vertex_of[c] = self.tris[i][k]
                 place3[c] = self.pos[self.tris[i][k]]
