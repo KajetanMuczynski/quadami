@@ -249,3 +249,41 @@ I have no better guess than before: 15 to 40 is withdrawn, since it was a guess 
 Order: stage 0; then E, Z, T, S on the blade with their lines; then O and X and line F; then `primitives` and
 `closed` (no run fails, folded faces on runs with a traced solve not above R1's, all lines above); then the
 models once, reported. The anti-ratchet rules above hold for every line here.
+
+## Addendum 2, 2026-12-02 18:30, before any code: P1 as two arms, P6 without blind halving
+Asked (Kajetan): "P1- are we able to cheaply try some known ways of snapping to check if its really better and
+stable? P6 - are we sure that halving is the correct choice here? cant we parametrize it differently and try
+to swap some values and coordinates? This is an educated guess from me".
+Looked up for this (search results and abstracts only, papers not read): Smith and Schaefer 2015, "Bijective
+Parameterization with Free Boundaries" (a line search that computes where the map would stop being valid);
+Born, Schmidt, Kobbelt 2021, "Layout Embedding via Combinatorial Optimization" (its abstract: inserting
+shortest paths one after another can force later paths the wrong way round and give very bad embeddings).
+- P1, replaced: step E has two arms behind one interface; steps Z to X are the same code for both.
+  - E-split, the reference: as P1 above.
+  - E-snap: an arc is laid on mesh edges along the border of the strip of triangles it was traced through, a
+    node on a vertex of its triangle. Staying inside the traced strip fixes the way round every cone and
+    handle, which is what plain shortest-path insertion gets wrong (the 2021 abstract). Where two arcs or two
+    nodes would need the same edge or vertex, that place is split as in E-split. This is my procedure; the
+    2019 paper gives none. It is the split arm plus a rule for when a split is not needed, so the split arm is
+    built first in any case.
+  - Both arms go through every line (E1 to F) and both are reported. Reported per arm with no line: triangles
+    added, triangles with a smallest angle under 1 degree, splits, the farthest an arc was moved.
+  - Which arm later work uses, fixed now: an arm must hold E1, Z1 and T1 on every solve; of those the one with
+    fewer folded faces in F; within 5 folded faces of each other, the one with fewer triangles.
+- P1b, new, split arm and split places of the snap arm: the pieces of one original triangle between the arcs
+  are flat, so they can be triangulated any way without changing the surface. They are triangulated by the
+  Delaunay rule (largest smallest angle). This is the "swap" that costs nothing.
+- P6, replaced: the step length is not found by trying. Along a step the signed area of every triangle is a
+  quadratic in the step length; its smallest positive root over all triangles is the first length at which
+  the map would stop being valid. The step taken is the smaller of 1 and 0.9 of that. It is halved only while
+  the energy does not go down (at most 20 times). The exact predicate is still run after every kept step; a
+  bad face there is a failure of line O1, not something handled. Why this and not halving: our energy stays
+  finite at a flipped triangle (that is what lets it repair), so "the energy went down" does not mean "still
+  valid". The cap of 300 rounds and the 1e-12 area rule stay.
+- Reported for step O, no line: rounds, and in how many the step was limited by validity to under 0.01. That
+  is the stall this step can still run into from a Tutte start, and neither rule removes it.
+- Not built now, listed so they are not lost: edge flips during step O (a triangle that limits the step for
+  many rounds is flipped away, allowed where both triangles lie in one original triangle); convex constraints
+  around the valid start solved as a quadratic program (Myles 2014's last step; needs a solver we do not
+  ship); coordinates in which every value is a valid map (Penner coordinates, 2024 and 2025 papers: known to
+  me from a summary and an unread text), which is another road to part A, not a replacement for step O.
