@@ -190,3 +190,21 @@ Scripts in `tools/bench/review/2026-12-02-part-d-second/`. Its verdicts are abou
   quite so: tracer nodes the quantizer does not know slide too. Direction supported, size not.
 - Not checked by the second reviewer: the 646-solve runs themselves; the public sets' P6 end states; 15 of the 20
   sliding end states; `tests/untangler_step_test.cpp`.
+
+## Everything again with the fixed code [M]
+- Step E with the stronger checker (orientation, cyclic order): 0 failures on 20, 204 and 422 solves, both arms.
+  Triangle counts, thin triangles and what stayed unsnapped are the same as in the tables above.
+- Step T with the border guard: T1 holds on 20, 204 and 422 solves, both arms; the same 11,413,484 triangles,
+  none of area <= 0; the same smallest areas. The guard was triggered 0 times.
+- P6 with the first corrected bound, 3,876 runs: 3,871 identical in every field but time; 5 runs of rule R on
+  `closed` end at an energy that differs by at most 7.5e-8 of itself. 0 flipped, 0 kept steps under 0.01, the
+  same number of rounds for rule R (524, 7,095, 15,616). With the final function (scaled inputs) the blade's 120
+  runs are identical to those.
+- One slip in this round: the first re-run of P6 started before its driver was compiled and was thrown away; no
+  number of it is used.
+
+## What I did not re-check, added
+- The second reviewer's findings about `gridcheck.py` were not acted on (they are about the first reviewer's
+  code, kept as a record). The weaker test at border nodes of open meshes is therefore still the state.
+- The corrected bound was fuzzed by me with the second reviewer's scripts, not by a fresh worker.
+- The mixed arms were not run again with the fixed code, and still on the blade only.
