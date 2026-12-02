@@ -81,3 +81,28 @@ What changes is the construction, where the plan had gaps:
    - no paper read specifies how one path is tested against another; that part is our own design;
    - border stretches not held on a map line stay counted and unexempted, as planned.
 Collision with earlier tests: none. This adds no line, no tolerance and no switch.
+
+## Addendum 2, 2026-12-02, written before the code change and before any run of it
+Source: section 9.1 of Campen et al. 2015, re-read with the page Kajetan sent; his decision: "I would match
+it, since its confimed to work".
+- What the built tracer does: every end, corner and crossing of held lines is a start point with a path in
+  every free direction (recorded as a departure from the plan in `2026-12-01-results-part-b-tmesh.md`).
+- What the paper does: paths first run along the marked lines. A line with a cone on it gets no added start
+  point: the path from the cone runs along the line and goes straight on past its end. Only a line with no
+  cone gets added (valence 4) start points, at its ends.
+- Change: the end of a held line (an inner vertex that is no cone, with exactly one held edge on a map line and
+  no other held or border edge) sends out ONLY the straight continuation of the line when, walking back along
+  the line in a straight course through its vertices and through crossings, a cone is reached. Otherwise it
+  stays a start point with all three free directions, as the paper's added start point. Cones, corners,
+  crossings, lines ending on a border and closed rings (addendum 1) are untouched: at a corner or crossing the
+  paper's rule and ours give the same paths.
+- Why it matters: the two side paths at such an end are edges the paper does not have; in part C each would
+  become an extra constraint.
+- Test: lines B1-B5, sets, replicates and rules exactly as before; the three models once, reported. The first
+  run of each set is the one reported. Expected and stated now: the number of paths is lower or equal on
+  every solve; nothing else is predicted. A set that passed and now fails is reported as a failure of this
+  change, and the earlier result stands for the earlier construction only.
+- B5 is taken against the existing runs without the switch (blade `75d92cf6c577+ba08ba91`, public sets
+  `b96f8b1f10ad+c034ba92`): a different build of the same solver code, so identical outputs show more, not less.
+- Collision with earlier tests: the results of 1 December describe the earlier construction and are not
+  re-labelled; the review by the fresh worker covered that construction, not this one.
