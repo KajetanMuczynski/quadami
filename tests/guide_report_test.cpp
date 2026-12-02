@@ -267,6 +267,16 @@ void testRemesh()
     check(std::string::npos != json.find("\"guides\": ["), "JSON has the guides");
     check(std::string::npos != json.find("\"followed_share\""), "JSON has followed_share");
 
+    // Mirror symmetry remeshes a cut half: the guide is measured on the whole
+    // mirrored result, against the whole input.
+    AutoRemesher::RemeshRequest mirrored = request;
+    mirrored.parameters.symmetryAxes = 1;
+    const AutoRemesher::RemeshResult symmetric = AutoRemesher::remesh(mirrored);
+    check(AutoRemesher::RemeshStatus::Ok == symmetric.status, "symmetric remesh ok");
+    check(1 == symmetric.report.guides.size() && symmetric.report.guides[0].loop
+            && symmetric.report.guides[0].followedShare > AutoRemesher::GuideNotFollowedShare,
+        "symmetric remesh reports the whole equator");
+
     request.guideEdges.clear();
     const AutoRemesher::RemeshResult without = AutoRemesher::remesh(request);
     check(without.report.guides.empty(), "no guide edges, no guide report");

@@ -1,6 +1,6 @@
 # 2026-12-02 · Claude (cloud thread) · Truthful guide report
 - Repos/commits: core 76a81ac (base), branch feat/guide-report
-- Did: per-guide report from the core (interface 1.17: `RemeshRequest::guideEdges`, `QualityReport::guides`,
+- Did: per-guide report from the core (interface 1.18: `RemeshRequest::guideEdges`, `QualityReport::guides`,
   CLI `--guide-edges`, new `guidereport.cpp`, measured only). The add-on sends the guide edges, shows a
   **Guides** row ("N of M unbroken"), a sentence on how many are broken at how many places (poles, turns,
   gaps) or not followed, and draws the breaks as red dots on the result while Show Guides is on.
