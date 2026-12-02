@@ -157,6 +157,7 @@ namespace {
 
     struct Node {
         int kind = 0; // 0 a mesh vertex, 1 a point inside a face or on an edge, 2 a point on a flagged edge
+        bool critical = false;
         bool cyclic = true;
         int quarters = 4;
         std::vector<NodeEntry> entries;
@@ -167,6 +168,7 @@ namespace {
         int entry[2] = { -1, -1 };
         double length = 0.0;
         bool oneSided = false; // a border edge: only node[0] -> node[1] has a cell on its left
+        bool critical = false; // a held or border edge on a map line
     };
 
     class Builder {
@@ -781,6 +783,7 @@ namespace {
                 return found->second;
             Node node;
             node.kind = 0;
+            node.critical = m_class[vertex] == NodeVertex && m_onlyDirection[vertex] < 0;
             slotsAt(vertex);
             node.quarters = m_slots[vertex].second.first;
             node.cyclic = m_slots[vertex].second.second;
@@ -916,6 +919,7 @@ namespace {
                     const size_t arc = m_arcs.size() - 1;
                     m_arcs[arc].length = (here - last) * whole;
                     m_arcs[arc].oneSided = oc == npos;
+                    m_arcs[arc].critical = m_aligned[c] != 0;
                     if (lastNode == npos)
                         attachAtVertex(m_mesh.cornerVertex(c), c, alongSlot(c), arc, 0);
                     else
@@ -956,6 +960,19 @@ namespace {
             for (size_t a = 0; a < m_arcs.size(); ++a)
                 m_report.arcLength[a] = m_arcs[a].length;
             walkCells();
+            TMeshGraph& graph = m_report.graph;
+            graph.complete = m_report.cellsNonAxis == 0 && m_report.cellsNotFourCorners == 0 && m_report.anomalies == 0;
+            for (const Node& node : m_nodes) {
+                TMeshGraph::Node out;
+                out.critical = node.critical;
+                out.cyclic = node.cyclic;
+                out.quarters = node.quarters;
+                for (const NodeEntry& entry : node.entries)
+                    out.entries.push_back({ entry.arc, entry.end, entry.ordinal });
+                graph.nodes.push_back(out);
+            }
+            for (const Arc& arc : m_arcs)
+                graph.arcs.push_back({ { arc.node[0], arc.node[1] }, arc.length, arc.critical });
             const size_t corners = m_mesh.cornerCount();
             size_t border = 0, usedVertices = 0;
             for (size_t c = 0; c < corners; ++c)
@@ -1022,6 +1039,7 @@ namespace {
                     int d = d0;
                     int corners = 0;
                     bool nonAxis = false, reflex = false, broken = false;
+                    TMeshGraph::Cell cell;
                     std::vector<double> sides;
                     double run = 0.0;
                     for (size_t steps = 0; steps <= 2 * m_arcs.size(); ++steps) {
@@ -1050,6 +1068,7 @@ namespace {
                                 run = 0.0;
                             } else if (quarters != 2)
                                 reflex = true;
+                            cell.steps.push_back({ a, d, quarters == 1 });
                         }
                         a = node.entries[before].arc;
                         d = node.entries[before].end;
@@ -1069,6 +1088,7 @@ namespace {
                         ++m_report.cellsNotFourCorners;
                         continue;
                     }
+                    m_report.graph.cells.push_back(cell);
                     sides[0] += run;
                     m_report.cellArea += sides[0] * sides[1];
                     const double longest = *std::max_element(sides.begin(), sides.end());

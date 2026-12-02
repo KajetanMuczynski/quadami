@@ -88,6 +88,7 @@ add_library(autoremesher_core STATIC
     src/AutoRemesher/inputsanitizer.cpp
     src/AutoRemesher/untangler.cpp
     src/AutoRemesher/tmesh.cpp
+    src/AutoRemesher/tmeshquantizer.cpp
     "${THIRDPARTY}/isotropicremesher/isotropicremesher.cpp"
     "${THIRDPARTY}/isotropicremesher/isotropichalfedgemesh.cpp"
     "${THIRDPARTY}/isotropicremesher/axisalignedboundingboxtree.cpp"

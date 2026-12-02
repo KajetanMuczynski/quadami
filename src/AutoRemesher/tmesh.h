@@ -44,6 +44,47 @@ class SurfaceMesh;
 // tolerance. Vertices that are not start points are moved by one unit onto
 // odd coordinates first, so that no path runs through a vertex or along an
 // edge by coincidence.
+// The traced T-mesh as a graph, for part C (quantization). Arcs are the
+// pieces between any two nodes; nodes include the two-armed ones (mesh
+// vertices along held lines, points where two paths met head-on), which the
+// quantizer merges away. Filled only when every cell has four corners.
+struct TMeshGraph {
+    struct Node {
+        // A cone, a corner, crossing or full end of held lines, or an added
+        // start point. T-junctions, two-armed nodes and the ends of held
+        // lines that send out one path only are not critical.
+        bool critical = false;
+        bool cyclic = true; // false on a border
+        int quarters = 4; // map directions around the node
+        // The arcs around the node counter-clockwise: arc, which of its ends
+        // is here, and the direction's place among the map directions.
+        struct Entry {
+            size_t arc;
+            int end, ordinal;
+        };
+        std::vector<Entry> entries;
+    };
+    struct Arc {
+        size_t node[2];
+        double length; // in the map before rounding, in cells
+        bool critical; // a held or border edge on a map line
+    };
+    struct Cell {
+        // The cell's border walked with the cell on the left: arc, direction
+        // (0: node[0] to node[1]), and whether a corner follows.
+        struct Step {
+            size_t arc;
+            int direction;
+            bool cornerAfter;
+        };
+        std::vector<Step> steps;
+    };
+    std::vector<Node> nodes;
+    std::vector<Arc> arcs;
+    std::vector<Cell> cells;
+    bool complete = false;
+};
+
 struct TMeshReport {
     enum Reason {
         Traced = 0,
@@ -83,6 +124,7 @@ struct TMeshReport {
     // For part C: per path its arcs in order, and each arc's length in cells.
     std::vector<std::vector<size_t>> traceArcs;
     std::vector<double> arcLength;
+    TMeshGraph graph;
 };
 
 // uv: two whole numbers per corner, all even; held: per corner, non-zero

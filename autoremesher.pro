@@ -309,6 +309,8 @@ HEADERS += include/AutoRemesher/SurfaceProjector
 SOURCES += src/AutoRemesher/untangler.cpp
 SOURCES += src/AutoRemesher/tmesh.cpp
 HEADERS += src/AutoRemesher/tmesh.h
+SOURCES += src/AutoRemesher/tmeshquantizer.cpp
+HEADERS += src/AutoRemesher/tmeshquantizer.h
 HEADERS += src/AutoRemesher/untangler.h
 HEADERS += include/AutoRemesher/Untangler
 

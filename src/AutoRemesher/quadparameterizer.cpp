@@ -27,6 +27,7 @@
 #include <AutoRemesher/QuadParameterizer>
 #include <AutoRemesher/SurfaceMesh>
 #include <AutoRemesher/TMesh>
+#include <AutoRemesher/TMeshQuantizer>
 #include <AutoRemesher/Untangler>
 
 #include <algorithm>
@@ -2335,6 +2336,35 @@ namespace {
                     result->set("tmesh_map_area", tmesh.mapArea);
                     result->set("tmesh_cell_area", tmesh.cellArea);
                     result->set("tmesh_seconds", tmesh.seconds);
+                    if (TMeshReport::Traced == tmesh.reason && nullptr != std::getenv("AUTOREMESHER_TMESH_QUANTIZE")) {
+                        // Research (TODO 5.7, part C), a measurement only:
+                        // whole-number lengths for the T-mesh's edges.
+                        const QuantizationReport q = quantizeTMesh(tmesh.graph, true);
+                        result->set("tq_failure", (double)q.failure);
+                        result->set("tq_edges", (double)q.edges);
+                        result->set("tq_cells", (double)q.cells);
+                        result->set("tq_critical_nodes", (double)q.criticalNodes);
+                        result->set("tq_critical_edges", (double)q.criticalEdges);
+                        result->set("tq_stage_one_steps", (double)q.stageOneSteps);
+                        result->set("tq_stage_one_zeros", (double)q.stageOneZeros);
+                        result->set("tq_energy_one", q.energyOne);
+                        result->set("tq_energy_two", q.energyTwo);
+                        result->set("tq_kept", (double)q.kept);
+                        result->set("tq_refused_invalid", (double)q.refusedInvalid);
+                        result->set("tq_refused_worse", (double)q.refusedWorse);
+                        result->set("tq_no_strip", (double)q.noStrip);
+                        result->set("tq_twice_refused", (double)q.twiceRefused);
+                        result->set("tq_twice_recovered", (double)q.twiceRecovered);
+                        result->set("tq_ideal_quads", q.idealQuads);
+                        result->set("tq_implied_quads_one", q.impliedQuadsOne);
+                        result->set("tq_implied_quads", q.impliedQuads);
+                        result->set("tq_zero_edges", (double)q.zeroEdges);
+                        result->set("tq_largest_ratio", q.largestRatio);
+                        result->set("tq_loops", (double)q.loops);
+                        result->set("tq_loops_under_three", (double)q.loopsUnderThree);
+                        result->set("tq_seconds", q.seconds);
+                        result->label("tq_dump", q.dump);
+                    }
                 }
                 appendSeparations("continuous");
                 if (nullptr != std::getenv("AUTOREMESHER_CONTINUOUS_REPAIR")) {
