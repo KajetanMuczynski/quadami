@@ -125,6 +125,9 @@ struct TMeshReport {
     std::vector<std::vector<size_t>> traceArcs;
     std::vector<double> arcLength;
     TMeshGraph graph;
+    // Research, part D: mesh, exact map, paths, nodes, arcs and cells as text
+    // for a second implementation; empty unless asked for.
+    std::string geometry;
 };
 
 // uv: two whole numbers per corner, all even; held: per corner, non-zero
@@ -133,7 +136,7 @@ struct TMeshReport {
 // dump: when not empty, the T-mesh is written there as an OBJ of line
 // pieces on the surface (paths and the flagged mesh edges).
 TMeshReport traceTMesh(const SurfaceMesh& mesh, std::vector<std::int64_t> uv,
-    const std::vector<signed char>& held, double unit, const std::string& dump = std::string());
+    const std::vector<signed char>& held, double unit, const std::string& dump = std::string(), bool geometry = false);
 
 }
 

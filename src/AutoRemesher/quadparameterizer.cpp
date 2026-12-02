@@ -2299,8 +2299,14 @@ namespace {
                     else {
                         static std::atomic<int> dumps { 0 };
                         const char* prefix = std::getenv("AUTOREMESHER_TMESH_DUMP");
+                        // Research (TODO 5.7, part D): AUTOREMESHER_TMESH_GEOMETRY
+                        // adds the partition's geometry to the record, for
+                        // tools/bench/tmesh_embed.py.
                         tmesh = traceTMesh(mesh, exact, cornerConstraints, unit,
-                            nullptr == prefix ? std::string() : std::string(prefix) + "." + std::to_string(dumps++) + ".obj");
+                            nullptr == prefix ? std::string() : std::string(prefix) + "." + std::to_string(dumps++) + ".obj",
+                            nullptr != std::getenv("AUTOREMESHER_TMESH_GEOMETRY"));
+                        if (!tmesh.geometry.empty())
+                            result->label("tgeom", tmesh.geometry);
                     }
                     result->set("tmesh_traced", TMeshReport::Traced == tmesh.reason ? 1.0 : 0.0);
                     result->set("tmesh_reason", (double)tmesh.reason);

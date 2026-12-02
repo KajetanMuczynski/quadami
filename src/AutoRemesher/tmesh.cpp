@@ -27,6 +27,7 @@
 #include <limits>
 #include <map>
 #include <queue>
+#include <sstream>
 #include <tuple>
 
 namespace AutoRemesher {
@@ -874,12 +875,14 @@ namespace {
                     if ((double)junction.distance >= end || junction.node == lastNode)
                         continue;
                     const size_t arc = arcTo(junction.node, (double)junction.distance);
+                    m_arcEnd[arc] = { junction.distance, 1 };
                     attach(junction.node, (junction.forward + 2) % 4, (junction.forward + 2) % 4, arc, 1);
                     lastNode = junction.node;
                     lastForward = junction.forward;
                     lastDistance = (double)junction.distance;
                 }
                 const size_t arc = arcTo(npos, end);
+                m_arcEnd[arc] = stopped ? std::make_pair(trace.stop, (I)1) : std::make_pair(trace.naturalNumerator, trace.naturalDenominator);
                 if (stopped) {
                     const int back = (trace.stopDirection + 2) % 4;
                     attach(trace.stopNode, back, back, arc, 1);
@@ -913,6 +916,7 @@ namespace {
                 const int ordinalKey = m_aligned[c] ? 1 : 0;
                 size_t lastNode = npos;
                 double last = 0.0;
+                m_flaggedArcs.push_back({ c, m_arcs.size(), hits.size() + 1 });
                 for (size_t i = 0; i <= hits.size(); ++i) {
                     const double here = i < hits.size() ? (double)hits[i].numerator / (double)hits[i].denominator : 1.0;
                     m_arcs.push_back(Arc());
@@ -990,6 +994,66 @@ namespace {
     public:
         // The T-mesh as line pieces on the surface: the pieces of the paths
         // face by face, then the flagged mesh edges.
+        // Everything a second implementation needs to rebuild the partition
+        // (research, part D): the mesh, the exact map as traced, the paths
+        // face by face, the nodes' places, the arcs and the cells. Tokens
+        // separated by blanks, a keyword before each section.
+        std::string geometry() const
+        {
+            std::ostringstream out;
+            out.precision(17);
+            out << "unit " << m_unit;
+            out << " V " << m_mesh.vertexCount();
+            for (size_t v = 0; v < m_mesh.vertexCount(); ++v) {
+                const Vector3& p = m_mesh.position(v);
+                out << ' ' << p.x() << ' ' << p.y() << ' ' << p.z();
+            }
+            out << " F " << m_mesh.faceCount();
+            for (size_t c = 0; c < m_mesh.cornerCount(); ++c) {
+                if (c % 3 == 0)
+                    out << ' ' << m_mesh.cornerVertex(c) << ' ' << m_mesh.cornerVertex(c + 1) << ' ' << m_mesh.cornerVertex(c + 2);
+                out << ' ' << m_uv[2 * c] << ' ' << m_uv[2 * c + 1];
+            }
+            out << " N " << m_nodes.size();
+            std::vector<std::array<I, 3>> place(m_nodes.size(), std::array<I, 3>{ { -1, 0, 0 } });
+            for (const auto& item : m_vertexNodes)
+                place[item.second] = { { (I)item.first, 0, 0 } };
+            for (const auto& item : m_pointNodes)
+                place[item.second] = { { (I)std::get<0>(item.first), std::get<1>(item.first), std::get<2>(item.first) } };
+            for (const auto& item : m_edgeHits)
+                for (const EdgeHit& hit : item.second)
+                    place[hit.node] = { { (I)item.first, hit.numerator, hit.denominator } };
+            for (size_t n = 0; n < m_nodes.size(); ++n)
+                out << ' ' << m_nodes[n].kind << ' ' << (m_nodes[n].critical ? 1 : 0) << ' ' << place[n][0] << ' ' << place[n][1] << ' ' << place[n][2];
+            out << " A " << m_arcs.size();
+            for (const Arc& arc : m_arcs)
+                out << ' ' << arc.node[0] << ' ' << arc.node[1] << ' ' << (arc.critical ? 1 : 0) << ' ' << (arc.oneSided ? 1 : 0);
+            out << " T " << m_traces.size();
+            for (size_t i = 0; i < m_traces.size(); ++i) {
+                const std::vector<size_t>& arcs = m_report.traceArcs[i];
+                out << ' ' << m_traces[i].vertex << ' ' << arcs.size();
+                for (size_t arc : arcs) {
+                    const auto end = m_arcEnd.find(arc);
+                    out << ' ' << arc << ' ' << end->second.first << ' ' << end->second.second;
+                }
+            }
+            out << " S " << m_segments.size();
+            for (const Segment& segment : m_segments)
+                out << ' ' << segment.trace << ' ' << segment.face << ' ' << segment.start.x << ' ' << segment.start.y
+                    << ' ' << segment.direction.x << ' ' << segment.direction.y;
+            out << " G " << m_flaggedArcs.size();
+            for (const auto& item : m_flaggedArcs)
+                out << ' ' << item[0] << ' ' << item[1] << ' ' << item[2];
+            out << " C " << m_report.graph.cells.size();
+            for (const TMeshGraph::Cell& cell : m_report.graph.cells) {
+                out << ' ' << cell.steps.size();
+                for (const TMeshGraph::Cell::Step& step : cell.steps)
+                    out << ' ' << step.arc << ' ' << step.direction << ' ' << (step.cornerAfter ? 1 : 0);
+            }
+            out << " end";
+            return out.str();
+        }
+
         void dump(const std::string& path) const
         {
             std::ofstream out(path);
@@ -1127,11 +1191,13 @@ namespace {
         std::map<std::tuple<size_t, I, I>, size_t> m_pointNodes;
         std::map<size_t, size_t> m_vertexNodes;
         std::map<size_t, std::vector<EdgeHit>> m_edgeHits;
+        std::map<size_t, std::pair<I, I>> m_arcEnd; // per arc of a path: the distance of its far end, as a fraction
+        std::vector<std::array<size_t, 3>> m_flaggedArcs; // half-edge, first arc, number of arcs
     };
 }
 
 TMeshReport traceTMesh(const SurfaceMesh& mesh, std::vector<std::int64_t> uv,
-    const std::vector<signed char>& held, double unit, const std::string& dump)
+    const std::vector<signed char>& held, double unit, const std::string& dump, bool geometry)
 {
     const auto start = std::chrono::steady_clock::now();
     TMeshReport report;
@@ -1140,6 +1206,8 @@ TMeshReport traceTMesh(const SurfaceMesh& mesh, std::vector<std::int64_t> uv,
         builder.run();
         if (!dump.empty() && (TMeshReport::Traced == report.reason || TMeshReport::Anomaly == report.reason))
             builder.dump(dump);
+        if (geometry && TMeshReport::Traced == report.reason)
+            report.geometry = builder.geometry();
     } else
         report.reason = TMeshReport::NotSeamless;
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

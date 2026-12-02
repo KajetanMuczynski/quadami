@@ -129,7 +129,8 @@ namespace {
         bool merge()
         {
             const size_t arcs = m_graph.arcs.size();
-            std::vector<size_t> arcEdge(arcs, none);
+            std::vector<size_t>& arcEdge = m_arcEdge;
+            arcEdge.assign(arcs, none);
             for (size_t a0 = 0; a0 < arcs; ++a0) {
                 if (arcEdge[a0] != none)
                     continue;
@@ -680,6 +681,10 @@ namespace {
                 }
                 out << "]";
             }
+            // Per arc of part B's graph the edge it was merged into (research, part D).
+            out << "],\"arcs\":[";
+            for (size_t a = 0; a < m_arcEdge.size(); ++a)
+                out << (a ? "," : "") << (m_arcEdge[a] == none ? -1 : (long)m_arcEdge[a]);
             out << "]}";
             m_report.dump = out.str();
         }
@@ -687,6 +692,7 @@ namespace {
         const TMeshGraph& m_graph;
         QuantizationReport& m_report;
         std::vector<Edge> m_edges;
+        std::vector<size_t> m_arcEdge;
         std::vector<Cell> m_cells;
         std::vector<Occurrence> m_occurrences;
         std::vector<std::vector<NodeEntry>> m_entries; // per node that is kept
