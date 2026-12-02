@@ -684,7 +684,10 @@ RemeshResult remeshSymmetric(const RemeshRequest& request, const RemeshCallbacks
     for (const SymmetryPlane& plane : planes)
         sections.push_back(planeSection(half.positions, half.triangles, plane));
 
-    RemeshResult result = remeshWithPreview(half, callbacks, nullptr);
+    // A plan of the cut half is no preview of this run (RemeshCallbacks::planReady).
+    RemeshCallbacks halfCallbacks = callbacks;
+    halfCallbacks.planReady = nullptr;
+    RemeshResult result = remeshWithPreview(half, halfCallbacks, nullptr);
     result.parameters = parameters;
     QualityReport& report = result.report;
     report.inputVertexCount = request.positions.size() / 3;
