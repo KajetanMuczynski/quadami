@@ -177,3 +177,10 @@ Quadami also builds on:
 [ACKNOWLEDGEMENTS.html](ACKNOWLEDGEMENTS.html) is AutoRemesher's list for its desktop app, kept
 as it was; it names libraries that are not in this repository. [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)
 is the list of what Quadami actually contains.
+
+
+## Workflow
+Quadami is developed with AI assistance (Claude Code). The AI writes and researches code under strict project rules 
+(CI, a licence policy, benchmark-based claims). I direct the work: I make decisions regarding the features, priorities and direction, I review and approve
+every PR, and I test changes manually. Some of the ideas and research directions come from the AI, and I choose which ones to build or research further.
+A few other people contribute ideas, testing and professional expertise.
