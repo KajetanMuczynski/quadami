@@ -10,8 +10,9 @@ solve leaves in its stages.jsonl, with code that shares nothing with the quantiz
 
   C1  every cell's opposite sides sum to the same number
   C2  every number is whole and >= 0
-  C3  valid: walking the T-mesh's edges from every critical point, with one coordinate of the
-      distance always zero (Campen et al. 2015, 5.2), no other critical point is met at (0,0) and
+  C3  valid: walking the T-mesh's edges from every critical point along paths that are weakly
+      monotone in one coordinate and keep it at zero (Campen et al. 2015, 5.2: along that coordinate
+      only zero edges, never against the direction first taken), no other critical point is met at (0,0) and
       no edge of a marked line the start is not on passes through (0,0); and no straight run of
       zero edges leads from a critical point to a critical point, itself included (rule M1)
   C4  after stage I every edge is 1 or more
@@ -19,8 +20,13 @@ solve leaves in its stages.jsonl, with code that shares nothing with the quantiz
   C6  with --identical: every out.obj byte-identical to OTHER_RUN_DIR's
   C7  printed, to compare by hand: paths and cells of the traced solves
 
-The walk in C3 is bounded: a distance beyond twice the longest cell side is not followed. A
-violation it finds is real; the bound only limits how far it looks.
+The walk in C3 is bounded: a distance beyond twice the longest cell side is not followed.
+
+History, kept because line C3 failed on its first run with the first version of this walk
+(2 December, three `closed` solves and one on the models): that version had neither the monotony
+nor the paper's rule about not moving further away. Without the second, a walk can leave the cells
+that touch the start, pass a cone through nodes that lie on it, and return to (0,0) on another
+sheet of that cone, which is no collision. Both rules are in the paper's text; see the results log.
 """
 import argparse
 import collections
@@ -73,34 +79,51 @@ def check(dump):
                 if not onward:
                     break
                 e, end = onward[0]
-        # 5.2: paths with one coordinate of the distance always zero.
+        # 5.2: paths that are weakly monotone in one coordinate and keep it at zero: along that
+        # coordinate only edges of length zero, and all in the same direction; the other is free.
         for e0, end0, _ in node[3]:
             far, ordinal = place[(e0, 1 - end0)]
             if x[e0] == 0 and nodes[far][0] and far != start:
                 violation = True
-            first = (far, (ordinal + 2) % 4, x[e0], 0)
-            seen = {first}
-            queue = [first]
-            while queue and not violation:
-                n, turn, du, dv = queue.pop()
-                if nodes[n][0] or not regular[n]:
+            for pinned in (0, 1):  # 0: u stays zero, 1: v stays zero; the first edge runs along +u
+                if pinned == 0 and x[e0] != 0:
                     continue
-                for e, end, o in nodes[n][3]:
-                    heading = (o - turn) % 4
-                    dx, dy = DIRECTIONS[heading]
-                    nu, nv = du + dx * x[e], dv + dy * x[e]
-                    if (nu != 0 and nv != 0) or abs(nu) > cap or abs(nv) > cap:
+                first = (far, (ordinal + 2) % 4, x[e0] if pinned == 1 else 0, 0, 1 if pinned == 0 else 0, (e0, 1 - end0))
+                seen = {first}
+                queue = [first]
+                while queue and not violation:
+                    n, turn, du, dv, sign, came = queue.pop()
+                    if nodes[n][0] or not regular[n]:
                         continue
-                    through = (dv == 0 and min(du, nu) <= 0 <= max(du, nu)) if dx else (du == 0 and min(dv, nv) <= 0 <= max(dv, nv))
-                    if through and edges[e][3] and start not in on_line[edges[e][4]]:
-                        violation = True
-                    m, arrival = place[(e, 1 - end)]
-                    if (nu, nv) == (0, 0) and nodes[m][0] and m != start:
-                        violation = True
-                    state = (m, (arrival + 2 - heading) % 4, nu, nv)
-                    if state not in seen:
-                        seen.add(state)
-                        queue.append(state)
+                    moves = []
+                    for e, end, o in nodes[n][3]:
+                        heading = (o - turn) % 4
+                        dx, dy = DIRECTIONS[heading]
+                        along_pinned = (dx != 0) == (pinned == 0)
+                        step = dx + dy
+                        if along_pinned and (x[e] != 0 or (sign != 0 and step != sign)):
+                            continue
+                        nu, nv = du + dx * x[e], dv + dy * x[e]
+                        if abs(nu) > cap or abs(nv) > cap:
+                            continue
+                        away = abs(nu) + abs(nv) > abs(du) + abs(dv) and (du, dv) != (0, 0)
+                        moves.append((away, e, end, heading, dx, dy, along_pinned, step, nu, nv))
+                    # "If one of the coordinates is non-zero at a node, it is not necessary to move
+                    # along edges which bring it even further away from zero, unless there is no
+                    # other edge to choose": this keeps the walk in the cells that touch the start.
+                    if any(not move[0] and (move[1], move[2]) != came for move in moves):
+                        moves = [move for move in moves if not move[0]]
+                    for away, e, end, heading, dx, dy, along_pinned, step, nu, nv in moves:
+                        through = (dv == 0 and min(du, nu) <= 0 <= max(du, nu)) if dx else (du == 0 and min(dv, nv) <= 0 <= max(dv, nv))
+                        if through and edges[e][3] and start not in on_line[edges[e][4]]:
+                            violation = True
+                        m, arrival = place[(e, 1 - end)]
+                        if (nu, nv) == (0, 0) and nodes[m][0] and m != start:
+                            violation = True
+                        state = (m, (arrival + 2 - heading) % 4, nu, nv, step if along_pinned else sign, (e, 1 - end))
+                        if state not in seen:
+                            seen.add(state)
+                            queue.append(state)
         result["c3"] += violation
     return result
 
@@ -192,7 +215,7 @@ def main():
             values = sorted(ratios[target])
             print(f"      {target:16s} {values[0]:.2f} {values[len(values) // 2]:.2f} {values[-1]:.2f}  ({len(values)} solves)")
         print(f"  reported: first strip refused for going below 0 (M2): {total['tq_twice_refused']}, another strip then "
-              f"kept: {total['tq_twice_recovered']}; closed straight loops {total['tq_loops']}, shorter than 3: "
+              f"found: {total['tq_twice_recovered']}; closed straight loops {total['tq_loops']}, shorter than 3: "
               f"{total['tq_loops_under_three']}")
     failed = sum(total[key] for key in ("c1", "c2", "c3", "c4", "c5")) + (total["c6"] if args.identical else 0)
     print("  VERDICT (C1-C5" + (", C6" if args.identical else "; C6 not checked") + "):",
