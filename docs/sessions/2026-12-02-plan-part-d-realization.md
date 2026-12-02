@@ -287,3 +287,35 @@ shortest paths one after another can force later paths the wrong way round and g
   around the valid start solved as a quadratic program (Myles 2014's last step; needs a solver we do not
   ship); coordinates in which every value is a valid map (Penner coordinates, 2024 and 2025 papers: known to
   me from a summary and an unread text), which is another road to part A, not a replacement for step O.
+
+## Addendum 3, 2026-12-02 19:00, before any code: how the two tests are run, and part A's candidates
+Asked (Kajetan): "Remember the candidate for part A, since this is a real thing we have to try. Run the tests
+for both things and lets see what happens, I want concrete results, measured, not guessed or overestimated".
+- Part A's candidates, recorded so they are not lost; neither is in this plan: (1) coordinates in which every
+  value is a valid map (Penner coordinates; Capouellez and Zorin 2024, feature-aligned version 2025; known to
+  me from a summary and an unread text); (2) Myles, Pietroni, Zorin 2014: the partition traced on the field
+  and mapped cell by cell, which shares its machinery with this part D (abstract and overview read only).
+- The tests of P1 and P6 are run first with a reference written in Python on a dump of the tracer (mesh, exact
+  map, paths, nodes, arcs, cells), in exact rational arithmetic where the construction is combinatorial. It is
+  not the product code; it stays as the second route against which the C++ steps are checked later. Lines E1
+  and T1 apply to it as written, except that in step T the solve is in floating point and "strictly positive"
+  is read from the sign of the floating-point area, with the smallest area reported. Line F needs the
+  extraction and so the C++ steps; it is not run in this round.
+- Step E uses no numbers of part C, so it runs before stage 0. Stage 0 still comes before step Z.
+- E-snap, how it is computed: start from the split mesh and take inserted vertices away again by collapsing
+  each along the mesh edge (or into a corner of the face) it was inserted on, as long as the collapse is legal:
+  the surface stays a manifold (link condition), no triangle of the face turns over or goes flat, no two arcs
+  and no two nodes come to share an edge or a vertex they did not share. Smallest move first. What cannot be
+  collapsed stays split. This is the arc moved onto the border of its traced strip, with the topology kept by
+  construction; the surface ends up as the original mesh wherever all inserted vertices are gone.
+- Reported for P1, per arm and set: solves; E1 held or not, by clause; triangles before and after; inserted
+  vertices left; triangles with a smallest angle under 1 degree and under 0.1 degree; the smallest triangle
+  area against the mean; for the snap arm the largest move against the mean edge length, and collapses refused
+  by cause.
+- P6 is measured as two arms from the same start with the same energy: O-halve (addendum 1) and O-root
+  (addendum 2). Reported per arm: rounds, rounds limited by validity to a step under 0.01, the energy at the
+  end, bad faces at the end (0 is required of both).
+- Test bed for step T and for P6 before step Z exists: the numbers after stage I. Every edge is 1 or more
+  there, so no cell has zero size and step Z has nothing to do, and the layout is a valid one on the real mesh
+  with about twice the wanted quads. T1 measured on it is a test of step T, not the T1 of the final layout,
+  and nothing about folded faces follows from it.
