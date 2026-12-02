@@ -515,7 +515,7 @@ Kajetan's 0.4 asks (plan-0.4 §5): a preview that shows a change of Target Quads
 readable, is not planned again on every press, and that Remesh reuses.
 
 **Plan reuse, chosen design.** The preview is now a real run that plans itself once every island is
-decimated (`RemeshCallbacks::planReady`, interface 1.17; CLI `--plan-output`, `--plan-report-json`,
+decimated (`RemeshCallbacks::planReady`, interface 1.18; CLI `--plan-output`, `--plan-report-json`,
 `--wait-after-plan`) and then waits. Remesh with the same object, mesh content (positions, triangles,
 marks and guides), worker and every run parameter tells it to go on (`continue` on stdin); anything else
 stops it. The plan is the one `planRemesh()` makes (same code, called between the decimation loop and

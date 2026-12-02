@@ -193,6 +193,19 @@ int main()
     check(RemeshStatus::Cancelled == stopped.status, "the run ends as Cancelled");
     check(stopped.mesh.faceSizes.empty(), "and has no mesh");
 
+    std::printf("symmetric run ignores the handler\n");
+    RemeshRequest mirrored = request;
+    mirrored.parameters.symmetryAxes = 1;
+    RemeshCallbacks ignored;
+    int symmetricCalls = 0;
+    ignored.planReady = [&symmetricCalls](const RemeshResult&) {
+        ++symmetricCalls;
+        return false;
+    };
+    const RemeshResult symmetric = remesh(mirrored, ignored);
+    check(0 == symmetricCalls, "a symmetric run plans no preview of a cut half");
+    check(RemeshStatus::Ok == symmetric.status, "and runs to the end");
+
     std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;
 }
