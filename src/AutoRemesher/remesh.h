@@ -37,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 18;
+const int InterfaceVersionMinor = 19;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -146,7 +146,7 @@ struct RemeshRequest {
     // Since 1.16.  The host's build id: a file written with another tag is
     // unusable, so one core never reads what another prepared.
     std::string inputCacheTag;
-    // Since 1.18.  The edges of the user's guides (the add-on's Draw Guide),
+    // Since 1.19.  The edges of the user's guides (the add-on's Draw Guide),
     // as vertex pairs into positions like featureEdges.  Measured only, for
     // QualityReport::guides: to make the output follow a guide, the host
     // also sends its edges in featureEdges.
@@ -180,9 +180,30 @@ private:
 // at once.  It should return quickly and must not call back into the core.
 typedef std::function<void(float fraction, const char* step)> RemeshProgressHandler;
 
+struct RemeshResult;
+
+// Since 1.18.  See RemeshCallbacks::planReady.
+typedef std::function<bool(const RemeshResult& plan)> RemeshPlanHandler;
+
+// Since 1.18.  With RemeshCallbacks::planReady, the run's progress is
+// mapped so that it reaches this fraction when the plan is ready.
+constexpr float PlanReadyProgress = 0.5f;
+
 struct RemeshCallbacks {
     RemeshProgressHandler progress;
     const CancelToken* cancel = nullptr;
+    // Since 1.18.  remesh() without symmetry only (a symmetric run ignores
+    // it: its parts are cut halves, not the planned mesh): when set, the run also plans itself as
+    // planRemesh() does, once every island is decimated and before any is
+    // parameterized, and calls this on the calling thread with what
+    // planRemesh() would return for the same request (status Ok, the plan,
+    // the input counts and the diagnostics so far).  Returning true goes on
+    // with the run, false ends it as Cancelled.  The run's mesh is the same
+    // with or without it; planning costs about as much again as the run's
+    // own solve of each island.  This is how a host shows a density preview
+    // and then lets the same run continue instead of starting over
+    // (docs/PREVIEW.md §4.8).
+    RemeshPlanHandler planReady;
 };
 
 enum class RemeshStatus {
@@ -228,7 +249,7 @@ struct LostPartCounts {
     size_t otherLostVertexCount = 0;
 };
 
-// Since 1.18.  How the output follows one guide of RemeshRequest::guideEdges
+// Since 1.19.  How the output follows one guide of RemeshRequest::guideEdges
 // (measureGuides(), guidereport.h).  A guide is a chain of guide edges
 // between ends or crossings, or a closed loop; it is averaged over arc length
 // h (a path of input edges zigzags), with h the median length of the output
@@ -391,7 +412,7 @@ struct QualityReport {
     // Per-step times summed over the islands, in pipeline order.
     std::vector<std::pair<std::string, double>> stepSeconds;
     std::vector<std::string> warnings;
-    // Since 1.18.  One entry per guide of RemeshRequest::guideEdges.
+    // Since 1.19.  One entry per guide of RemeshRequest::guideEdges.
     std::vector<GuideResult> guides;
     // Numeric counters added by later versions (solver, rounding, cleanup);
     // readers must accept keys they don't know.  Since 1.1: whole-run totals
@@ -417,11 +438,27 @@ struct PlanIsland {
 // takes the values of the nearest one that has them.  Planned, not
 // realised: the run's extraction, retries and rounding move the count and
 // the size by some percent.
+//
+// Since 1.18, `cover`: the meshes the islands were planned on (their
+// isotropic remesh, in input units) with the continuous cover's map of each
+// corner, where one uv unit is one quad of the island's plannedQuads and the
+// quads' edges run along the integer lines of u and v.  The charts of two
+// neighbouring faces differ by a quarter turn and a translation that is not
+// yet an integer (the run rounds it), so lines jump there.  It holds no face
+// of a left-out island or of one whose cover solve failed.
+struct PlanCover {
+    std::vector<float> positions; // 3 per vertex
+    std::vector<uint32_t> triangles; // 3 per face
+    std::vector<float> cornerUvs; // 2 per corner, corner c of face f at 3f + c
+    std::vector<uint32_t> triangleIslands; // per face, the index in RemeshPlan::islands
+};
+
 struct RemeshPlan {
     std::vector<float> vertexEdgeLengths;
     std::vector<uint32_t> vertexIslands;
     std::vector<PlanIsland> islands;
     double plannedQuads = 0.0;
+    PlanCover cover;
 };
 
 struct RemeshResult {
@@ -455,7 +492,7 @@ std::string toJson(const RemeshResult& result);
 
 const char* toString(RemeshStatus status);
 
-// Since 1.18.  "pole", "turn" and "gap", as in the JSON report.
+// Since 1.19.  "pole", "turn" and "gap", as in the JSON report.
 const char* toString(GuideBreak::Kind kind);
 
 // "fast" and "quality", as in the JSON report and on the command line.

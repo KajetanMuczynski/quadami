@@ -70,7 +70,7 @@ def _plural(count, one, many):
 
 def guide_counts(report):
     """(unbroken, broken, not followed, {kind: breaks}) over the report's
-    guides (cores from interface 1.18, run with the guide edges), or None. A
+    guides (cores from interface 1.19, run with the guide edges), or None. A
     guide is unbroken when one edge loop runs along all of it (closed on a
     closed guide), broken where that loop stops, not followed when no quad
     edges run along most of it."""
@@ -155,7 +155,7 @@ def summary_rows(report):
             holes = islands.get("holes", 0)
             rows.append(("Holes", "%d (%d open edges)" % (holes, islands.get("hole_edges", 0))
                          if holes else "0", holes > 0))
-        # Mirror symmetry (interface 1.18): the planes and whether the halves
+        # Mirror symmetry (interface 1.19): the planes and whether the halves
         # joined everywhere on them.
         mirror = report.get("symmetry")
         if mirror:
@@ -178,7 +178,7 @@ def summary_rows(report):
         folded = output.get("folded_or_twisted_faces", output.get("folded_faces", 0))
         twisted = output.get("twisted_quads", 0)
         rows.append(("Folded faces", "%d (%d twisted)" % (folded, twisted) if twisted else str(folded), folded > 0))
-        # How the guides came out (cores from interface 1.18): unbroken = one
+        # How the guides came out (cores from interface 1.19): unbroken = one
         # edge loop along all of the guide, closed on a closed guide.
         guides = guide_counts(report)
         if guides is not None:
@@ -346,7 +346,7 @@ def warning_lines(report, width=WARNING_WIDTH, measure=len):
     if report.get("status") == "ok" and guides > 0:
         measured = guide_text(report)
         if measured is None:
-            # A core before interface 1.18 does not say how the guides came out.
+            # A core before interface 1.19 does not say how the guides came out.
             add("Used %d guide edges: quads run along the guides, but on detailed shapes they are often "
                 "not one closed edge loop." % guides, False)
         else:
