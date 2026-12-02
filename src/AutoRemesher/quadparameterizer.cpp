@@ -2308,6 +2308,7 @@ namespace {
                     result->set("tmesh_cones", (double)tmesh.cones);
                     result->set("tmesh_start_points", (double)tmesh.startPoints);
                     result->set("tmesh_seeds", (double)tmesh.seeds);
+                    result->set("tmesh_coned_line_ends", (double)tmesh.conedLineEnds);
                     result->set("tmesh_traces", (double)tmesh.traces);
                     result->set("tmesh_segments", (double)tmesh.segments);
                     result->set("tmesh_nodes", (double)tmesh.nodes);

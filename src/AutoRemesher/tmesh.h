@@ -57,6 +57,7 @@ struct TMeshReport {
     int reason = Traced;
     size_t badFaces = 0;
     size_t cones = 0, startPoints = 0, seeds = 0, traces = 0, segments = 0;
+    size_t conedLineEnds = 0; // ends of held lines that have a cone: they send out one path only
     size_t nodes = 0, tJunctions = 0, headOn = 0, ties = 0, arcs = 0, cells = 0;
     // B1: cells that are not four-cornered rectangles, by cause.
     size_t cellsNotFourCorners = 0, cellsNonAxis = 0;

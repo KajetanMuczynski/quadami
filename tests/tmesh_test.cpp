@@ -23,6 +23,7 @@
 // point, one cell).
 #include <AutoRemesher/SurfaceMesh>
 #include <AutoRemesher/TMesh>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -169,6 +170,59 @@ int main()
         expectClean(report, "torus");
         expect(report.seeds == 1, "torus: one added start point");
         expect(report.cells == 1, "torus: one cell");
+    }
+    {
+        // A held line inside a square, with no cone on it: both ends are
+        // start points with three paths each, as the paper's added start
+        // points. The square falls into six cells.
+        Charts square;
+        square.add({ Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 1, 0) }, 4, 16);
+        const SurfaceMesh mesh(square.positions, square.triangles);
+        std::vector<signed char> held(mesh.cornerCount(), 0);
+        for (size_t c = 0; c < mesh.cornerCount(); ++c) {
+            const Vector3 a = mesh.position(mesh.cornerVertex(c)), b = mesh.position(mesh.cornerVertex(mesh.nextCorner(c)));
+            if (a.y() == 2 && b.y() == 2 && std::min(a.x(), b.x()) >= 1 && std::max(a.x(), b.x()) <= 3)
+                held[c] = 2;
+        }
+        const TMeshReport report = traceTMesh(mesh, square.uv, held, 1.0 / 16);
+        expectClean(report, "square with a held line");
+        expect(report.conedLineEnds == 0, "held line without a cone: no end is reduced");
+        expect(report.traces == 6, "held line without a cone: three paths per end");
+        expect(report.cells == 6, "held line without a cone: six cells");
+    }
+    {
+        // The cube again, with the first third of one of its edges held:
+        // the line starts at a cone, so its end sends out only the straight
+        // continuation, which meets the path from the cone at the edge's
+        // other end. Same six cells and same number of paths as without
+        // the line; the two side paths the earlier construction added at
+        // the end would cut two of the cube's sides.
+        Charts cube;
+        const int n = 3;
+        const double a = n;
+        cube.add({ Vector3(0, 0, 0), Vector3(0, 1, 0), Vector3(1, 0, 0) }, n, 16);
+        cube.add({ Vector3(0, 0, a), Vector3(1, 0, 0), Vector3(0, 1, 0) }, n, 16);
+        cube.add({ Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, 1) }, n, 16);
+        cube.add({ Vector3(0, a, 0), Vector3(0, 0, 1), Vector3(1, 0, 0) }, n, 16);
+        cube.add({ Vector3(0, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0) }, n, 16);
+        cube.add({ Vector3(a, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1) }, n, 16);
+        const SurfaceMesh mesh(cube.positions, cube.triangles);
+        std::vector<signed char> held(mesh.cornerCount(), 0);
+        const size_t corner = cube.vertex(Vector3(0, 0, 0)), end = cube.vertex(Vector3(1, 0, 0));
+        size_t marked = 0;
+        for (size_t c = 0; c < mesh.cornerCount(); ++c) {
+            const size_t from = mesh.cornerVertex(c), to = mesh.cornerVertex(mesh.nextCorner(c));
+            if ((from == corner && to == end) || (from == end && to == corner)) {
+                held[c] = 1;
+                ++marked;
+            }
+        }
+        expect(marked == 2, "cube with a held line: the edge was found");
+        const TMeshReport report = traceTMesh(mesh, cube.uv, held, 1.0 / 16);
+        expectClean(report, "cube with a held line from a cone");
+        expect(report.conedLineEnds == 1, "held line from a cone: its end is reduced");
+        expect(report.traces == 24, "held line from a cone: one path from the end, none along the line");
+        expect(report.cells == 6, "held line from a cone: still six cells");
     }
     for (int shape = 0; shape < 3; ++shape) {
         // Blocks of unit cubes, every flat side in the chart of its plane's

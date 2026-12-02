@@ -351,6 +351,13 @@ namespace {
             std::vector<int> lineAxis(vertices, 0);
             std::vector<std::array<size_t, 2>> lineNeighbours(vertices, { npos, npos });
             std::vector<Fan> fans(vertices);
+            // Per vertex its held edges on map lines: the direction out of
+            // the vertex (in the chart of its first corner) and the vertex
+            // at the other end.
+            std::vector<std::vector<std::pair<int, size_t>>> heldLines(vertices);
+            std::vector<char> isCone(vertices, 0);
+            std::vector<size_t> lineEnds;
+            m_onlyDirection.assign(vertices, -1);
             std::vector<Slot> slots;
             for (size_t p = 0; p < vertices; ++p) {
                 if (!fanOf(p, &fans[p])) {
@@ -389,6 +396,11 @@ namespace {
                         alignedNeighbours.push_back(m_mesh.cornerVertex(in));
                     }
                 }
+                isCone[p] = cone;
+                for (size_t i = 0; i < alignedDirections.size(); ++i)
+                    heldLines[p].push_back({ alignedDirections[i], alignedNeighbours[i] });
+                if (!cone && f.closed && alignedDirections.size() == 1 && unaligned == 0)
+                    lineEnds.push_back(p);
                 if (cone)
                     m_class[p] = NodeVertex;
                 else if (alignedDirections.empty())
@@ -399,6 +411,35 @@ namespace {
                     lineNeighbours[p] = { alignedNeighbours[0], alignedNeighbours[1] };
                 } else
                     m_class[p] = NodeVertex;
+            }
+            // The end of a held line that has a cone on it sends out only the
+            // line's straight continuation: the path from the cone runs along
+            // the line and on past its end (Campen et al. 2015, 9.1; plan
+            // addendum 2). A line with no cone keeps its ends as full start
+            // points.
+            for (size_t end : lineEnds) {
+                size_t from = end, here = heldLines[end][0].second;
+                bool cone = false;
+                for (size_t steps = 0; steps <= vertices && here != npos; ++steps) {
+                    if (isCone[here]) {
+                        cone = true;
+                        break;
+                    }
+                    int back = -1;
+                    for (const auto& line : heldLines[here])
+                        if (line.second == from)
+                            back = line.first;
+                    size_t onward = npos;
+                    for (const auto& line : heldLines[here])
+                        if (back >= 0 && line.first == (back + 2) % 4)
+                            onward = line.second;
+                    from = here;
+                    here = onward;
+                }
+                if (cone) {
+                    m_onlyDirection[end] = (heldLines[end][0].first + 2) % 4;
+                    ++m_report.conedLineEnds;
+                }
             }
             // A closed held loop with no start point on it gets one, at its
             // vertex with the lowest index (plan addendum 1).
@@ -508,9 +549,16 @@ namespace {
                 if (m_class[p] != NodeVertex || m_mesh.cornersAroundVertex(p).empty())
                     continue;
                 bool fires = false;
+                Fan fan;
+                fanOf(p, &fan);
                 for (const Slot& slot : slotsAt(p)) {
                     if (!slot.inside)
                         continue;
+                    if (m_onlyDirection[p] >= 0) {
+                        const size_t i = std::find(fan.corners.begin(), fan.corners.end(), slot.corner) - fan.corners.begin();
+                        if (directionIndex(rot(axisDirection[slot.slot], fan.turns[i])) != m_onlyDirection[p])
+                            continue;
+                    }
                     Trace trace;
                     trace.vertex = p;
                     trace.startCorner = slot.corner;
@@ -1044,6 +1092,7 @@ namespace {
         std::vector<P2> m_shift;
         std::vector<char> m_flagged, m_aligned;
         std::vector<VertexClass> m_class;
+        std::vector<int> m_onlyDirection; // per vertex: the one direction it sends a path in, -1 for all
         std::map<size_t, std::pair<std::vector<Slot>, std::pair<int, bool>>> m_slots;
         std::vector<Trace> m_traces;
         std::vector<double> m_traceEnd;
