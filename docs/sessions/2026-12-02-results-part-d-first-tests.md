@@ -157,3 +157,36 @@ it is not measured until the borders can move.
   The choice between split, mix and snap stays open until line F.
 - To fix before the C++ steps rely on them: `firstInversion`'s edge cases; a guard for a zero step along a border
   in rule P3; the two holes in `check()`.
+
+## The fix list, done (asked: "And fix the stuff on the list, thats obvious here")
+- `firstInversion`: now `Untangler::firstZeroOfDeterminant`, with each coefficient of the quadratic lowered by a
+  bound on its rounding error, 0 for a start it cannot vouch for and for values that are not finite, and a test
+  (`tests/untangler_step_test.cpp`). See the second review below: its first version was still wrong.
+- Rule P3's guard: a border chain with a step of length 0 on the surface is spaced evenly by count; counted.
+- `tmesh_embed.check()`: every triangle must face the way its original face does; a cell's border arcs are
+  compared in cyclic order. The first reviewer's two kinds of damage are now caught on both arms. [M]
+
+## A second review, of the first reviewer (asked: "Run a reviewer reviewing the current reviewers code")
+Scripts in `tools/bench/review/2026-12-02-part-d-second/`. Its verdicts are about the first reviewer's work.
+- `gridcheck.py` (steps E and T): SOUND WITH GAPS. [C, second reviewer] every verdict is its own code, no empty
+  loops, no swallowed errors, every arc edge and both arms covered. [M] twelve kinds of damage on 4 solves x 2
+  arms: flips, a shift by 0.3, a whole-number shift, mirrors, exchanged cells, untagged arc edges, turned-over
+  triangles: caught every time. Not caught: a quarter turn of a square cell about its own centre and a border
+  vertex slid along the mesh's border without a flip (both leave a valid map); a critical node moved by 1e-10
+  (its tolerance is 1e-9); a wrong number of quarters at a border node (its border rule was corrected in a side
+  script, `gridcheck.py` itself still fails those 192 nodes, and the corrected rule no longer reads that field).
+  So border nodes of open meshes are the least tested place.
+- `c_verify.py` (P6): SOUND. Start energy recomputed a third time, equal; 0 flipped by exact sign.
+- The fuzz reference: SOUND; and my rewritten function: claim DISPROVED. [M, second reviewer] 1,273 values above
+  the true first zero and 51 infinities with a zero present in 36,895 cases, all with entries below about 1e-77
+  (none from 1e-76 to 1e76); cause, inferred: a square underflows. No run was affected (entries are near 1).
+  - Corrected in 673bd63e: both inputs are scaled by an exact power of two to a largest entry near 1, and each
+    coefficient is lowered by a little more to cover what underflow is left. [M, my run of the second reviewer's
+    own scripts, not the reviewer's] 0 violations in 37,122 cases (two seeds) and 0 in 39,000 cases of its scan
+    over sizes from 1e-150 to 1e150.
+- The sliding result (`d_floor.py`): SOUND WITH GAPS. The bound's arithmetic is right. "35.2 %" and "45.5 %" are
+  one solve (`t5541/u3` holds 30.5 % of snap's start energy); per solve the median drop is 14.2 % with sliding
+  against 3.6 % without. "Snap ends 11 % above split" holds per solve (8.5 to 14.8 %). "No nodes move" is not
+  quite so: tracer nodes the quantizer does not know slide too. Direction supported, size not.
+- Not checked by the second reviewer: the 646-solve runs themselves; the public sets' P6 end states; 15 of the 20
+  sliding end states; `tests/untangler_step_test.cpp`.
