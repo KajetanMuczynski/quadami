@@ -17,7 +17,8 @@ Contents: [1 Words used here](#1-words-used-here) · [2 Install and update](#2-i
 [5 Reading the result](#5-reading-the-result) · [6 Warnings and what to do](#6-warnings-and-what-to-do) ·
 [7 Sculpts: what works and what struggles](#7-sculpts-what-works-and-what-struggles) ·
 [8 Folded input and Repair Folds](#8-folded-input-and-repair-folds) ·
-[9 Troubleshooting](#9-troubleshooting)
+[9 Troubleshooting](#9-troubleshooting) ·
+[10 Textures: keep or bake](#10-textures-keep-or-bake)
 
 ---
 
@@ -190,7 +191,7 @@ if the original was flat. Under **Keep from Original** (a collapsed section of t
 | Option | Default | What the result gets | Limits |
 |---|---|---|---|
 | **Materials, Groups, Marks** | on | The original's materials (each face takes the material of the original under it), vertex groups and colour attributes (blended from the original's surface), and its **sharp**, **crease** and **seam** marks. | The quads do not follow material borders, and they follow marked lines only with **Follow Marks**: otherwise a border or a marked line becomes the connected run of quad edges nearest to it (straight where the quads run along it, a staircase where they cross it). Lines shorter than about one quad are dropped. Shape keys and face sets are not kept. |
-| **UV Maps** | off | The original's UV maps, with each face kept inside one UV island, so a texture still fits. | A face that crosses a UV seam reaches a little past its island's border in the texture (into the margin around the island); on test models with many small islands up to 6 % of the faces came out distorted. For a clean new map instead: keep this off, select the result, **Tab**, **A**, **U > Unwrap** *(from memory, check)*: the copied seams cut the same islands as on the original. |
+| **UV Maps** | off | The original's UV maps, with each face kept inside one UV island, so a texture still fits. | A face that crosses a UV seam reaches a little past its island's border in the texture (into the margin around the island); on test models with many small islands up to 6 % of the faces came out distorted. For a clean new map instead: keep this off, select the result, **Tab**, **A**, **U > Unwrap Angle Based** (Blender 4.2: **U > Unwrap**): the copied seams cut the same islands as on the original. Textured models: [§10](#10-textures-keep-or-bake). |
 
 The panel line **"Copied from the original: …"** lists what came across. Copying takes a few seconds on
 large models, and Blender waits meanwhile: at 50,000 quads about 1.5 s from a 330,000-triangle
@@ -210,7 +211,11 @@ To see the new wireframe: **Tab** into Edit Mode (Tab again to leave), or the **
 the viewport header > tick **Wireframe** *(from memory, check)*.
 
 **Modifiers count.** The add-on remeshes the model *as you see it*, with its modifiers (Subdivision
-Surface, Solidify, Mirror ...) at their **viewport** level. You do not need to apply them first.
+Surface, Solidify, Mirror ...) at their **viewport** level. You do not need to apply them first. The
+result has no modifiers: a Mirror comes out as both halves, a Subdivision Surface as the smooth
+surface. When the object has modifiers, the panel lists them under **Use Modifiers**. Untick it to
+remesh the object's own mesh without them (say, the cube under a Subdivision Surface); to leave out
+only some, turn off their viewport display (the monitor icon in the modifier's header) and remesh.
 
 **Undo:** **Ctrl+Z** once should remove the result *(not tried in a real Blender window yet)*. The
 original is still in the file either way.
@@ -228,6 +233,7 @@ defaults and change one thing at a time.
 | **Adaptivity** | 0.5 | 0: all quads the same size. 1: smaller quads where the surface curves strongly, bigger on flat parts. | 0 gives the fewest folded quads; 1 gives about twice as many. Use 0 for even topology (e.g. to sculpt further on it). It does **not** move quads onto thin parts. |
 | **Sharp Edge** | 90° | Edges where the surface bends more than this angle are treated as creases: the quads follow them, but they come out slightly rounded ([§7](#7-sculpts-what-works-and-what-struggles)). An edge of exactly this angle counts (to within 0.1°), so the 90° edges of Blender's cube and cylinder are creases at the default. Marked edges are only used with **Follow Marks**. | Lower (e.g. 60°) for hard-surface models with bevels you want to keep, but it makes about twice as many triangles and other non-quads. Raise to 180° for soft organic sculpts, so nothing is treated as a crease. Tested quality numbers are for 90°. |
 | **Follow Marks** | Sharp | Edges with a ticked mark (Sharp, Crease, Seam) keep a row of quad edges along them, whatever their angle, also on smooth parts (a design line, a sphere's equator). The line under it counts the marks on the active object; after a remesh the panel says how many marked edges were followed. | For hard-surface models where you marked the edges to keep. On Blender's cube, cylinder, cone and bevelled boxes, a quad edge then follows 75–99 % of the marked length at 5,000 quads instead of 7–91 % (at 1,000 a cone's rim is still rounded off). Untick it and remesh again when you don't want the quads along your marks. When more than half of a mesh's edges (over 1,000 of them) carry a mark, as after many FBX or OBJ imports, that mark is left out with a warning. Marks that cross other creases at an angle or each other in many short lines can fold the quads; such a part is remeshed without its marks, and a warning says so. |
+| **Use Modifiers** | On | Shown only when the object has modifiers on show in the viewport, with their names. On: they are applied into the remesh, and the result has none of them. Off: the object's own mesh is remeshed without them, and the data the result copies (materials, groups, UVs) comes from that mesh too. | Off when a Subdivision Surface or Mirror should not shape the result, or when guides were drawn under a modifier that changes the edges (the add-on leaves such guides out). To leave out one modifier only, turn off its viewport display instead. |
 | Advanced > **Resolution** | Quality | Quality solves on a finer mesh: cleaner quads, fewer flipped ones. Fast is quicker and rougher. | Fast to try settings quickly (Quality takes about twice as long), Quality for the result you keep. Quad size is about the same, but a Quality run puts its poles and edge loops elsewhere. |
 | Advanced > **Anisotropy** | 1 | Lets quads stretch along the direction the surface curves least, like long quads on a cylinder (up to about 2.3 : 1). | 0 for square quads everywhere; the result then follows the shape 25–35 % less closely. Hardly changes anything else. |
 | Advanced > **Edge Scaling** | 1 | Multiplies the quad size; 2 gives about a quarter of the quads. | Leave at 1 and use Target Quads instead; it is the same thing, less clearly. |
@@ -301,7 +307,7 @@ Known limits (0.3 preview):
   guide loops come out fully closed; on a real head sculpt none did yet: the loops follow most of each guide but
   are broken by 1 to 6 poles. The work continues.
 - Draw guides on the model you remesh, not through modifiers that change its edges (the add-on warns and leaves the
-  guides out then; apply the modifiers first). Subdivision Surface and Mirror pass the guides on (checked in Blender 5.2).
+  guides out then; untick **Use Modifiers** or apply the modifiers first). Subdivision Surface and Mirror pass the guides on (checked in Blender 5.2).
 - On a low-poly model the guide follows the model's own edges, so it zigzags where they don't run along it; the
   remesher straightens it, but on coarse models a zigzag larger than a quad stays. Draw more points there.
 - If following the guides would fold the quads of a part, that part is remeshed without them and a warning says so.
@@ -529,3 +535,82 @@ so; models are kept private and only their numbers go into the project.
 Without Copy Report (an older build), send the **build line**, the settings (Target Quads, Fast/Quality,
 anything changed), a screenshot of the result box, and, if possible, start Blender from a terminal (Windows:
 **Window > Toggle System Console**) and copy the text after `Quadami worker output:`.
+
+## 10. Textures: keep or bake
+
+The remesh looks at the shape only: textures, materials and paint never change where the quads go.
+They reach the result in one of two ways: the result **keeps** the original's UV map and colours
+(**Keep from Original**, [§4](#4-the-settings)), or you **bake** them from the original onto the result,
+the usual step with any remesher.
+
+### Which way
+
+| Your model | Do this |
+|---|---|
+| Textured (image textures, a UV map), you want it to look the same, high Target Quads | Tick **Keep from Original > UV Maps** before **Remesh**. Quick, no extra steps. |
+| Textured, for a game or export, or with a normal map, or low Target Quads | Remesh, unwrap the result, **bake** colour and normal map from the original (below). |
+| Painted sculpt (colours painted in Sculpt or Vertex Paint Mode) | At 10,000 quads and up the kept colours (on by default) are often enough; for fewer quads, crisp paint or a texture for export, **bake**. |
+| Several materials with their own textures | **Bake**: it puts everything into one texture on one material. |
+
+**UV Maps is off by default.** On a textured model the result then gets the original's materials but no UV
+map, so its textures show up wrong (one flat colour or smears). Tick **UV Maps** and run again, or bake.
+
+What we measured (6 textured public models and one painted sculpt, Blender 4.5, rendered from 6 sides and
+compared with the original; 5 runs each, all agreeing):
+- **UV Maps off:** on 5 of the 6 textured models a third or more of the surface showed a clearly wrong colour.
+- **UV Maps on:** at 10,000 quads the colours matched closely (at most 7 % of the surface clearly off, on the
+  model with the most small UV islands); at 2,000 quads up to 13 %.
+- **Normal maps:** the original's normal map, kept on the result, adds almost nothing: it was made for the
+  original's surface, not the new one. Bake a new one.
+- **Baked:** colour as close as UV Maps or closer on most models, and the normal map brings back most of the
+  small detail the quads cannot hold. On the painted sculpt at 2,000 quads, 18 % of the surface was clearly off
+  with the kept colours and 2 % after baking; at 10,000 quads 4 % and under 1 %.
+
+### Bake, step by step (Blender 4.5, Cycles)
+
+You need the result and the original, both visible. Menu names are checked against Blender 4.5; where a
+step is marked *(from memory, check)*, trust your screen.
+
+1. **Unwrap the result.** Select the result (`<name>_remesh`), **Tab**, **A**, **U > Smart UV Project**, **OK**,
+   **Tab**. (With seams copied from the original, **U > Unwrap Angle Based** gives fewer, larger islands;
+   Blender 4.2: **U > Unwrap**.)
+2. **Give it a material with an empty image.** With the result selected: **Properties** editor, **Material**
+   tab (red sphere), remove the copied slots with **−** and press **New**. Open the **Shading** workspace
+   (tab at the top). In the node editor: **Shift A > Texture > Image Texture**, press **New** on it, name it
+   `colour`, size 2048 × 2048, **OK**, and connect its **Color** to the **Base Color** of the Principled BSDF.
+   Add a second Image Texture, **New**, name `normal`, tick **32-bit Float**, **OK**, set its **Color Space**
+   to **Non-Color**; add **Shift A > Vector > Normal Map**, connect image **Color** to Normal Map **Color** and
+   Normal Map **Normal** to the BSDF's **Normal**.
+3. **Show the original.** Quadami hid it. In the **Outliner**, click the original's eye icon. (A hidden
+   original makes the bake stop with *"No valid selected objects"*.)
+4. **Select both, the result last.** Click the original, then **Shift**-click the result, so the result is
+   active (lighter orange outline).
+5. **Bake settings.** **Properties > Render** tab: **Render Engine: Cycles**. Open the **Bake** panel, tick
+   **Selected to Active** and set **Extrusion** to about one quad edge of the result (the median **Quad edge**
+   the Density Preview shows, [§4](#4-the-settings)). Under **Output > Margin**, **Size** 8 to 16 px (we tested 8).
+6. **Bake the colour.** In the node editor click the `colour` image node (it must be the selected node, white
+   outline). **Bake Type: Diffuse**, under **Influence** untick **Direct** and **Indirect**, keep **Color**.
+   Press **Bake**. It takes seconds to a minute.
+7. **Bake the normal map.** Click the `normal` image node. **Bake Type: Normal**, **Space: Tangent**. **Bake**.
+8. **Save both images.** In the **Image Editor** (bottom left of the Shading workspace) pick each image and use
+   **Image > Save As** *(from memory, check)*. Baked images live only in memory until saved: closing Blender
+   loses them.
+9. Hide the original again (eye icon). The result now carries its own textures.
+
+Other maps (roughness, metallic) bake the same way into one more image node each; we did not test them.
+
+### When it goes wrong
+
+| What you see | Why | Do this |
+|---|---|---|
+| *"No valid selected objects"* | The original is hidden or not selected. | Step 3 and 4: eye icon on, original selected, result active. |
+| An error about no active image in the material, or the bake lands in the wrong image *(from memory, check)* | The image node to bake into is not the selected node of the result's material. | Click that image node before **Bake**. |
+| The baked texture is black or patchy | Baking onto the UV map copied with **UV Maps** (instead of a fresh unwrap): many textured models reuse one area of the texture for several parts (mirrored halves, several materials), or lay their UVs outside the image's square. On 2 of 6 test models this baked black or mixed-up colours. | Unwrap the result (step 1) and bake again. |
+| Black or smeared spots on the result | **Extrusion** too small: the rays start under the original's surface. | Double **Extrusion** and bake again. |
+| Colour from a nearby part (a finger on the next finger, the inside of an ear) | **Extrusion** too large. | Halve it, or set **Max Ray Distance** to about twice the Extrusion. |
+| Thin lines along the island borders | Margin too small for the texture's size. | **Margin Size** 16–32 px. |
+| The normal map makes the result look dented or inside out | The `normal` image is not **Non-Color**, or the Normal Map node is missing. | Step 2. |
+
+In our tests (3 models, 3 runs each) one quad edge for Extrusion was the best setting or close to it; a quarter
+of that left more colour errors on the corset, ten times as much gave clearly worse colour and normals on the
+lion statue.

@@ -32,6 +32,7 @@ the same steps it does: read the mesh, run the worker, build the object.
 
 import importlib
 import json
+import math
 import os
 import sys
 import types
@@ -41,6 +42,35 @@ import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_checks  # noqa: E402
+
+def sharp_ring_modifier(obj, z):
+    """A Geometry Nodes modifier that marks the edges at height z Sharp and
+    keeps the mesh's edges: what Smooth by Angle does to the edges above its
+    angle, built here so the test needs no asset library."""
+    tree = bpy.data.node_groups.new("Mark Ring Sharp", "GeometryNodeTree")
+    tree.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    group_input = tree.nodes.new("NodeGroupInput")
+    group_output = tree.nodes.new("NodeGroupOutput")
+    position = tree.nodes.new("GeometryNodeInputPosition")
+    split = tree.nodes.new("ShaderNodeSeparateXYZ")
+    at_height = tree.nodes.new("FunctionNodeCompare")
+    at_height.data_type = "FLOAT"
+    at_height.operation = "EQUAL"
+    at_height.inputs[1].default_value = z
+    at_height.inputs["Epsilon"].default_value = 1e-4
+    shade = tree.nodes.new("GeometryNodeSetShadeSmooth")
+    shade.domain = "EDGE"
+    shade.inputs["Shade Smooth"].default_value = False
+    tree.links.new(position.outputs[0], split.inputs[0])
+    tree.links.new(split.outputs["Z"], at_height.inputs[0])
+    tree.links.new(at_height.outputs[0], shade.inputs["Selection"])
+    tree.links.new(group_input.outputs[0], shade.inputs["Geometry"])
+    tree.links.new(shade.outputs[0], group_output.inputs[0])
+    modifier = obj.modifiers.new("Mark Ring Sharp", "NODES")
+    modifier.node_group = tree
+    return modifier
+
 
 installed = "--installed" in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 if installed:
@@ -228,6 +258,26 @@ try:
     for vertex_index in {v for key in seams for v in key}:
         assert abs(result_mesh.vertices[vertex_index].co.z) < 0.1, result_mesh.vertices[vertex_index].co
     assert result_mesh.uv_layers.active.name == "UVMap"
+    # A modifier that marks edges Sharp on the evaluated mesh and keeps the
+    # edges, as Smooth by Angle (Shade Auto Smooth) does: the marks sent to
+    # the remesher and the marks copied onto the result stay the original's
+    # own (a model's 284 marked edges came back as 1,770 Sharp edges).
+    marker = sharp_ring_modifier(source, math.cos(21.0 * math.pi / 64.0))
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = source.evaluated_get(depsgraph)
+    try:
+        evaluated_mesh = evaluated.to_mesh()
+        by_modifier = int((addon.transfer.marked_edges(evaluated_mesh)["sharp"] > 0).sum())
+        assert addon.transfer.own_marks_mesh(source, evaluated_mesh) == mesh
+    finally:
+        evaluated.to_mesh_clear()
+    # The equator's own 128 marks and the 128 of the ring the modifier adds.
+    assert by_modifier == 2 * 128, by_modifier
+    assert len(addon._mesh_arrays(bpy.context, source, {"SHARP"})[3]) == 128
+    assert addon.transfer._copy_edge_marks(depsgraph, source, result_mesh)["sharp"] == kept["sharp"], kept
+    source.modifiers.remove(marker)
+    bpy.context.view_layer.update()
     for label, value, problem in report.summary_rows(final_report):
         print("  %-20s %s%s" % (label, value, "  <-" if problem else ""))
     for text, first, problem in report.warning_lines(final_report):
@@ -271,6 +321,48 @@ try:
     assert "scaled unevenly" in panel_labels()
     source.scale = (1.0, 1.0, 1.0)
     bpy.context.view_layer.update()
+
+    # Use Modifiers (TODO G14). On, a Subdivision goes into the remesh and the
+    # panel lists it; off, the cube's own mesh is read, and so is the data
+    # the result copies. Either way the cube keeps its modifier, no helper
+    # object is left behind and the result has no modifier.
+    bpy.ops.mesh.primitive_cube_add(location=(0.0, -6.0, 0.0))
+    cube = bpy.context.active_object
+    cube.vertex_groups.new(name="Side").add(list(range(8)), 1.0, "REPLACE")
+    cube.modifiers.new("Subdivision", "SUBSURF").levels = 1
+    bpy.context.view_layer.update()
+    objects = len(bpy.data.objects)
+    assert len(addon._mesh_arrays(bpy.context, cube)[1]) == 48
+    bare = addon._mesh_arrays(bpy.context, cube, use_modifiers=False)
+    assert len(bare[1]) == 12 and abs(bare[0]).max() == 1.0, bare[0]
+    assert len(bpy.data.objects) == objects and [m.name for m in cube.modifiers] == ["Subdivision"]
+    assert settings.use_modifiers and "Modifiers applied into the result, none kept on it: Subdivision." in panel_labels()
+    settings.use_modifiers = False
+    assert "Modifiers left out (Use Modifiers off): Subdivision." in panel_labels()
+    # The symmetry check reads the same mesh as the remesh: the bare cube.
+    settings.symmetry_x = True
+    lines, _center = addon._symmetry_lines(bpy.context, cube, settings, bare[0])
+    assert lines and len(bpy.data.objects) == objects, lines
+    assert addon._symmetry_checked[cube.name][3] is False
+    settings.symmetry_x = False
+    plain = worker.remesh(executable, bare[0], bare[1], settings.parameters())
+    assert plain.ok, (plain.status, plain.log)
+    line = addon._modifier_line(cube, settings.use_modifiers)
+    cube_result, cube_report = addon._build_object(bpy.context, cube, plain, bare[2], (),
+                                                   addon._addon_settings(settings), 0, line)
+    addon._keep(bpy.context, cube, cube_result, cube_report, settings, use_modifiers=False)
+    assert cube_report["addon"]["use_modifiers"] is False and cube_report["modifiers"] == line, cube_report
+    assert cube_report["kept"]["vertex_groups"] == 1, cube_report["kept"]
+    side = cube_result.vertex_groups["Side"].index
+    assert all(abs(next(g.weight for g in v.groups if g.group == side) - 1.0) < 1e-3
+               for v in cube_result.data.vertices)
+    assert len(cube_result.modifiers) == 0 and len(bpy.data.objects) == objects + 1
+    warnings_text = " ".join(text for text, _first, _problem in report.warning_lines(cube_report))
+    assert line in warnings_text, warnings_text
+    settings.use_modifiers = True
+    bpy.data.objects.remove(cube_result)
+    bpy.data.objects.remove(cube)
+    bpy.context.view_layer.objects.active = source
 
     # Density preview: the source planned and shown; it follows Target Quads
     # within the plan's range; another setting or a mesh edit takes it down.

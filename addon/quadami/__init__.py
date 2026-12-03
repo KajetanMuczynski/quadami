@@ -23,6 +23,7 @@ The add-on's name and ids come from names.py.
 """
 
 import collections
+import contextlib
 import json
 import math
 import os
@@ -251,6 +252,16 @@ class RemeshSettings(bpy.types.PropertyGroup):
         description="Marked edges the result keeps a row of edges along, whatever their "
                     "angle (Sharp Edge decides only for unmarked edges)")
 
+    # Not a remesh parameter: whether the object's modifiers go into the
+    # remesh (TODO G14). The result is built from plain arrays, so it never
+    # carries a modifier either way.
+    use_modifiers: BoolProperty(
+        name="Use Modifiers", default=True,
+        description="On: remesh the object as the viewport shows it, its modifiers (Mirror, Subdivision "
+                    "Surface, Armature ...) applied; the result has none of them. Off: remesh the object's "
+                    "own mesh without its modifiers. To leave out only some modifiers, turn off their "
+                    "viewport display (monitor icon in the modifier's header)")
+
     # Not a remesh parameter: draws the active object's guides (guide_tool.py).
     show_guides: BoolProperty(
         name="Show Guides", default=True,
@@ -319,12 +330,6 @@ ADVANCED_PARAMETERS = ("resolution", "anisotropy", "edge_scaling", "smooth_norma
 KEEP_OPTIONS = ("keep_attributes", "keep_uvs")
 
 
-def _edge_vertices(mesh):
-    edges = np.empty(len(mesh.edges) * 2, dtype=np.int32)
-    mesh.edges.foreach_get("vertices", edges)
-    return edges.reshape(-1, 2)
-
-
 def _marked_pairs(mesh, kinds):
     """Vertex pairs (E, 2) of the mesh's edges that carry any of the marks
     in kinds (follow_marks values)."""
@@ -334,7 +339,7 @@ def _marked_pairs(mesh, kinds):
         values = marks.get(kind.lower())
         if values is not None:
             wanted |= values > 0
-    return _edge_vertices(mesh)[wanted]
+    return transfer.edge_vertices(mesh)[wanted]
 
 
 MARK_NAMES = (("sharp", "Sharp"), ("crease", "Crease"), ("seam", "Seam"))
@@ -399,14 +404,55 @@ def _mark_line(obj, kinds):
     return text, _flood_hint(flooded) if flooded else None
 
 
-def _mesh_arrays(context, obj, follow_marks=()):
+def _viewport_modifiers(obj):
+    """Names of the modifiers the viewport evaluates on obj, in stack order."""
+    return [modifier.name for modifier in obj.modifiers if modifier.show_viewport]
+
+
+@contextlib.contextmanager
+def _read_from(context, obj, use_modifiers=True):
+    """The object to read the mesh and its data from: obj itself, or, with
+    use_modifiers off and a modifier on show, a copy of obj without
+    modifiers (same mesh, vertex groups and material slots), so the remesh
+    and the copy onto the result (transfer.py) both see the mesh without
+    them. The copy lives only inside the with block."""
+    if use_modifiers or not _viewport_modifiers(obj):
+        yield obj
+        return
+    bare = obj.copy()
+    bare.modifiers.clear()
+    context.scene.collection.objects.link(bare)
+    try:
+        yield bare
+    finally:
+        bpy.data.objects.remove(bare)
+
+
+def _modifier_line(obj, use_modifiers):
+    """The panel's and report's sentence on obj's modifiers, or None if the
+    viewport shows none."""
+    modifiers = _viewport_modifiers(obj)
+    if not modifiers:
+        return None
+    if use_modifiers:
+        return "Modifiers applied into the result, none kept on it: %s." % ", ".join(modifiers)
+    return "Modifiers left out (Use Modifiers off): %s." % ", ".join(modifiers)
+
+
+def _mesh_arrays(context, obj, follow_marks=(), use_modifiers=True):
     """Vertex positions and triangles of the evaluated mesh, in object space,
     whether most of its faces are smooth shaded, the vertex pairs of the
     edges carrying the marks in follow_marks or a guide (guide_tool.py;
     guides are always sent and never count as a flood), the marks left
     out because they flood the mesh (_flooded_marks), and the sent edges
     that are guides, (G, 2) vertex pairs (none when the object's guides were
-    lost to modifiers that change its edges)."""
+    lost to modifiers that change its edges). With use_modifiers off, the
+    mesh without the object's modifiers (_read_from)."""
+    with _read_from(context, obj, use_modifiers) as read:
+        return _evaluated_arrays(context, read, follow_marks)
+
+
+def _evaluated_arrays(context, obj, follow_marks):
     depsgraph = context.evaluated_depsgraph_get()
     evaluated = obj.evaluated_get(depsgraph)
     mesh = evaluated.to_mesh()
@@ -420,15 +466,10 @@ def _mesh_arrays(context, obj, follow_marks=()):
         mesh.polygons.foreach_get("use_smooth", smooth_faces)
         marked = np.empty((0, 2), dtype=np.int32)
         flooded = []
-        # Smooth by Angle (Shade Auto Smooth) marks every edge above its
-        # angle Sharp on the evaluated mesh. Where the modifiers keep the
-        # edges as they are, the user's own marks are the original's. So are
-        # the guides; a modifier that changes the edges carries the guide
-        # attribute only if it passes edge attributes on.
-        base = obj.data
-        same = len(base.vertices) == len(mesh.vertices) and np.array_equal(
-            _edge_vertices(base), _edge_vertices(mesh))
-        source = base if same else mesh
+        # The user's own marks and guides, not the ones Smooth by Angle
+        # adds on the evaluated mesh (transfer.own_marks_mesh); the copy
+        # onto the result reads the same mesh.
+        source = transfer.own_marks_mesh(obj, mesh)
         if follow_marks:
             flooded = _flooded_marks(source, _mark_counts(source), follow_marks)
             marked = _marked_pairs(source, [kind for kind in follow_marks if kind not in flooded])
@@ -481,10 +522,12 @@ def _object_symmetry(obj):
     return mirror, own
 
 
-def _symmetry_rows(context, obj, positions, axes, center=(0.0, 0.0, 0.0)):
-    """symmetry.check() on the evaluated mesh (object space, as remeshed)."""
+def _symmetry_rows(context, obj, positions, axes, center=(0.0, 0.0, 0.0), use_modifiers=True):
+    """symmetry.check() on the evaluated mesh (object space, as remeshed:
+    without the modifiers when use_modifiers is off)."""
     from mathutils.bvhtree import BVHTree
-    tree = BVHTree.FromObject(obj, context.evaluated_depsgraph_get())
+    with _read_from(context, obj, use_modifiers) as read:
+        tree = BVHTree.FromObject(read, context.evaluated_depsgraph_get())
 
     def nearest(point):
         found = tree.find_nearest(point)
@@ -493,7 +536,7 @@ def _symmetry_rows(context, obj, positions, axes, center=(0.0, 0.0, 0.0)):
     return symmetry.check(positions, axes, center, nearest)
 
 
-# The last symmetry check per object name: (axes, side, fit, lines).
+# The last symmetry check per object name: (axes, side, fit, use_modifiers, lines).
 _symmetry_checked = {}
 
 
@@ -501,19 +544,20 @@ def _symmetry_lines(context, obj, settings, positions):
     """Panel and report lines of the symmetry check, and the plane centre to
     send (fitted with Fit Plane)."""
     axes, negative = settings.symmetry_axes(), settings.symmetry_negative()
-    rows = _symmetry_rows(context, obj, positions, axes)
+    rows = _symmetry_rows(context, obj, positions, axes, use_modifiers=settings.use_modifiers)
     center = (0.0, 0.0, 0.0)
     lines = []
     if settings.symmetry_fit:
         center = symmetry.fitted_center(rows, center)
         moved = [row for row in rows if row["fit"] is not None]
         if moved:
-            rows = _symmetry_rows(context, obj, positions, axes, center)
+            rows = _symmetry_rows(context, obj, positions, axes, center, settings.use_modifiers)
             lines += [("Mirror plane fitted at %s = %.4g" % (symmetry.AXES[row["axis"]].upper(), row["fit"]), False)
                       for row in moved]
             rows = [dict(row, fit=None) for row in rows]
     lines = symmetry.check_lines(rows, negative) + lines
-    _symmetry_checked[obj.name] = (tuple(sorted(axes)), settings.symmetry_side, settings.symmetry_fit, lines)
+    _symmetry_checked[obj.name] = (tuple(sorted(axes)), settings.symmetry_side, settings.symmetry_fit,
+                                   settings.use_modifiers, lines)
     return lines, center
 
 
@@ -541,16 +585,18 @@ def _place_like(obj, source):
         setattr(obj, name, getattr(source, name))
 
 
-def _keep(context, source, result, report, settings):
-    """Copy what the settings ask for from the source onto the result; a
-    failure costs the copy, never the result."""
+def _keep(context, source, result, report, settings, use_modifiers=True):
+    """Copy what the settings ask for from the source onto the result, read
+    as the remesh read it (use_modifiers); a failure costs the copy, never
+    the result."""
     if not (settings.keep_attributes or settings.keep_uvs):
         return
     try:
-        if settings.keep_attributes:
-            report["kept"] = transfer.transfer(context, source, result, uvs=settings.keep_uvs)
-        else:
-            report["kept"] = transfer.transfer_uvs(context, source, result)
+        with _read_from(context, source, use_modifiers) as read:
+            if settings.keep_attributes:
+                report["kept"] = transfer.transfer(context, read, result, uvs=settings.keep_uvs)
+            else:
+                report["kept"] = transfer.transfer_uvs(context, read, result)
     except Exception as error:  # noqa: BLE001 - any failure here must not lose the result
         report.setdefault("warnings", []).append("Could not copy data from the original: %s" % error)
     result[REPORT_PROPERTY] = json.dumps(report)
@@ -569,7 +615,8 @@ def _track(source, key, result, report):
         result[REPORT_PROPERTY] = json.dumps(report)
 
 
-def _build_object(context, source, outcome, smooth, warnings=(), addon_settings=None, guide_edges=0):
+def _build_object(context, source, outcome, smooth, warnings=(), addon_settings=None, guide_edges=0,
+                  modifiers=None):
     """The result object, linked next to the source and placed like it,
     smooth shaded if the source mostly was. No edges are marked sharp: no
     angle threshold suits both sculpts and hard surfaces (at 30 degrees 7-21 %
@@ -590,6 +637,8 @@ def _build_object(context, source, outcome, smooth, warnings=(), addon_settings=
     if addon_settings:
         report["addon"] = dict(addon_settings)
     report["guide_edges"] = guide_edges
+    if modifiers:
+        report["modifiers"] = modifiers
     if changed:
         report["warnings"].append("Blender's mesh validation changed the result")
     obj[REPORT_PROPERTY] = json.dumps(report)
@@ -673,13 +722,13 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
             return {"CANCELLED"}
         settings = _settings(context)
         positions, triangles, self._smooth, marked, flooded, self._guide_edges = _mesh_arrays(
-            context, obj, settings.follow_marks)
+            context, obj, settings.follow_marks, settings.use_modifiers)
         if len(triangles) == 0:
             self.report({"ERROR"}, "The mesh has no faces")
             return {"CANCELLED"}
         if not len(self._guide_edges) and guide_tool.guide_flags(obj.data) is not None:
             self.report({"WARNING"}, "The guides were not used: a modifier changes the mesh's edges. "
-                        "Apply the modifiers, then draw the guides")
+                        "Untick Use Modifiers, or apply the modifiers, then draw the guides")
         # After a run that lost parts, measure this one against that run's
         # quad width too, so the panel can say whether those parts came back.
         parameters, self._history_key = _run_parameters(obj, settings, positions, triangles, marked, executable)
@@ -724,6 +773,7 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
                      "log": None, "result": None}
         self._source_name = obj.name
         self._warnings = [w for w in (_uneven_scale_warning(obj), _flood_warning(flooded)) if w] + symmetry_warnings
+        self._modifiers = _modifier_line(obj, settings.use_modifiers)
         self._timer = context.window_manager.event_timer_add(0.1, window=context.window)
         context.window_manager.modal_handler_add(self)
         self._status_text(context)
@@ -777,9 +827,9 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
         # The result is what to look at now; the plan stays kept for later.
         density.hide()
         new_obj, _last_report = _build_object(context, source, outcome, self._smooth, self._warnings,
-                                              self._addon_settings, len(self._guide_edges))
+                                              self._addon_settings, len(self._guide_edges), self._modifiers)
         _last_run["result"] = new_obj.name
-        _keep(context, source, new_obj, _last_report, _settings(context))
+        _keep(context, source, new_obj, _last_report, _settings(context), self._addon_settings["use_modifiers"])
         _track(source, self._history_key, new_obj, _last_report)
         _show_result(context, new_obj, (source, bpy.data.objects.get(self._replaced) if self._replaced else None))
         output = outcome.report.get("output", {})
@@ -830,8 +880,8 @@ def _measured_guides(executable, guide_edges):
 
 def _addon_settings(settings):
     """The panel's settings that are not remesher parameters."""
-    return {"follow_marks": sorted(settings.follow_marks), "keep_attributes": settings.keep_attributes,
-            "keep_uvs": settings.keep_uvs}
+    return {"follow_marks": sorted(settings.follow_marks), "use_modifiers": settings.use_modifiers,
+            "keep_attributes": settings.keep_attributes, "keep_uvs": settings.keep_uvs}
 
 
 def _shown_report(context):
@@ -935,7 +985,8 @@ class OBJECT_OT_density_preview(bpy.types.Operator):
             self.report({"ERROR"}, "Remesher executable not found; set it in the %s preferences" % NAME)
             return {"CANCELLED"}
         settings = _settings(context)
-        positions, triangles, _smooth, marked, _flooded, guide_edges = _mesh_arrays(context, target, settings.follow_marks)
+        positions, triangles, _smooth, marked, _flooded, guide_edges = _mesh_arrays(
+            context, target, settings.follow_marks, settings.use_modifiers)
         if len(triangles) == 0:
             self.report({"ERROR"}, "The mesh has no faces")
             return {"CANCELLED"}
@@ -1265,6 +1316,24 @@ def _draw_fold_offer(box, settings, room):
     operator.flatten_spikes = settings.flatten_spikes
 
 
+def _draw_modifiers(layout, context, settings):
+    """Use Modifiers and the modifiers it covers, only for an object (or a
+    result's source) whose viewport shows modifiers."""
+    obj = context.active_object
+    if obj is None or obj.type != "MESH":
+        return
+    source = _source(obj)
+    line = _modifier_line(source if source is not None else obj, settings.use_modifiers)
+    if line is None:
+        return
+    room = _text_room(context)
+    column = layout.column(align=True)
+    column.enabled = _job is None
+    column.prop(settings, "use_modifiers")
+    for i, part in enumerate(report_rows.wrap(line, room.panel - room.icon - room.pad, room.measure)):
+        column.label(text=part, icon="MODIFIER" if 0 == i else "BLANK1")
+
+
 class VIEW3D_PT_remesh_quads(bpy.types.Panel):
     bl_label = NAME
     bl_space_type = "VIEW_3D"
@@ -1298,6 +1367,7 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
             if hint:
                 for i, part in enumerate(report_rows.wrap(hint, room.panel - icon - room.pad, room.measure)):
                     column.label(text=part, icon="INFO" if 0 == i else "BLANK1")
+        _draw_modifiers(layout, context, settings)
         guide_tool.draw_panel(layout, context, _job is None)
         header, body = layout.panel(ID + "_advanced", default_closed=True)
         header.label(text="Advanced")
@@ -1418,8 +1488,9 @@ def _draw_symmetry(layout, context, settings):
         column = layout.column(align=True)
         column.enabled = _job is None
         checked = _symmetry_checked.get(target.name)
-        if checked and checked[:3] == (tuple(sorted(axes)), settings.symmetry_side, settings.symmetry_fit):
-            for text, warning in checked[3]:
+        if checked and checked[:4] == (tuple(sorted(axes)), settings.symmetry_side, settings.symmetry_fit,
+                                       settings.use_modifiers):
+            for text, warning in checked[4]:
                 _wrapped(column, text, "ERROR" if warning else "INFO", room)
         column.operator(OBJECT_OT_symmetry_check.bl_idname, icon="VIEWZOOM")
 
@@ -1456,7 +1527,7 @@ class OBJECT_OT_symmetry_check(bpy.types.Operator):
 
     def execute(self, context):
         obj = _source(context.active_object) or context.active_object
-        positions = _mesh_arrays(context, obj)[0]
+        positions = _mesh_arrays(context, obj, use_modifiers=_settings(context).use_modifiers)[0]
         if len(positions) == 0:
             self.report({"ERROR"}, "The mesh has no vertices")
             return {"CANCELLED"}

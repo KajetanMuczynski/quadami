@@ -358,6 +358,8 @@ def warning_lines(report, width=WARNING_WIDTH, measure=len):
                     "sculpts a few breaks are normal; poles tend to sit where a guide bends sharply.", False)
         add("To remesh without the guides, click the X next to Draw Guide (Clear Guides) and "
             "remesh again.", False)
+    if report.get("modifiers"):
+        add(report["modifiers"], False)
     if report.get("kept"):
         add("Copied from the original: %s." % kept_text(report["kept"]), False)
     if report.get("status") == "ok" and report.get("islands", {}).get("holes", 0):
