@@ -684,8 +684,10 @@ class Zero:
         order, closed = self.fan(a, first, True)
         if closed:
             fixed = [i for i, u in enumerate(order) if held(u)]
-            if len(fixed) > 1 or not order:
+            if len(fixed) > 1:
                 return None
+            if not order:
+                return [], []       # nothing to carry and nothing to take over the stretch: it goes
             j = fixed[0] if fixed else (len(order) - 1) // 2
             return order[:j], order[j + 1:][::-1]
         back, _ = self.fan(a, first, False)
@@ -726,6 +728,14 @@ class Zero:
             stretch, a, b, plan_a = stretch[::-1], b, a, plan_b
         self.carry(a, stretch[1], b, stretch[-2], plan_a[0], True)
         self.carry(a, stretch[1], b, stretch[-2], plan_a[1], False)
+        if self.wdeg[a] == 1:
+            # No wall at a is left to take over the stretch's path (the node had no other wall): the
+            # stretch is a slit inside one cell and its walls go. If they are held, a held piece of
+            # length zero is lost here; remove_wall counts it and line Z1 fails on it.
+            for e in zip(stretch[:-1], stretch[1:]):
+                self.count["length of held walls lost with zero stretches"] += self.length(*e) if self.wall[frozenset(e)][1] else 0.0
+                self.remove_wall(frozenset(e))
+            self.count["zero stretches that end in nothing, removed"] += 1
         self.count["zero stretches contracted"] += 1
 
     # ---- the whole step
@@ -958,7 +968,7 @@ def main(argv):
     limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
     only = argv[argv.index("--only") + 1] if "--only" in argv else None
     total, stuck, z1_bad, z2_bad = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
-    solves = with_zero = z1_good = z2_good = 0
+    solves = with_zero = z1_good = z2_good = z2_tested = 0
     for name, index, record in E.records(run_dir, set_name):
         if not record.get("tq_dump") or (limit is not None and solves >= limit) or (only and only not in f"{name}#{index}"):
             continue
@@ -976,18 +986,20 @@ def main(argv):
             line += f"STUCK ({reason})"
         else:
             reading, bad1 = zero.read()
-            bad2 = z2(zero, dump, reading) if not bad1 else collections.Counter()
+            whole = len(reading) == sum(0 not in s for s in zero.size)     # every positive cell was read
+            bad2 = z2(zero, dump, reading) if whole else collections.Counter()
             z1_bad.update(bad1)
             z2_bad.update(bad2)
             z1_good += not bad1
-            z2_good += not bad1 and not bad2
-            line += f"Z1 {'holds' if not bad1 else dict(bad1)}; Z2 {'holds' if not bad1 and not bad2 else ('not tested' if bad1 else dict(bad2))}"
+            z2_tested += whole
+            z2_good += whole and not bad2
+            line += f"Z1 {'holds' if not bad1 else dict(bad1)}; Z2 {('holds' if not bad2 else dict(bad2)) if whole else 'not tested'}"
         if "--runs" in argv:
             print(line + f" {dict(zero.count)}", flush=True)
     print(f"\n{run_dir}/{set_name}, arm {arm}: {solves} quantized solves, {with_zero} with a zero cell")
     print(f"  stuck: {sum(stuck.values())} {dict(stuck)}")
     print(f"  Z1 holds on {z1_good} of {solves}; failures by clause {dict(z1_bad)}")
-    print(f"  Z2 holds on {z2_good} of {solves}; failures by clause {dict(z2_bad)}")
+    print(f"  Z2 holds on {z2_good} of {solves} (tested on {z2_tested}: those where every positive cell could be read); failures by clause {dict(z2_bad)}")
     print(f"  {dict(total)}")
 
 
