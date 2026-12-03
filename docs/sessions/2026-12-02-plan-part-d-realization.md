@@ -463,3 +463,57 @@ that is not provable, and part of it is false. No paper was consulted for this a
   a quarter turn and a whole-number shift across every arc, the right angle at every cone and vertex) is tested
   on the map itself by T1 and by the first reviewer's `gridcheck.py`, whatever step Z did. Z2 adds that it is
   this layout, Z3 that it lies the right way round.
+
+## Addendum 9, 2026-12-03, before any code for step Z: what Q1-Q7 leave open, decided now
+Written while designing the code, before a line of it ran. Facts used, from the dumps of two blade and two
+`closed` solves (my probe, one route): a cell can lie on both sides of one of its own arcs; a solve of the blade
+has about 30 held edges of length 0 among about 115 edges of length 0; the tracer's cells and the quantizer's
+cells have the same sides (4 of 4 solves).
+- State. Three things on the mesh and nothing else: the walls (mesh edges that are cell borders; each knows the
+  T-mesh edge it came from, or that it is a cut, and whether it is held: marked line or mesh border), the cell
+  of every triangle, and pins (mesh vertex -> point of the layout) for the T-mesh's nodes and for every vertex
+  where a cut ends at a whole-number height. Cells are told apart by walls, not by their triangles' names (a
+  cell that meets itself). A wall is of length zero if it is a cut or its T-mesh edge has x = 0; a stretch of
+  walls between two nodes is of length zero if all its walls are. Sides, nodes and heights of a cell are read
+  from the mesh whenever they are needed and are not carried in tables (Q3 changes them under way).
+- Layout points for step Z's own use: its own union-find (the whole-number points of every edge; in a cell
+  with one size zero the two long sides glued point to point). Z2 does not use it (addendum 8).
+- Q1/Q2 made exact. A strip's two ends are the two runs of zero walls that hold its points of height 0 and H;
+  no cut is made at heights 0 and H. Heights are taken on the grid 0, (0,1), 1, ... A side is critical at a
+  whole height if a critical node is pinned there or a held wall ends there, and on a unit if a held wall lies
+  in it. Both sides critical at one grid place: the solve is stuck ("critical on both sides"). A switch goes
+  into the unit next to the grid place where the kept side changes. A cut from a node of the side not kept
+  ends at a pinned vertex of that height on the kept side; if there is none, at a free vertex of the kept side
+  between the neighbouring pins and above all earlier cuts, which is then pinned; if there is no such vertex
+  the kept side's mesh edge there is split at its midpoint (a held edge stays held in both halves). The same
+  for the two ends of a switch, which are not pinned. Cuts are made from the bottom up and the piece below
+  each cut is handed over at once, so every search runs in what is left of the strip.
+- Q4: the cell's triangles go to the cell across the first wall of its border that is not held and has another
+  cell behind it; its other walls stay as walls of length zero.
+- Q5, general form (Q5 as written covered one stem). After all zero cells are gone every stretch of length
+  zero between two nodes is contracted: one end node a moves to the other, b. The walls at a other than the
+  stretch, in their order around a, are s_1..s_k. One of them (s_j) takes over the stretch's path; s_1..s_(j-1)
+  are moved to b one after another on one side, each by a path inside the cell next to the stretch on that
+  side, and the triangles between that path and the stretch go to the cell behind the moved wall;
+  s_k..s_(j+1) the same on the other side. A held wall is never moved: if a has one held wall besides the
+  stretch it is s_j, if it has two or a is a critical node, a cannot move. If both can move, the node with
+  fewer walls moves, then the lower vertex number; if neither can, the solve is stuck. With no held wall,
+  j = (k+1)/2 rounded down. This replaces "the lower index" of Q5.
+- Q6 replaced, because a guarantee is to be had. If a search finds no path, every inner edge of that region is
+  split at its midpoint (each triangle into 2, 3 or 4, with the midpoints of one triangle joined; a region of
+  one triangle gets its centre). After one such round a path that touches the region's border only at its two
+  ends exists between any two vertices of the border of a disc: the midpoints are inner vertices, the
+  midpoints of one triangle are joined, the triangles of a disc are joined through inner edges, and every
+  border vertex has an inner edge to a midpoint (if it had none, its triangle's far edge is inner and its
+  midpoint is joined to it). So a second failure means the region is no disc, and the solve is stuck. Cost,
+  stated: every refined region has up to 4 times its triangles; counted and reported.
+- Stuck, all kinds, each counted (none is repaired): critical on both sides; a strip with itself across its long
+  side; a strip whose heights cannot be read (a pin not on its line, a node without a pin, the same layout
+  point at two heights); no path after refinement; a zero stretch between two nodes that cannot move; a zero
+  stretch from a node to itself.
+- Z1's "nothing critical moved", made exact: every critical node's vertex is where it was and is a node; every
+  held mesh edge, or both halves of one that was split, is a wall.
+- Step T after step Z places only nodes (vertices where three or more walls meet, critical nodes) at whole
+  places; a pin that is no longer a node is not placed. The places it uses are the assignment Z2 tests.
+Stated now: besides the places named in addendum 7, I expect trouble where a strip's height cannot be read
+after it took triangles (Q3), and with held lines at zero stretches.
