@@ -542,3 +542,23 @@ heights is counted as stuck, not read by order.
 - Not known, said to Kajetan: whether these close Z1. Measured only: the held rule on the blade's split arm by
   the reviewer's trial (17 losses to 1; side effects not tested by Z3 or on other arms). Never run: the tori
   reading, the rule for a critical node at a strip's end (its cause is inferred), the new P4.
+
+## Reading list for after the reset (2026-12-03 12:45; found by three web searches, NOTHING below was read
+beyond the search results' snippets unless marked "have text")
+Kajetan, 12:40: the triangle bookkeeping stays "until a bigger obstacle comes up"; addendum 10 takes the paper's
+wording wherever it has one and marks every other rule as mine.
+1. Lyon, Campen, Bommes, Kobbelt 2019, sections 5.2.1 and 6 in full (have text, /tmp/papers/lyon2019.txt; read
+   so far: definitions 6.1, 6.2, the three operators, the implementation paragraph, appendix A.3). Needed for:
+   addendum 10's rules as the paper words them, and stage 0.
+2. Myles, Pietroni, Zorin 2014, the zero-chain collapse the 2019 paper generalises (have text, 14fieldtrace.txt,
+   read to line 104 only). Needed for: how they order collapses and refine.
+3. Floater 2003, "One-to-one piecewise linear mappings over triangulations", Math. Comp. 72, 685-696
+   (ams.org/journals/mcom/2003-72-242/S0025-5718-02-01466-7). Needed for: the exact statement about dividing
+   edges when border vertices are collinear (our rectangle sides); I quoted it from memory to Kajetan.
+4. Shen, Jiang, Zorin, Panozzo 2019, "Progressive Embedding" (par.nsf.gov/servlets/purl/10132345), and the
+   exact-arithmetic embedding paper found beside it (cybertron.cg.tu-berlin.de/projects/EEEA/media/paper.pdf).
+   Needed for: step T has no floor in floats (review, claim B); decide between an exact check, an exact solve
+   and another construction.
+5. Zaslavsky's circuits of signed graphs (as quoted in arXiv 1210.0943, theorem 1.1.1) and arXiv 1810.02082
+   (Graver basis of signed-graph incidence matrices). Needed for: questions 1 and 2 of the Grześkowiak doc and
+   the pair-move test of stage II.
