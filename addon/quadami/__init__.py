@@ -43,6 +43,7 @@ from . import worker
 from . import raise_hint
 from . import report as report_rows
 from . import symmetry
+from . import textures
 from .names import ID, NAME
 
 REPORT_PROPERTY = ID + "_report"
@@ -1381,6 +1382,7 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
             body.enabled = _job is None
             for name in KEEP_OPTIONS:
                 body.prop(settings, name)
+        _draw_texture_warning(layout, context, settings)
 
         if _job is not None:
             text = "Cancelling..." if _job.cancel_requested else \
@@ -1457,6 +1459,24 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
 def _wrapped(column, text, icon, room):
     for i, part in enumerate(report_rows.wrap(text, room.panel - room.icon - room.pad, room.measure)):
         column.label(text=part, icon=icon if 0 == i else "BLANK1")
+
+
+def _draw_texture_warning(layout, context, settings):
+    """Outside Keep from Original (closed by default): the copied materials
+    read image textures through a UV map the result will not have. The
+    toggle sits in the line, so one click fixes it."""
+    obj = context.active_object
+    if obj is None or obj.type != "MESH":
+        return
+    source = _source(obj) or obj
+    if source.type != "MESH" or not textures.needs_uv_warning(source.data, obj.data, settings.keep_attributes,
+                                                              settings.keep_uvs):
+        return
+    room = _text_room(context)
+    column = layout.column(align=True)
+    column.enabled = _job is None
+    _wrapped(column, textures.WARNING, "ERROR", room)
+    column.prop(settings, "keep_uvs")
 
 
 def _draw_symmetry(layout, context, settings):
