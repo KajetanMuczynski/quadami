@@ -562,3 +562,30 @@ wording wherever it has one and marks every other rule as mine.
 5. Zaslavsky's circuits of signed graphs (as quoted in arXiv 1210.0943, theorem 1.1.1) and arXiv 1810.02082
    (Graver basis of signed-graph incidence matrices). Needed for: questions 1 and 2 of the Grześkowiak doc and
    the pair-move test of stage II.
+
+## Read on 2026-12-03 from PDFs Kajetan attached (full text; figures seen only for the third)
+- Floater 2003 (13 pages, text). Theorem 6.1: a convex combination map that sends the border homeomorphically onto
+  the border of a convex region is one-to-one if and only if no dividing edge (an inner edge with both ends on the
+  border) is mapped into that border. For a rectangle: no inner edge with both ends on one side, which is what P4
+  removes. So step T is fold-free in exact arithmetic with P4 as it is; lemma 4.3 puts inner vertices strictly
+  inside but gives no distance. What I told Kajetan from memory was right. Needed and kept: distinct border places
+  in order, positive weights.
+- Zaslavsky, "Signed Graphs and Geometry" (32 pages, text). Section 2.6: bidirected graph = oriented signed graph.
+  Section 2.4 with corollary 3.2: the minimal dependent column sets of the incidence matrix are the frame
+  circuits (a positive circle; two negative circles sharing one vertex; two disjoint negative circles and a
+  joining path; a half edge counts as a negative circle, which is our border edge). Nothing on Graver or Hilbert
+  bases and no coefficients: "entries of 2 on the joining path" stays my guess.
+- Shen, Jiang, Zorin, Panozzo 2019, "Progressive Embedding" (13 pages, pages viewed). Tutte in double precision:
+  80 of 2,718 genus-0 models with flipped triangles by exact predicates (2.9 %). Multi-precision solves them but
+  cannot be rounded back (rounding flips; snap rounding collapsed 6.3 % of one model's vertices). Their method:
+  mark a triangle invalid if its area is negative OR its symmetric Dirichlet energy is above 1e20, collapse inner
+  edges until none is invalid, re-insert the vertices one at a time keeping every triangle valid, smoothing in
+  between. Proven in exact arithmetic (theorem A.8, lemma A.11, theorem A.12), no guarantee in floats (their
+  figure 13 is a failure). Needs no inner edge between two border vertices (they split such edges: our P4).
+  Their MatchMaker++ traces paths by Dijkstra and adds Steiner points when there is no path (our Q6's idea).
+  Reference code: github.com/hankstag/progressive_embedding, licence NOT checked (repo rule: check before use).
+- Consequence for addendum 10 (to be written, not decided): T1 gets a floor (a triangle is also invalid above a
+  quality threshold, not only at area <= 0), and a cell that fails it is repaired by collapse and re-insertion
+  inside that cell, re-implemented from the paper. A stronger P4 alone adds no proof.
+- Still not obtained or read: arXiv 1810.02082 (Graver basis of signed-graph matrices), the exact-arithmetic
+  embedding paper (TU Berlin), Lyon 2019 section 5.2.1 and Myles 2014 (both have text in /tmp/papers).
