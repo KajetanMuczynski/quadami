@@ -16,6 +16,7 @@
  *
  *  SPDX-License-Identifier: GPL-3.0-or-later
  */
+#include <AutoRemesher/GuideReport>
 #include <AutoRemesher/MeasureMesh>
 #include <AutoRemesher/RemeshPreview>
 #include <AutoRemesher/Symmetry>
@@ -660,6 +661,8 @@ RemeshResult remeshSymmetric(const RemeshRequest& request, const RemeshCallbacks
     half.parameters.symmetryAxes = 0;
     half.inputCachePath.clear();
     half.inputCacheTag.clear();
+    // Guides are measured on the whole mirrored result below.
+    half.guideEdges.clear();
     std::vector<CutCounts> cuts;
     for (const SymmetryPlane& plane : planes) {
         cuts.push_back(cutAtPlane(&half.positions, &half.triangles, &half.featureEdges, plane));
@@ -736,6 +739,8 @@ RemeshResult remeshSymmetric(const RemeshRequest& request, const RemeshCallbacks
     report.componentCount = report.boundaryLoopCount = report.nonManifoldVertexCount = 0;
     measureMesh(result.mesh, &report);
     discountCreaseDiagonalQuads(request.positions, request.triangles, result.mesh, &report);
+    if (!request.guideEdges.empty())
+        report.guides = measureGuides(request.positions, request.guideEdges, result.mesh);
     if (report.symmetryOpenSeamEdgeCount > 0) {
         report.warnings.push_back("The mirrored halves did not join everywhere: "
             + std::to_string(report.symmetryOpenSeamEdgeCount)

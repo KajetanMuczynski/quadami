@@ -31,6 +31,7 @@ the same steps it does: read the mesh, run the worker, build the object.
 """
 
 import importlib
+import json
 import math
 import os
 import sys
@@ -478,7 +479,7 @@ try:
     assert guide_tool.guide_counts(sphere.data) == (1, 0), guide_tool.guide_counts(sphere.data)
     # Remesh sends the guide whatever Follow Marks says.
     sent = addon._mesh_arrays(bpy.context, sphere, set())
-    assert len(sent[3]) == len(guide_tool.guide_pairs(sphere.data)) == sent[5] > 0
+    assert len(sent[3]) == len(guide_tool.guide_pairs(sphere.data)) == len(sent[5]) > 0
     labels = panel_labels()
     assert "Guides: 1 loop" in labels, labels
     # Edit Mode: Clear Guide on every selected edge removes it, Mark Guide adds them back.
@@ -496,11 +497,16 @@ try:
     result.data = sphere.data.copy()
     bpy.context.collection.objects.link(result)
     setattr(result, addon.SOURCE_PROPERTY, sphere)
+    # A result whose report has a broken guide counts the red dots.
+    result[addon.REPORT_PROPERTY] = json.dumps({"status": "ok", "guides": [
+        {"loop": True, "followed_share": 0.98, "unbroken": False, "poles": 1,
+         "breaks": [{"kind": "pole", "at": [1, 0, 0]}, {"kind": "turn", "at": [0, 1, 0]}]}]})
     sphere.hide_set(True)
     bpy.context.view_layer.objects.active = result
     assert not guide_tool.OBJECT_OT_quadami_draw_guide.poll(bpy.context)
     labels = panel_labels()
     assert "Draw guides on the original" in labels and sphere.name in labels, labels
+    assert "Red dots: 2 guide loop breaks" in labels, labels
     assert bpy.ops.object.quadami_select_source() == {"FINISHED"}
     assert bpy.context.view_layer.objects.active == sphere and not sphere.hide_get() and result.hide_get()
     assert guide_tool.OBJECT_OT_quadami_draw_guide.poll(bpy.context)

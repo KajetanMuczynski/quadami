@@ -68,6 +68,7 @@ add_library(autoremesher_core STATIC
     src/AutoRemesher/foldrepair.cpp
     src/AutoRemesher/inputcache.cpp
     src/AutoRemesher/framefield.cpp
+    src/AutoRemesher/guidereport.cpp
     src/AutoRemesher/isotropicremesher.cpp
     src/AutoRemesher/mapcheck.cpp
     src/AutoRemesher/meshseparator.cpp

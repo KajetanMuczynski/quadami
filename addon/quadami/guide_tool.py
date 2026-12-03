@@ -30,6 +30,8 @@ shortest path along the mesh's edges. Clicking the first point again closes
 the loop.
 """
 
+import json
+
 import bpy
 import numpy as np
 from bpy_extras import view3d_utils
@@ -37,6 +39,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from . import guides
+from . import report as report_rows
 from .names import ID
 
 # gpu is imported where it draws: a background Blender (the smoke test) has
@@ -49,6 +52,8 @@ DRAG_STEP = 12
 CLOSE_RADIUS = 12
 LINE_COLOR = (1.0, 0.55, 0.0, 1.0)
 DRAFT_COLOR = (0.2, 0.85, 1.0, 1.0)
+# Where the edge loop along a guide breaks, on a result.
+BREAK_COLOR = (1.0, 0.1, 0.1, 1.0)
 
 
 def _edge_vertices(mesh):
@@ -119,6 +124,8 @@ _active_tool = None
 # None. Remesh on a result remeshes that original and reads the guides from
 # it, so guides go on the original, never on a result.
 source_of = None
+# Set by the add-on: obj -> its stored remesh report (JSON text), or None.
+report_of = None
 
 
 def _result_source(obj):
@@ -148,6 +155,29 @@ def _guide_lines(obj):
         points = points @ matrix[:3, :3].T + matrix[:3, 3]
         coords = [tuple(p) for p in points]
     _overlay_cache[obj.name] = (key, coords)
+    return coords
+
+
+def _break_points(obj):
+    """World-space points where the edge loops along the guides break on
+    the result obj (its stored report's guides), cached."""
+    text = report_of(obj) if report_of is not None else None
+    if not text:
+        return []
+    key = (text, tuple(map(tuple, obj.matrix_world)))
+    cached = _overlay_cache.get(("breaks", obj.name))
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    try:
+        points = report_rows.guide_break_points(json.loads(text))
+    except (ValueError, TypeError, KeyError):
+        points = []
+    coords = []
+    if points:
+        matrix = np.array(obj.matrix_world, dtype=np.float64)
+        world = np.array(points, dtype=np.float64) @ matrix[:3, :3].T + matrix[:3, 3]
+        coords = [tuple(p) for p in world]
+    _overlay_cache[("breaks", obj.name)] = (key, coords)
     return coords
 
 
@@ -197,6 +227,11 @@ def _draw_overlay():
     try:
         if obj is not None and obj.type == "MESH" and obj.mode == "OBJECT":
             _draw_lines(_guide_lines(obj), LINE_COLOR, 3.0)
+            if _result_source(obj) is not None:
+                # Drawn over the surface: a break on the far side shows through.
+                gpu.state.depth_test_set("NONE")
+                _draw_points(_break_points(obj), BREAK_COLOR, 10.0)
+                gpu.state.depth_test_set("LESS_EQUAL")
         if tool is not None:
             _draw_lines(tool.draft_lines(), DRAFT_COLOR, 3.0)
             _draw_points(tool.draft_points(), DRAFT_COLOR, 8.0)
@@ -496,6 +531,10 @@ def draw_panel(layout, context, enabled):
         column.label(text="Draw guides on the original,", icon="INFO")
         column.label(text="\"%s\": Remesh reads them there" % source.name, icon="BLANK1")
         column.operator(OBJECT_OT_quadami_select_source.bl_idname, icon="RESTRICT_SELECT_OFF")
+        breaks = len(_break_points(obj))
+        if breaks:
+            column.label(text="Red dots: %d guide loop break%s" % (breaks, "" if breaks == 1 else "s"),
+                         icon="HIDE_OFF" if settings.show_guides else "HIDE_ON")
         return
     if obj.mode == "EDIT":
         row = column.row(align=True)

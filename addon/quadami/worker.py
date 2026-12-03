@@ -98,6 +98,9 @@ PLAN_WAIT_INTERFACE = (1, 18)
 PLAN_READY_FRACTION = 0.5
 _WAITING_LINE = 'Waiting for "continue"'
 
+# The interface version that brought --guide-edges (the report's "guides").
+GUIDE_REPORT_INTERFACE = (1, 20)
+
 _PROGRESS_LINE = re.compile(r"^(\d+)% done\.(?: (.*))?$")
 
 
@@ -239,6 +242,12 @@ def write_obj(path, positions, triangles, marked_edges=None):
             np.savetxt(f, np.asarray(marked_edges, dtype=np.int64).reshape(-1, 2) + 1, fmt="l %d %d")
 
 
+def write_lines(path, edges):
+    """Edges (E, 2) int vertex pairs, 0-based, as OBJ line elements `l a b`."""
+    with open(path, "w", encoding="ascii", newline="\n") as f:
+        np.savetxt(f, np.asarray(edges, dtype=np.int64).reshape(-1, 2) + 1, fmt="l %d %d")
+
+
 def read_obj(path):
     """Read the CLI's polygon OBJ: returns positions, face_sizes, face_indices."""
     coords = []
@@ -372,8 +381,12 @@ class RemeshJob:
     """
 
     def __init__(self, executable, positions, triangles, parameters, marked_edges=None, plan=False,
-                 input_cache=None, wait_after_plan=False):
+                 input_cache=None, wait_after_plan=False, guide_edges=None):
         self.executable = executable
+        # The guides' edges (E, 2), 0-based into positions (--guide-edges):
+        # only measured, for the report; to follow them they are in
+        # marked_edges too. Workers before GUIDE_REPORT_INTERFACE reject it.
+        self.guide_edges = guide_edges
         # A file the worker keeps the prepared input in (--input-cache,
         # input_cache.py). When it exists the mesh is not written out; if the
         # worker cannot use it, the job removes it and starts again once with
@@ -428,6 +441,9 @@ class RemeshJob:
             args += ["-i", self._path("input.obj")]
         if self.input_cache:
             args += ["--input-cache", self.input_cache]
+        if self.guide_edges is not None and len(self.guide_edges) and not self.plan:
+            write_lines(self._path("guides.txt"), self.guide_edges)
+            args += ["--guide-edges", self._path("guides.txt")]
         args += ["-o", self._path("plan.bin" if self.plan else "output.obj"),
                  "--report-json", self._path("report.json"),
                  "--stdin-control"] + (["--plan-only"] if self.plan else [])
@@ -637,12 +653,13 @@ class RemeshJob:
 
 
 def remesh(executable, positions, triangles, parameters, on_progress=None, interval=0.05,
-           marked_edges=None, plan=False, input_cache=None):
+           marked_edges=None, plan=False, input_cache=None, guide_edges=None):
     """Blocking convenience wrapper: run a job to the end and return its Outcome.
 
     on_progress(fraction, step) may return True to request a cancel.
     """
-    job = RemeshJob(executable, positions, triangles, parameters, marked_edges, plan=plan, input_cache=input_cache)
+    job = RemeshJob(executable, positions, triangles, parameters, marked_edges, plan=plan, input_cache=input_cache,
+                    guide_edges=guide_edges)
     job.start()
     try:
         while not job.done:

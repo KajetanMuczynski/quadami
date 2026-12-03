@@ -18,6 +18,7 @@
  */
 #include <AutoRemesher/AutoRemesher>
 #include <AutoRemesher/FeatureEdges>
+#include <AutoRemesher/GuideReport>
 #include <AutoRemesher/InputCache>
 #include <AutoRemesher/MeasureMesh>
 #include <AutoRemesher/Remesh>
@@ -1005,6 +1006,19 @@ const char* toString(RemeshStatus status)
     return "failed";
 }
 
+const char* toString(GuideBreak::Kind kind)
+{
+    switch (kind) {
+    case GuideBreak::Kind::Pole:
+        return "pole";
+    case GuideBreak::Kind::Turn:
+        return "turn";
+    case GuideBreak::Kind::Gap:
+        return "gap";
+    }
+    return "pole";
+}
+
 const char* toString(MeshResolution resolution)
 {
     return MeshResolution::Fast == resolution ? "fast" : "quality";
@@ -1339,6 +1353,12 @@ static RemeshResult runRemesh(const RemeshRequest& request,
             engine.remeshedIslands(), &report, &engine.leftOutVertices(), parameters.lostPartsReferenceTarget);
         report.diagnostics.emplace_back("lost_parts_ms",
             1000.0 * std::chrono::duration<double>(std::chrono::steady_clock::now() - lostPartsStart).count());
+    }
+    if (!request.guideEdges.empty()) {
+        const auto guidesStart = std::chrono::steady_clock::now();
+        report.guides = measureGuides(request.positions, request.guideEdges, mesh);
+        report.diagnostics.emplace_back("guide_report_ms",
+            1000.0 * std::chrono::duration<double>(std::chrono::steady_clock::now() - guidesStart).count());
     }
 
     if (nullptr != preview) {
@@ -1722,6 +1742,28 @@ std::string toJson(const RemeshResult& result)
     for (size_t i = 0; i < report.warnings.size(); ++i)
         out << (0 == i ? "" : ", ") << jsonString(report.warnings[i]);
     out << "],\n";
+    if (!report.guides.empty()) {
+        out << "  \"guides\": [";
+        for (size_t i = 0; i < report.guides.size(); ++i) {
+            const GuideResult& guide = report.guides[i];
+            out << (0 == i ? "\n" : ",\n")
+                << "    {\"loop\": " << (guide.loop ? "true" : "false")
+                << ", \"input_edges\": " << jsonCount(guide.inputEdgeCount)
+                << ", \"length_quads\": " << jsonNumber(guide.lengthQuads)
+                << ", \"followed_share\": " << jsonNumber(guide.followedShare)
+                << ", \"unbroken\": " << (guide.unbroken ? "true" : "false")
+                << ", \"poles\": " << jsonCount(guide.poleCount)
+                << ", \"breaks\": [";
+            for (size_t k = 0; k < guide.breaks.size(); ++k) {
+                const GuideBreak& stop = guide.breaks[k];
+                out << (0 == k ? "" : ", ") << "{\"kind\": " << jsonString(toString(stop.kind))
+                    << ", \"at\": [" << jsonNumber(stop.position[0]) << ", " << jsonNumber(stop.position[1])
+                    << ", " << jsonNumber(stop.position[2]) << "]}";
+            }
+            out << "]}";
+        }
+        out << "\n  ],\n";
+    }
     if (!result.plan.islands.empty()) {
         const RemeshPlan& plan = result.plan;
         out << "  \"plan\": {\"vertices\": " << jsonCount(plan.vertexEdgeLengths.size())

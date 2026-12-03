@@ -37,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 19;
+const int InterfaceVersionMinor = 20;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -152,6 +152,11 @@ struct RemeshRequest {
     // Since 1.16.  The host's build id: a file written with another tag is
     // unusable, so one core never reads what another prepared.
     std::string inputCacheTag;
+    // Since 1.20.  The edges of the user's guides (the add-on's Draw Guide),
+    // as vertex pairs into positions like featureEdges.  Measured only, for
+    // QualityReport::guides: to make the output follow a guide, the host
+    // also sends its edges in featureEdges.
+    std::vector<uint32_t> guideEdges;
     // Planned optional inputs, each empty by default so that leaving it out
     // keeps today's behaviour: vertexDensity, faceGroups, guideCurves,
     // symmetry (see INTERFACE.md in the project docs).
@@ -249,6 +254,48 @@ struct LostPartCounts {
     size_t openEdgeLostVertexCount = 0;
     size_t otherLostVertexCount = 0;
 };
+
+// Since 1.20.  How the output follows one guide of RemeshRequest::guideEdges
+// (measureGuides(), guidereport.h).  A guide is a chain of guide edges
+// between ends or crossings, or a closed loop; it is averaged over arc length
+// h (a path of input edges zigzags), with h the median length of the output
+// edges along it (both ends and the middle within h / 2, within 45 degrees of
+// its direction).  An edge loop is what Blender's Alt+click selects: it goes
+// straight on through valence-4 vertices and stops at any other vertex.
+// From each edge along the guide the loop is traced both ways for as long as
+// its next vertex stays within 3/4 h of the guide.
+struct GuideBreak {
+    enum class Kind {
+        Pole, // the loop stops at a vertex of valence other than 4
+        Turn, // the loop goes on at a valence-4 vertex, but away from the guide
+        Gap // no traced loop comes within 3/4 h of this stretch of the guide
+    };
+    double position[3] = { 0.0, 0.0, 0.0 };
+    Kind kind = Kind::Pole;
+};
+
+struct GuideResult {
+    // Closed: every vertex of the guide is on two guide edges.
+    bool loop = false;
+    size_t inputEdgeCount = 0;
+    // The guide's length in h.
+    double lengthQuads = 0.0;
+    // Share of the guide within h / 2 of an output edge along it.  Under
+    // GuideNotFollowedShare (the add-on says "not followed") the guide lies
+    // on a part the output lost, or the quads cross it.
+    double followedShare = 0.0;
+    // Output vertices of valence other than 4 within h / 2 of the guide.
+    size_t poleCount = 0;
+    // One loop covers at least GuideUnbrokenShare of the guide (within 3/4
+    // h) and is closed on a closed guide: then breaks is empty.  Otherwise
+    // breaks has one entry per place where the loops along the guide stop
+    // (stops within one h along the guide merged; an open guide's own ends
+    // are not breaks).
+    bool unbroken = false;
+    std::vector<GuideBreak> breaks;
+};
+const double GuideUnbrokenShare = 0.95;
+const double GuideNotFollowedShare = 0.5;
 
 // Measured on the result mesh.  Field definitions are in INTERFACE.md §3.1.
 struct QualityReport {
@@ -375,6 +422,8 @@ struct QualityReport {
     // Per-step times summed over the islands, in pipeline order.
     std::vector<std::pair<std::string, double>> stepSeconds;
     std::vector<std::string> warnings;
+    // Since 1.20.  One entry per guide of RemeshRequest::guideEdges.
+    std::vector<GuideResult> guides;
     // Numeric counters added by later versions (solver, rounding, cleanup);
     // readers must accept keys they don't know.  Since 1.1: whole-run totals
     // and maxima of `RemeshResult::stageDiagnostics` (summarizeDiagnostics()).
@@ -452,6 +501,9 @@ RemeshResult planRemesh(const RemeshRequest& request,
 std::string toJson(const RemeshResult& result);
 
 const char* toString(RemeshStatus status);
+
+// Since 1.20.  "pole", "turn" and "gap", as in the JSON report.
+const char* toString(GuideBreak::Kind kind);
 
 // "fast" and "quality", as in the JSON report and on the command line.
 const char* toString(MeshResolution resolution);
