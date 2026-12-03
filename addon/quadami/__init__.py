@@ -23,6 +23,7 @@ The add-on's name and ids come from names.py.
 """
 
 import collections
+import contextlib
 import json
 import math
 import os
@@ -36,10 +37,12 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, Po
 from . import density
 from . import guide_tool
 from . import input_cache
+from . import plan_store
 from . import transfer
 from . import worker
 from . import raise_hint
 from . import report as report_rows
+from . import symmetry
 from .names import ID, NAME
 
 REPORT_PROPERTY = ID + "_report"
@@ -61,12 +64,18 @@ _last_report = None
 # The running density plan (Preview Density), and whether the panel's Cancel asked to stop it.
 _plan_job = None
 _cancel_plan_from_panel = False
+# The plans of this session and the preview's run waiting for Remesh (plan_store.py).
+_plans = plan_store.Store()
 # The last run of this session, for Copy Report: the panel's settings, the
 # input's triangle count, the worker's last lines and the result's name.
 _last_run = None
 
 
-def _input_cache_path(executable, positions, triangles, marked):
+def _worker_key(executable):
+    return input_cache.worker_key(executable, worker.worker_build_id(executable) or "")
+
+
+def _input_cache_path(executable, positions, triangles, marked, digest=None):
     """The worker's prepared-input file for this mesh (input_cache.py), or
     None when the worker cannot keep one. Prunes the folder."""
     if (worker.worker_interface(executable) or (0, 0)) < worker.INPUT_CACHE_INTERFACE:
@@ -80,8 +89,7 @@ def _input_cache_path(executable, positions, triangles, marked):
             os.makedirs(directory, exist_ok=True)
         except OSError:
             return None
-    key = input_cache.worker_key(executable, worker.worker_build_id(executable) or "")
-    path = input_cache.path_for(directory, positions, triangles, marked, key)
+    path = input_cache.path_for(directory, positions, triangles, marked, _worker_key(executable), digest)
     input_cache.touch(path)
     input_cache.prune(directory, keep=path)
     return path
@@ -97,7 +105,7 @@ def _settings(context):
 
 
 def _preview_state(context):
-    """(preview, why it is not drawn now or None) for the panel and the overlay."""
+    """(preview on show, why it is not drawn now or None) for the panel and the overlay."""
     preview = density.current()
     if preview is None:
         return None, None
@@ -120,7 +128,7 @@ def _overlay_state():
     if preview is None or stale:
         return None
     settings = _settings(context)
-    return settings.target_quads, settings.preview_cells
+    return settings.target_quads, settings.preview_grid, settings.preview_tint
 
 
 def _target_changed(settings, context):
@@ -244,6 +252,16 @@ class RemeshSettings(bpy.types.PropertyGroup):
         description="Marked edges the result keeps a row of edges along, whatever their "
                     "angle (Sharp Edge decides only for unmarked edges)")
 
+    # Not a remesh parameter: whether the object's modifiers go into the
+    # remesh (TODO G14). The result is built from plain arrays, so it never
+    # carries a modifier either way.
+    use_modifiers: BoolProperty(
+        name="Use Modifiers", default=True,
+        description="On: remesh the object as the viewport shows it, its modifiers (Mirror, Subdivision "
+                    "Surface, Armature ...) applied; the result has none of them. Off: remesh the object's "
+                    "own mesh without its modifiers. To leave out only some modifiers, turn off their "
+                    "viewport display (monitor icon in the modifier's header)")
+
     # Not a remesh parameter: draws the active object's guides (guide_tool.py).
     show_guides: BoolProperty(
         name="Show Guides", default=True,
@@ -270,10 +288,36 @@ class RemeshSettings(bpy.types.PropertyGroup):
                     "faces come out distorted). For a fresh map, keep the seams (above) and unwrap "
                     "the result again instead")
 
-    # Not a remesh parameter: the density preview's checker.
-    preview_cells: BoolProperty(
-        name="Checker", default=True, update=lambda self, context: _redraw(context),
-        description="Draw a checker whose squares are about one planned quad across")
+    # Not remesh parameters: how the density preview is drawn.
+    preview_grid: BoolProperty(
+        name="Grid", default=True, update=lambda self, context: _redraw(context),
+        description="Draw lines along the planned quad directions, about one planned quad apart")
+    preview_tint: BoolProperty(
+        name="Tint", default=False, update=lambda self, context: _redraw(context),
+        description="Tint where the plan puts smaller quads than the median orange, larger ones blue")
+
+    # Mirror symmetry (symmetry.py; sent as run flags, not core parameters
+    # of every run).
+    symmetry_x: BoolProperty(name="X", description="Remesh the +X half (or -X, see Keep) and mirror it across "
+                             "the object's YZ plane, so the result is exactly symmetric in X")
+    symmetry_y: BoolProperty(name="Y", description="Remesh one half in Y and mirror it across the XZ plane")
+    symmetry_z: BoolProperty(name="Z", description="Remesh one half in Z and mirror it across the XY plane")
+    symmetry_side: EnumProperty(
+        name="Keep", default="POSITIVE",
+        items=(("POSITIVE", "+", "Keep the + side of each plane and mirror it onto the - side"),
+               ("NEGATIVE", "-", "Keep the - side of each plane and mirror it onto the + side")),
+        description="Which side of the mirror planes is remeshed and copied. Where the sides differ, the "
+                    "result copies this one, and its folds or lost parts with it")
+    symmetry_fit: BoolProperty(
+        name="Fit Plane",
+        description="Put each mirror plane where the mesh is most symmetric along its axis, instead of "
+                    "through the object's origin (for a mesh whose origin is off its middle)")
+
+    def symmetry_axes(self):
+        return {axis for axis, on in enumerate((self.symmetry_x, self.symmetry_y, self.symmetry_z)) if on}
+
+    def symmetry_negative(self):
+        return self.symmetry_axes() if self.symmetry_side == "NEGATIVE" else set()
 
     def parameters(self):
         return {name: getattr(self, name) for name in worker.PARAMETER_FLAGS}
@@ -360,14 +404,55 @@ def _mark_line(obj, kinds):
     return text, _flood_hint(flooded) if flooded else None
 
 
-def _mesh_arrays(context, obj, follow_marks=()):
+def _viewport_modifiers(obj):
+    """Names of the modifiers the viewport evaluates on obj, in stack order."""
+    return [modifier.name for modifier in obj.modifiers if modifier.show_viewport]
+
+
+@contextlib.contextmanager
+def _read_from(context, obj, use_modifiers=True):
+    """The object to read the mesh and its data from: obj itself, or, with
+    use_modifiers off and a modifier on show, a copy of obj without
+    modifiers (same mesh, vertex groups and material slots), so the remesh
+    and the copy onto the result (transfer.py) both see the mesh without
+    them. The copy lives only inside the with block."""
+    if use_modifiers or not _viewport_modifiers(obj):
+        yield obj
+        return
+    bare = obj.copy()
+    bare.modifiers.clear()
+    context.scene.collection.objects.link(bare)
+    try:
+        yield bare
+    finally:
+        bpy.data.objects.remove(bare)
+
+
+def _modifier_line(obj, use_modifiers):
+    """The panel's and report's sentence on obj's modifiers, or None if the
+    viewport shows none."""
+    modifiers = _viewport_modifiers(obj)
+    if not modifiers:
+        return None
+    if use_modifiers:
+        return "Modifiers applied into the result, none kept on it: %s." % ", ".join(modifiers)
+    return "Modifiers left out (Use Modifiers off): %s." % ", ".join(modifiers)
+
+
+def _mesh_arrays(context, obj, follow_marks=(), use_modifiers=True):
     """Vertex positions and triangles of the evaluated mesh, in object space,
     whether most of its faces are smooth shaded, the vertex pairs of the
     edges carrying the marks in follow_marks or a guide (guide_tool.py;
     guides are always sent and never count as a flood), the marks left
     out because they flood the mesh (_flooded_marks), and how many of the
     sent edges are guides (none when the object's guides were lost to
-    modifiers that change its edges)."""
+    modifiers that change its edges). With use_modifiers off, the mesh
+    without the object's modifiers (_read_from)."""
+    with _read_from(context, obj, use_modifiers) as read:
+        return _evaluated_arrays(context, read, follow_marks)
+
+
+def _evaluated_arrays(context, obj, follow_marks):
     depsgraph = context.evaluated_depsgraph_get()
     evaluated = obj.evaluated_get(depsgraph)
     mesh = evaluated.to_mesh()
@@ -425,6 +510,57 @@ def _scale_ratio(obj):
     return float(stretch[0] / stretch[-1]) if stretch[-1] > 0 else 0.0
 
 
+def _object_symmetry(obj):
+    """The axes an enabled Mirror modifier mirrors, and those of the mesh's
+    own symmetry (Sculpt and Edit Mode X/Y/Z)."""
+    mirror = set()
+    for modifier in obj.modifiers:
+        if modifier.type == "MIRROR" and modifier.show_viewport and modifier.mirror_object is None:
+            mirror |= {axis for axis in range(3) if modifier.use_axis[axis]}
+    mesh = obj.data
+    own = {axis for axis, name in enumerate(("use_mirror_x", "use_mirror_y", "use_mirror_z")) if getattr(mesh, name, False)}
+    return mirror, own
+
+
+def _symmetry_rows(context, obj, positions, axes, center=(0.0, 0.0, 0.0), use_modifiers=True):
+    """symmetry.check() on the evaluated mesh (object space, as remeshed:
+    without the modifiers when use_modifiers is off)."""
+    from mathutils.bvhtree import BVHTree
+    with _read_from(context, obj, use_modifiers) as read:
+        tree = BVHTree.FromObject(read, context.evaluated_depsgraph_get())
+
+    def nearest(point):
+        found = tree.find_nearest(point)
+        return found[3] if found[0] is not None else 0.0
+
+    return symmetry.check(positions, axes, center, nearest)
+
+
+# The last symmetry check per object name: (axes, side, fit, use_modifiers, lines).
+_symmetry_checked = {}
+
+
+def _symmetry_lines(context, obj, settings, positions):
+    """Panel and report lines of the symmetry check, and the plane centre to
+    send (fitted with Fit Plane)."""
+    axes, negative = settings.symmetry_axes(), settings.symmetry_negative()
+    rows = _symmetry_rows(context, obj, positions, axes, use_modifiers=settings.use_modifiers)
+    center = (0.0, 0.0, 0.0)
+    lines = []
+    if settings.symmetry_fit:
+        center = symmetry.fitted_center(rows, center)
+        moved = [row for row in rows if row["fit"] is not None]
+        if moved:
+            rows = _symmetry_rows(context, obj, positions, axes, center, settings.use_modifiers)
+            lines += [("Mirror plane fitted at %s = %.4g" % (symmetry.AXES[row["axis"]].upper(), row["fit"]), False)
+                      for row in moved]
+            rows = [dict(row, fit=None) for row in rows]
+    lines = symmetry.check_lines(rows, negative) + lines
+    _symmetry_checked[obj.name] = (tuple(sorted(axes)), settings.symmetry_side, settings.symmetry_fit,
+                                   settings.use_modifiers, lines)
+    return lines, center
+
+
 def _uneven_scale_warning(obj):
     ratio = _scale_ratio(obj)
     if ratio != 0.0 and ratio <= UNEVEN_SCALE_RATIO:
@@ -449,16 +585,18 @@ def _place_like(obj, source):
         setattr(obj, name, getattr(source, name))
 
 
-def _keep(context, source, result, report, settings):
-    """Copy what the settings ask for from the source onto the result; a
-    failure costs the copy, never the result."""
+def _keep(context, source, result, report, settings, use_modifiers=True):
+    """Copy what the settings ask for from the source onto the result, read
+    as the remesh read it (use_modifiers); a failure costs the copy, never
+    the result."""
     if not (settings.keep_attributes or settings.keep_uvs):
         return
     try:
-        if settings.keep_attributes:
-            report["kept"] = transfer.transfer(context, source, result, uvs=settings.keep_uvs)
-        else:
-            report["kept"] = transfer.transfer_uvs(context, source, result)
+        with _read_from(context, source, use_modifiers) as read:
+            if settings.keep_attributes:
+                report["kept"] = transfer.transfer(context, read, result, uvs=settings.keep_uvs)
+            else:
+                report["kept"] = transfer.transfer_uvs(context, read, result)
     except Exception as error:  # noqa: BLE001 - any failure here must not lose the result
         report.setdefault("warnings", []).append("Could not copy data from the original: %s" % error)
     result[REPORT_PROPERTY] = json.dumps(report)
@@ -477,7 +615,8 @@ def _track(source, key, result, report):
         result[REPORT_PROPERTY] = json.dumps(report)
 
 
-def _build_object(context, source, outcome, smooth, warnings=(), addon_settings=None, guide_edges=0):
+def _build_object(context, source, outcome, smooth, warnings=(), addon_settings=None, guide_edges=0,
+                  modifiers=None):
     """The result object, linked next to the source and placed like it,
     smooth shaded if the source mostly was. No edges are marked sharp: no
     angle threshold suits both sculpts and hard surfaces (at 30 degrees 7-21 %
@@ -498,6 +637,8 @@ def _build_object(context, source, outcome, smooth, warnings=(), addon_settings=
     if addon_settings:
         report["addon"] = dict(addon_settings)
     report["guide_edges"] = guide_edges
+    if modifiers:
+        report["modifiers"] = modifiers
     if changed:
         report["warnings"].append("Blender's mesh validation changed the result")
     obj[REPORT_PROPERTY] = json.dumps(report)
@@ -581,33 +722,48 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
             return {"CANCELLED"}
         settings = _settings(context)
         positions, triangles, self._smooth, marked, flooded, self._guide_edges = _mesh_arrays(
-            context, obj, settings.follow_marks)
+            context, obj, settings.follow_marks, settings.use_modifiers)
         if len(triangles) == 0:
             self.report({"ERROR"}, "The mesh has no faces")
             return {"CANCELLED"}
         if not self._guide_edges and guide_tool.guide_flags(obj.data) is not None:
             self.report({"WARNING"}, "The guides were not used: a modifier changes the mesh's edges. "
-                        "Apply the modifiers, then draw the guides")
-        parameters = settings.parameters()
+                        "Untick Use Modifiers, or apply the modifiers, then draw the guides")
+        # After a run that lost parts, measure this one against that run's
+        # quad width too, so the panel can say whether those parts came back.
+        parameters, self._history_key = _run_parameters(obj, settings, positions, triangles, marked, executable)
         if self.repair_folds:
             parameters["repair_folds"] = True
             if self.flatten_spikes:
                 parameters["flatten_spikes"] = True
-        # After a run that lost parts, measure this one against that run's
-        # quad width too, so the panel can say whether those parts came back.
-        self._history_key = raise_hint.input_key(positions, triangles, marked, parameters)
-        reference = raise_hint.reference_target(raise_hint.load(obj.get(HISTORY_PROPERTY)), self._history_key,
-                                                parameters["target_quads"])
-        if reference and (worker.worker_interface(executable) or (0, 0)) >= worker.LOST_PARTS_REFERENCE_INTERFACE:
-            parameters["lost_parts_reference"] = reference
-        job = worker.RemeshJob(executable, positions, triangles, parameters, marked,
-                               input_cache=_input_cache_path(executable, positions, triangles, marked))
-        try:
-            job.start()
-        except (OSError, ValueError) as error:
-            job.cleanup()
-            self.report({"ERROR"}, "Could not start the remesher: %s" % error)
-            return {"CANCELLED"}
+        symmetry_warnings = []
+        if settings.symmetry_axes():
+            if (worker.worker_interface(executable) or (0, 0)) < worker.SYMMETRY_INTERFACE:
+                self.report({"ERROR"}, "The configured remesher has no Symmetry; use the one bundled with the add-on")
+                return {"CANCELLED"}
+            lines, center = _symmetry_lines(context, obj, settings, positions)
+            symmetry_warnings = [text for text, warning in lines if warning]
+            parameters["symmetry"] = symmetry.planes_text(settings.symmetry_axes(), settings.symmetry_negative())
+            parameters["symmetry_center"] = symmetry.center_text(center)
+        digest = input_cache.mesh_digest(positions, triangles, marked)
+        # The preview's run, if it waits for exactly this one, goes on. A
+        # symmetric run never matches (the preview plans the whole mesh,
+        # without symmetry), so it starts over.
+        job = _plans.take(plan_store.run_key(obj.name, digest, _worker_key(executable), parameters))
+        self._continued = job is not None and job.resume()
+        if not self._continued:
+            if job is not None:
+                job.cleanup()
+            # The input cache holds the whole mesh; a symmetric run remeshes a cut part.
+            job = worker.RemeshJob(executable, positions, triangles, parameters, marked,
+                                   input_cache=None if "symmetry" in parameters else
+                                   _input_cache_path(executable, positions, triangles, marked, digest))
+            try:
+                job.start()
+            except (OSError, ValueError) as error:
+                job.cleanup()
+                self.report({"ERROR"}, "Could not start the remesher: %s" % error)
+                return {"CANCELLED"}
         _job = job
         _cancel_from_panel = False
         _last_status, _last_message, _last_report = "running", "", None
@@ -615,7 +771,8 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
         _last_run = {"settings": dict(parameters, **self._addon_settings), "input_triangles": len(triangles),
                      "log": None, "result": None}
         self._source_name = obj.name
-        self._warnings = [w for w in (_uneven_scale_warning(obj), _flood_warning(flooded)) if w]
+        self._warnings = [w for w in (_uneven_scale_warning(obj), _flood_warning(flooded)) if w] + symmetry_warnings
+        self._modifiers = _modifier_line(obj, settings.use_modifiers)
         self._timer = context.window_manager.event_timer_add(0.1, window=context.window)
         context.window_manager.modal_handler_add(self)
         self._status_text(context)
@@ -666,15 +823,18 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
             _last_message = "\"%s\" was deleted during the remesh" % self._source_name
             self.report({"ERROR"}, "%s: %s" % (NAME, _last_message))
             return {"CANCELLED"}
+        # The result is what to look at now; the plan stays kept for later.
+        density.hide()
         new_obj, _last_report = _build_object(context, source, outcome, self._smooth, self._warnings,
-                                              self._addon_settings, self._guide_edges)
+                                              self._addon_settings, self._guide_edges, self._modifiers)
         _last_run["result"] = new_obj.name
-        _keep(context, source, new_obj, _last_report, _settings(context))
+        _keep(context, source, new_obj, _last_report, _settings(context), self._addon_settings["use_modifiers"])
         _track(source, self._history_key, new_obj, _last_report)
         _show_result(context, new_obj, (source, bpy.data.objects.get(self._replaced) if self._replaced else None))
         output = outcome.report.get("output", {})
-        self.report({"INFO"}, "%s: %d quads, %d non-quads" % (
-            NAME, output.get("quads", 0), output.get("non_quads", 0)))
+        self.report({"INFO"}, "%s: %d quads, %d non-quads%s" % (
+            NAME, output.get("quads", 0), output.get("non_quads", 0),
+            " (went on from the density preview)" if self._continued else ""))
         return {"FINISHED"}
 
     def _stop(self, context):
@@ -695,10 +855,24 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
             self._stop(context)
 
 
+def _run_parameters(obj, settings, positions, triangles, marked, executable):
+    """(parameters of a Remesh of obj now, the key of its run history):
+    the panel's settings and, after a run that lost parts, that run's quad
+    width to measure against (raise_hint.py). The same for Preview Density,
+    so the preview's run can be the Remesh's."""
+    parameters = settings.parameters()
+    history_key = raise_hint.input_key(positions, triangles, marked, parameters)
+    reference = raise_hint.reference_target(raise_hint.load(obj.get(HISTORY_PROPERTY)), history_key,
+                                            parameters["target_quads"])
+    if reference and (worker.worker_interface(executable) or (0, 0)) >= worker.LOST_PARTS_REFERENCE_INTERFACE:
+        parameters["lost_parts_reference"] = reference
+    return parameters, history_key
+
+
 def _addon_settings(settings):
     """The panel's settings that are not remesher parameters."""
-    return {"follow_marks": sorted(settings.follow_marks), "keep_attributes": settings.keep_attributes,
-            "keep_uvs": settings.keep_uvs}
+    return {"follow_marks": sorted(settings.follow_marks), "use_modifiers": settings.use_modifiers,
+            "keep_attributes": settings.keep_attributes, "keep_uvs": settings.keep_uvs}
 
 
 def _shown_report(context):
@@ -771,11 +945,12 @@ class OBJECT_OT_remesh_quads_cancel(bpy.types.Operator):
 
 
 class OBJECT_OT_density_preview(bpy.types.Operator):
-    """Plan the remesh at Target Quads (about half the time of a Remesh) and draw the planned """ \
-        """quad size over the mesh; drag Change (+-20 %) to try nearby counts without planning """ \
-        """again. A region is usually within about 5 % of the result's size; small flat parts """ \
-        """and CAD parts can be 10-30 % off; a big low-poly face shows its average. Click again """ \
-        """to hide it (Esc cancels)"""
+    """Plan the remesh at Target Quads and draw the planned quad size over the mesh: lines """ \
+        """about one quad apart. Changing Target Quads by up to 20 % redraws it without planning """ \
+        """again, and Remesh at the planned count goes on from the preview instead of starting """ \
+        """over. Shows size only: loops and poles appear after Remesh. A region is usually within """ \
+        """about 5 % of the result's size; small flat parts and CAD parts can be 10-30 % off; a big """ \
+        """low-poly face shows its average. Click again to hide it (Esc cancels)"""
     bl_idname = "object." + ID + "_density_preview"
     bl_label = "Preview Density"
 
@@ -793,7 +968,7 @@ class OBJECT_OT_density_preview(bpy.types.Operator):
         source = _source(obj)
         target = source if source is not None else obj
         if preview is not None and stale is None and preview.object_name == target.name:
-            density.clear()
+            density.hide()
             return {"FINISHED"}
         preferences = _preferences(context)
         executable = worker.find_executable(bpy.path.abspath(preferences.executable) if preferences else "")
@@ -801,24 +976,43 @@ class OBJECT_OT_density_preview(bpy.types.Operator):
             self.report({"ERROR"}, "Remesher executable not found; set it in the %s preferences" % NAME)
             return {"CANCELLED"}
         settings = _settings(context)
-        positions, triangles, _smooth, marked, _flooded, _guide_edges = _mesh_arrays(context, target, settings.follow_marks)
+        positions, triangles, _smooth, marked, _flooded, guide_count = _mesh_arrays(
+            context, target, settings.follow_marks, settings.use_modifiers)
         if len(triangles) == 0:
             self.report({"ERROR"}, "The mesh has no faces")
             return {"CANCELLED"}
-        job = worker.RemeshJob(executable, positions, triangles, settings.parameters(), marked, plan=True,
-                               input_cache=_input_cache_path(executable, positions, triangles, marked))
+        digest = input_cache.mesh_digest(positions, triangles, marked)
+        worker_key = _worker_key(executable)
+        self._object_name = target.name
+        self._key = density.settings_key(settings)
+        self._plan_key = plan_store.plan_key(target.name, digest, worker_key, self._key)
+        kept = _plans.plan(self._plan_key)
+        if kept is not None and density.in_band(kept.plan.quads, settings.target_quads):
+            density.show(kept)
+            return {"FINISHED"}
+        parameters, _history = _run_parameters(target, settings, positions, triangles, marked, executable)
+        # A run that waits after its plan, so Remesh can go on with it; a
+        # worker from before that can only plan.
+        wait = (worker.worker_interface(executable) or (0, 0)) >= worker.PLAN_WAIT_INTERFACE
+        if not wait:
+            parameters = settings.parameters()
+        self._run_key = plan_store.run_key(target.name, digest, worker_key, parameters)
+        job = worker.RemeshJob(executable, positions, triangles, parameters, marked, plan=not wait,
+                               wait_after_plan=wait,
+                               input_cache=_input_cache_path(executable, positions, triangles, marked, digest))
+        # One preview worker at a time: the one that waited goes.
+        _plans.stop_waiting()
         try:
             job.start()
         except (OSError, ValueError) as error:
             job.cleanup()
             self.report({"ERROR"}, "Could not start the remesher: %s" % error)
             return {"CANCELLED"}
-        density.clear()
+        density.hide()
         _plan_job = job
         _cancel_plan_from_panel = False
-        self._object_name = target.name
-        self._key = density.settings_key(settings)
         self._positions, self._triangles = positions, triangles
+        self._guides = guide_tool.guide_pairs(target.data) if guide_count else None
         self._timer = context.window_manager.event_timer_add(0.1, window=context.window)
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
@@ -832,19 +1026,37 @@ class OBJECT_OT_density_preview(bpy.types.Operator):
         if _cancel_plan_from_panel:
             _plan_job.cancel()
         _plan_job.poll()
+        if _plan_job.waiting and not _plan_job.cancel_requested:
+            job = _plan_job
+            outcome = job.plan_outcome()
+            self._stop(context)
+            if outcome.ok:
+                _plans.park(self._run_key, job)
+                if not bpy.app.timers.is_registered(_expire_waiting):
+                    bpy.app.timers.register(_expire_waiting, first_interval=60.0)
+            else:
+                job.cleanup()
+            return self._show(outcome)
         if not _plan_job.done:
-            context.workspace.status_text_set("%s: planning %d%%   (Esc to cancel)" % (NAME, round(_plan_job.fraction * 100)))
+            context.workspace.status_text_set("%s: planning %d%%   (Esc to cancel)" % (NAME, round(_plan_fraction() * 100)))
             _redraw(context)
             return {"PASS_THROUGH"}
         outcome = _plan_job.outcome()
         self._stop(context)
+        return self._show(outcome)
+
+    def _show(self, outcome):
         if not outcome.ok:
+            if outcome.log:
+                print(NAME + " worker output:\n" + outcome.log)
             level = {"WARNING"} if outcome.status == "cancelled" else {"ERROR"}
             self.report(level, "%s preview %s: %s" % (
                 NAME, report_rows.STATUS_TEXT.get(outcome.status, outcome.status), outcome.message))
             return {"CANCELLED"}
-        density.show(density.Preview(self._object_name, self._key, outcome.plan, self._positions,
-                                     self._triangles, outcome.report))
+        preview = density.Preview(self._object_name, self._key, outcome.plan, self._positions,
+                                  self._triangles, outcome.report, self._guides)
+        _plans.add_plan(self._plan_key, preview)
+        density.show(preview)
         return {"FINISHED"}
 
     def _stop(self, context):
@@ -858,6 +1070,20 @@ class OBJECT_OT_density_preview(bpy.types.Operator):
         if _plan_job is not None:
             _plan_job.cleanup()
             self._stop(context)
+
+
+def _plan_fraction():
+    """How far the running preview's plan is, 0..1."""
+    if _plan_job is None:
+        return 0.0
+    if _plan_job.wait_after_plan:
+        return min(1.0, _plan_job.fraction / worker.PLAN_READY_FRACTION)
+    return _plan_job.fraction
+
+
+def _expire_waiting():
+    """bpy.app.timers: stops the preview's waiting run after plan_store.WAIT_SECONDS unused."""
+    return 60.0 if _plans.expire() else None
 
 
 class OBJECT_OT_density_preview_cancel(bpy.types.Operator):
@@ -887,8 +1113,9 @@ def _draw_density(layout, context, settings, room):
     box = layout.box()
     preview, stale = _preview_state(context)
     if _plan_job is not None:
-        text = "Cancelling..." if _plan_job.cancel_requested else "Planning %d%%" % round(_plan_job.fraction * 100)
-        box.progress(factor=_plan_job.fraction, type="BAR", text=text)
+        fraction = _plan_fraction()
+        text = "Cancelling..." if _plan_job.cancel_requested else "Planning %d%%" % round(fraction * 100)
+        box.progress(factor=fraction, type="BAR", text=text)
         box.operator(OBJECT_OT_density_preview_cancel.bl_idname, icon="CANCEL")
         return
     shown = preview is not None and stale is None
@@ -898,33 +1125,72 @@ def _draw_density(layout, context, settings, room):
     if preview is None:
         return
     column = box.column(align=True)
+    width = room.box - room.pad
+
+    def lines(texts, icon_first=None):
+        for text in texts:
+            for i, part in enumerate(report_rows.wrap(text, width - (room.icon if icon_first else 0), room.measure)):
+                if icon_first:
+                    column.label(text=part, icon=icon_first if i == 0 else "BLANK1")
+                else:
+                    column.label(text=part)
+
     if stale:
-        for i, line in enumerate(report_rows.wrap(stale + ": preview again", room.box - room.icon - room.pad,
-                                                  room.measure)):
-            column.label(text=line, icon="INFO" if i == 0 else "BLANK1")
+        lines([stale + ": preview again"], "INFO")
         return
     quads = settings.target_quads
+    planned = preview.plan.quads
     low, middle, high = preview.edge_range(quads)
-    lines = ["About %s quads planned (%s asked)" % (format(round(preview.plan.planned_quads(quads)), ","),
+    texts = ["About %s quads planned (%s asked)" % (format(round(preview.plan.planned_quads(quads)), ","),
                                                    format(quads, ",")),
-             "Quad edge %s to %s, median %s" % (_length_text(context, preview, low),
-                                                _length_text(context, preview, high),
-                                                _length_text(context, preview, middle)),
-             "Orange: smaller quads, blue: larger; planned, not the result",
-             "Change Target Quads to see %s to %s quads without planning again"
-             % (format(math.ceil(preview.plan.quads * (1.0 - density.BAND / 100.0)), ","),
-                format(math.floor(preview.plan.quads * (1.0 + density.BAND / 100.0)), ","))]
+             "Quad edge about %s, from %s to %s" % (_length_text(context, preview, middle),
+                                                    _length_text(context, preview, low),
+                                                    _length_text(context, preview, high))]
     # The core's small-part floor (TODO G13): many tiny loose parts each get a
     # minimum that Target Quads does not lower; the core warns above the same share.
     parts, extra = preview.plan.floor_parts(quads)
     if quads and extra > report_rows.FLOOR_EXTRA_SHARE * quads:
-        lines.insert(1, "%s small parts get a minimum of quads each, %s of the planned quads; "
-                        "separate them (P > By Loose Parts) to stay near the target"
+        texts.append("%s small parts get a minimum of quads each, %s of the planned quads; "
+                     "separate them (P > By Loose Parts) to stay near the target"
                      % (format(parts, ","), format(round(extra), ",")))
-    for line in lines:
-        for part in report_rows.wrap(line, room.box - room.pad, room.measure):
-            column.label(text=part)
-    box.prop(settings, "preview_cells")
+    loops = preview.guide_loops(quads)
+    if loops:
+        shown_loops = loops[:4]
+        counts = ", ".join(format(round(count), ",") for _closed, count in shown_loops)
+        closed = all(c for c, _count in shown_loops)
+        texts.append("Guides: about %s quads %s%s" % (counts, "around" if closed else "along",
+                                                      " (and %d more)" % (len(loops) - 4) if len(loops) > 4 else ""))
+    lines(texts)
+    lines([_remesh_line(context, preview, quads, planned)], "PLAY")
+    lines(["Lines follow the planned quads; exact loops and poles appear after Remesh",
+           "Target Quads %s to %s redraws without planning again"
+           % (format(math.ceil(planned * (1.0 - density.BAND / 100.0)), ","),
+              format(math.floor(planned * (1.0 + density.BAND / 100.0)), ","))])
+    row = box.row(align=True)
+    grid = row.row(align=True)
+    # A plan from a worker before the cover (it can only plan) has no lines.
+    grid.enabled = preview.plan.cover is not None
+    grid.prop(settings, "preview_grid", toggle=True)
+    row.prop(settings, "preview_tint", toggle=True)
+    if settings.preview_tint:
+        lines(["Orange: smaller quads than the median, blue: larger"])
+
+
+def _remesh_line(context, preview, quads, planned):
+    """What Remesh does now, next to the preview it would go on from."""
+    waiting = _plans.waiting_key()
+    if waiting is None or waiting[0] != preview.object_name:
+        return "Remesh runs from the start (the preview's run has stopped)"
+    # The mesh is the preview's while it is drawn (an edit hides it).
+    sent = dict(waiting[3])
+    changed = [name for name, value in _settings(context).parameters().items()
+               if name != "target_quads" and sent.get(name) != value]
+    if changed:
+        return "Remesh runs from the start (a setting changed since the preview)"
+    if quads != sent.get("target_quads"):
+        return "Remesh at %s goes on from the preview; at %s it runs from the start" % (
+            format(planned, ","), format(quads, ","))
+    return "Remesh goes on from the preview (about half its time is done)"
 
 
 # Room for text in the sidebar, in pixels: `panel` is a row of the panel,
@@ -1040,6 +1306,24 @@ def _draw_fold_offer(box, settings, room):
     operator.flatten_spikes = settings.flatten_spikes
 
 
+def _draw_modifiers(layout, context, settings):
+    """Use Modifiers and the modifiers it covers, only for an object (or a
+    result's source) whose viewport shows modifiers."""
+    obj = context.active_object
+    if obj is None or obj.type != "MESH":
+        return
+    source = _source(obj)
+    line = _modifier_line(source if source is not None else obj, settings.use_modifiers)
+    if line is None:
+        return
+    room = _text_room(context)
+    column = layout.column(align=True)
+    column.enabled = _job is None
+    column.prop(settings, "use_modifiers")
+    for i, part in enumerate(report_rows.wrap(line, room.panel - room.icon - room.pad, room.measure)):
+        column.label(text=part, icon="MODIFIER" if 0 == i else "BLANK1")
+
+
 class VIEW3D_PT_remesh_quads(bpy.types.Panel):
     bl_label = NAME
     bl_space_type = "VIEW_3D"
@@ -1053,6 +1337,7 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
         column.enabled = _job is None
         for name in MAIN_PARAMETERS:
             column.prop(settings, name)
+        _draw_symmetry(layout, context, settings)
         _draw_density(layout, context, settings, _text_room(context))
         # The label on its own line: beside the three toggles the sidebar
         # cut it off with an ellipsis.
@@ -1072,6 +1357,7 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
             if hint:
                 for i, part in enumerate(report_rows.wrap(hint, room.panel - icon - room.pad, room.measure)):
                     column.label(text=part, icon="INFO" if 0 == i else "BLANK1")
+        _draw_modifiers(layout, context, settings)
         guide_tool.draw_panel(layout, context, _job is None)
         header, body = layout.panel(ID + "_advanced", default_closed=True)
         header.label(text="Advanced")
@@ -1158,6 +1444,90 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
         _draw_build(layout, worker.find_executable(bpy.path.abspath(preferences.executable) if preferences else ""))
 
 
+def _wrapped(column, text, icon, room):
+    for i, part in enumerate(report_rows.wrap(text, room.panel - room.icon - room.pad, room.measure)):
+        column.label(text=part, icon=icon if 0 == i else "BLANK1")
+
+
+def _draw_symmetry(layout, context, settings):
+    # The label on its own line, as Follow Marks: beside the toggles the
+    # sidebar cuts it off.
+    column = layout.column(align=True)
+    column.enabled = _job is None
+    column.label(text="Symmetry")
+    row = column.row(align=True)
+    for name in ("symmetry_x", "symmetry_y", "symmetry_z"):
+        row.prop(settings, name, toggle=True)
+    axes = settings.symmetry_axes()
+    if axes:
+        row = column.row(align=True)
+        row.prop(settings, "symmetry_side", expand=True)
+        row.prop(settings, "symmetry_fit", toggle=True)
+    obj = context.active_object
+    if obj is None or obj.type != "MESH":
+        return
+    target = _source(obj) or obj
+    room = _text_room(context)
+    hint = symmetry.object_hint(*_object_symmetry(target), axes)
+    if hint:
+        column = layout.column(align=True)
+        column.enabled = _job is None
+        _wrapped(column, hint, "INFO", room)
+        column.operator(OBJECT_OT_symmetry_from_object.bl_idname, icon="MOD_MIRROR")
+    if axes:
+        column = layout.column(align=True)
+        column.enabled = _job is None
+        checked = _symmetry_checked.get(target.name)
+        if checked and checked[:4] == (tuple(sorted(axes)), settings.symmetry_side, settings.symmetry_fit,
+                                       settings.use_modifiers):
+            for text, warning in checked[4]:
+                _wrapped(column, text, "ERROR" if warning else "INFO", room)
+        column.operator(OBJECT_OT_symmetry_check.bl_idname, icon="VIEWZOOM")
+
+
+class OBJECT_OT_symmetry_from_object(bpy.types.Operator):
+    """Turn on Symmetry for the axes of the object's Mirror modifier and of its mesh symmetry"""
+    bl_idname = "object." + ID + "_symmetry_from_object"
+    bl_label = "Use Object's Symmetry"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return context.active_object is not None and context.active_object.type == "MESH"
+
+    def execute(self, context):
+        obj = _source(context.active_object) or context.active_object
+        mirror, own = _object_symmetry(obj)
+        settings = _settings(context)
+        for axis in mirror | own:
+            setattr(settings, "symmetry_" + symmetry.AXES[axis], True)
+        return {"FINISHED"}
+
+
+class OBJECT_OT_symmetry_check(bpy.types.Operator):
+    """Measure how far the two sides of each mirror plane differ (the result copies the kept side)"""
+    bl_idname = "object." + ID + "_symmetry_check"
+    bl_label = "Check Symmetry"
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.type == "MESH" and context.mode == "OBJECT" and \
+            _settings(context).symmetry_axes()
+
+    def execute(self, context):
+        obj = _source(context.active_object) or context.active_object
+        positions = _mesh_arrays(context, obj, use_modifiers=_settings(context).use_modifiers)[0]
+        if len(positions) == 0:
+            self.report({"ERROR"}, "The mesh has no vertices")
+            return {"CANCELLED"}
+        lines, _center = _symmetry_lines(context, obj, _settings(context), positions)
+        self.report({"WARNING"} if any(warning for _text, warning in lines) else {"INFO"},
+                    "; ".join(text for text, _warning in lines))
+        _redraw(context)
+        return {"FINISHED"}
+
+
 classes = (
     RemeshPreferences,
     RemeshSettings,
@@ -1168,13 +1538,16 @@ classes = (
     OBJECT_OT_set_target_quads,
     OBJECT_OT_keep_quads,
     OBJECT_OT_copy_report,
+    OBJECT_OT_symmetry_from_object,
+    OBJECT_OT_symmetry_check,
     VIEW3D_PT_remesh_quads,
 )
 
 
 @bpy.app.handlers.persistent
 def _file_loaded(_dummy):
-    density.clear()
+    density.hide()
+    _plans.clear()
 
 
 def register():
@@ -1197,7 +1570,10 @@ def unregister():
         _job.cleanup()
     if _plan_job is not None:
         _plan_job.cleanup()
-    density.clear()
+    density.hide()
+    _plans.clear()
+    if bpy.app.timers.is_registered(_expire_waiting):
+        bpy.app.timers.unregister(_expire_waiting)
     density.draw_state = None
     for handlers, function in ((bpy.app.handlers.depsgraph_update_post, density.geometry_changed),
                                (bpy.app.handlers.load_post, _file_loaded)):

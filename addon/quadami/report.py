@@ -82,6 +82,14 @@ def summary_rows(report):
             holes = islands.get("holes", 0)
             rows.append(("Holes", "%d (%d open edges)" % (holes, islands.get("hole_edges", 0))
                          if holes else "0", holes > 0))
+        # Mirror symmetry (interface 1.17): the planes and whether the halves
+        # joined everywhere on them.
+        mirror = report.get("symmetry")
+        if mirror:
+            planes = ", ".join(part.upper() for part in mirror.get("planes", "").split(",") if part)
+            gaps = mirror.get("open_seam_edges", 0)
+            rows.append(("Symmetry", "%s, %d open seam edges" % (planes, gaps) if gaps else planes + ", welded",
+                         gaps > 0))
         # Handles (tunnels) against the input, per island; reports from cores
         # before interface 1.7 don't have them.
         if "handles_lost" in islands:
@@ -259,6 +267,8 @@ def warning_lines(report, width=WARNING_WIDTH, measure=len):
     if report.get("status") == "ok" and guides > 0:
         add("Followed %d guide edges. To remesh without them, click the X next to Draw Guide "
             "(Clear Guides) and remesh again." % guides, False)
+    if report.get("modifiers"):
+        add(report["modifiers"], False)
     if report.get("kept"):
         add("Copied from the original: %s." % kept_text(report["kept"]), False)
     if report.get("status") == "ok" and report.get("islands", {}).get("holes", 0):

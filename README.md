@@ -22,7 +22,8 @@ More before/after examples, with their numbers and limits: [docs/gallery](docs/g
   background. Blender stays usable while it works, **Esc** cancels it, and a crash in the remesher
   cannot take Blender down.
 - **Remeshes what you see.** Modifiers (Subdivision Surface, Solidify, Mirror ...) are used at their
-  viewport level; you do not need to apply them. Your original object is hidden, never changed.
+  viewport level; you do not need to apply them, and the panel lists them (untick **Use Modifiers**
+  to remesh without them). Your original object is hidden, never changed.
 - **Tells you how good the result is.** After every run the panel shows quads against the target,
   non-quads, holes, non-manifold edges and vertices, flipped and folded faces, empty pieces and the
   time, with problems in red and a warning that says what to do.
@@ -33,10 +34,11 @@ More before/after examples, with their numbers and limits: [docs/gallery](docs/g
   blames a sculpt brush); if the result looks fine, ignore it.
 - **Builds quads with libQEx**, a robust quad extractor from RWTH Aachen, with our own extractor as
   a per-piece fallback.
-- **Shows the quad size before you remesh.** **Preview Density** paints the planned quad size on your
-  model; change Target Quads to see what more or fewer quads would give, at once, then remesh at the
-  count that keeps your details. It is a plan (on average 10-15 % off the result, less reliable on
-  hard-surface parts), and it shows size only, not edge loops.
+- **Shows the quad size before you remesh.** **Preview Density** draws the planned quad lines, about one
+  quad apart, over your model; change Target Quads to see what more or fewer quads would give, at once, then
+  remesh at the count that keeps your details, and Remesh goes on from the preview instead of starting
+  over. It is a plan (on average 10-15 % off the result, less reliable on hard-surface parts), and it
+  shows size and direction, not the exact edge loops.
 - **Asks before a huge job.** Above 200,000 quads it shows the memory it needs (about 2 GB per
   100,000 quads) and waits for you to confirm.
 
@@ -80,7 +82,8 @@ the install scripts and the snap version of Blender on Linux: [user guide §2](d
   and other non-quads on detailed parts. Mirror symmetry, guide curves and density painting are not
   available yet.
 - **Modifiers are baked in**: a Mirror, Subdivision Surface or Armature on the original is applied
-  into the result and is not on it.
+  into the result and is not on it (or left out with **Use Modifiers** off); none can be kept live on
+  the result.
 - **Large inputs** are slow to hand over (the mesh goes through a text file both ways).
 
 The full list, with what helps: [user guide §7](docs/USER-GUIDE.md#7-sculpts-what-works-and-what-struggles).
@@ -176,3 +179,10 @@ Quadami also builds on:
 [ACKNOWLEDGEMENTS.html](ACKNOWLEDGEMENTS.html) is AutoRemesher's list for its desktop app, kept
 as it was; it names libraries that are not in this repository. [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)
 is the list of what Quadami actually contains.
+
+
+## Workflow
+Quadami is developed with AI assistance (Claude Code). The AI writes and researches code under strict project rules 
+(CI, a licence policy, benchmark-based claims). I direct the work: I make decisions regarding the features, priorities and direction, I review and approve
+every PR, and I test changes manually. Some of the ideas and research directions come from the AI, and I choose which ones to build or research further.
+A few other people contribute ideas, testing and professional expertise.

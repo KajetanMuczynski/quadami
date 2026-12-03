@@ -19,6 +19,7 @@
 #ifndef AUTO_REMESHER_REMESH_H
 #define AUTO_REMESHER_REMESH_H
 #include <AutoRemesher/Diagnostics>
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -36,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 16;
+const int InterfaceVersionMinor = 18;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -109,6 +110,14 @@ struct RemeshParameters {
     // the parts an earlier run at this target lost came back.  Changes no
     // output geometry.
     uint32_t lostPartsReferenceTarget = 0;
+    // Since 1.17.  Mirror symmetry (symmetry.h): bit 0 X, bit 1 Y, bit 2 Z.
+    // Each plane axis = symmetryCenter[axis] cuts the input; the positive
+    // side is remeshed (the negative where symmetryKeepNegative has the bit)
+    // at targetQuadCount / 2 per plane, and the result is that part with its
+    // mirror images, welded along the planes.  0: no symmetry.
+    uint32_t symmetryAxes = 0;
+    uint32_t symmetryKeepNegative = 0;
+    std::array<double, 3> symmetryCenter { { 0.0, 0.0, 0.0 } };
 };
 
 struct RemeshRequest {
@@ -166,9 +175,30 @@ private:
 // at once.  It should return quickly and must not call back into the core.
 typedef std::function<void(float fraction, const char* step)> RemeshProgressHandler;
 
+struct RemeshResult;
+
+// Since 1.18.  See RemeshCallbacks::planReady.
+typedef std::function<bool(const RemeshResult& plan)> RemeshPlanHandler;
+
+// Since 1.18.  With RemeshCallbacks::planReady, the run's progress is
+// mapped so that it reaches this fraction when the plan is ready.
+constexpr float PlanReadyProgress = 0.5f;
+
 struct RemeshCallbacks {
     RemeshProgressHandler progress;
     const CancelToken* cancel = nullptr;
+    // Since 1.18.  remesh() without symmetry only (a symmetric run ignores
+    // it: its parts are cut halves, not the planned mesh): when set, the run also plans itself as
+    // planRemesh() does, once every island is decimated and before any is
+    // parameterized, and calls this on the calling thread with what
+    // planRemesh() would return for the same request (status Ok, the plan,
+    // the input counts and the diagnostics so far).  Returning true goes on
+    // with the run, false ends it as Cancelled.  The run's mesh is the same
+    // with or without it; planning costs about as much again as the run's
+    // own solve of each island.  This is how a host shows a density preview
+    // and then lets the same run continue instead of starting over
+    // (docs/PREVIEW.md §4.8).
+    RemeshPlanHandler planReady;
 };
 
 enum class RemeshStatus {
@@ -309,6 +339,27 @@ struct QualityReport {
     size_t collapsedIslandCount = 0;
     size_t smallestCollapsedIslandFaces = 0;
     size_t smallestCollapsedIslandTargetQuads = 0;
+    // Since 1.17.  With RemeshParameters::symmetryAxes (0 without): the
+    // planes, the input triangles lying in a plane (dropped), the marked
+    // edges on the dropped sides, the seam vertices, the border arcs pulled
+    // onto a plane (notches: the remeshed part's border cut a corner of the
+    // cross-section) and the deepest in mean edge lengths, inner vertices
+    // that had crossed a plane, faces dropped because they lay in it, seam
+    // vertices moved to straighten the edge paths across, and border edges
+    // left on a plane (holes: the halves did not join there).  The other
+    // counts are of the whole result, except the island, handle and
+    // lost-part counts, which are of the remeshed part.
+    uint32_t symmetryAxes = 0;
+    size_t symmetryInPlaneTriangleCount = 0;
+    size_t symmetryDroppedFeatureEdgeCount = 0;
+    size_t symmetrySeamVertexCount = 0;
+    size_t symmetryNotchCount = 0;
+    double symmetryNotchDepthMax = 0.0;
+    size_t symmetryCrossedVertexCount = 0;
+    size_t symmetryFlatFaceCount = 0;
+    size_t symmetryPinnedCornerCount = 0;
+    size_t symmetryStraightenedVertexCount = 0;
+    size_t symmetryOpenSeamEdgeCount = 0;
     // Wall time of the whole call.
     double seconds = 0.0;
     // Per-step times summed over the islands, in pipeline order.
@@ -338,11 +389,27 @@ struct PlanIsland {
 // takes the values of the nearest one that has them.  Planned, not
 // realised: the run's extraction, retries and rounding move the count and
 // the size by some percent.
+//
+// Since 1.18, `cover`: the meshes the islands were planned on (their
+// isotropic remesh, in input units) with the continuous cover's map of each
+// corner, where one uv unit is one quad of the island's plannedQuads and the
+// quads' edges run along the integer lines of u and v.  The charts of two
+// neighbouring faces differ by a quarter turn and a translation that is not
+// yet an integer (the run rounds it), so lines jump there.  It holds no face
+// of a left-out island or of one whose cover solve failed.
+struct PlanCover {
+    std::vector<float> positions; // 3 per vertex
+    std::vector<uint32_t> triangles; // 3 per face
+    std::vector<float> cornerUvs; // 2 per corner, corner c of face f at 3f + c
+    std::vector<uint32_t> triangleIslands; // per face, the index in RemeshPlan::islands
+};
+
 struct RemeshPlan {
     std::vector<float> vertexEdgeLengths;
     std::vector<uint32_t> vertexIslands;
     std::vector<PlanIsland> islands;
     double plannedQuads = 0.0;
+    PlanCover cover;
 };
 
 struct RemeshResult {

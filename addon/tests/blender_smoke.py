@@ -321,8 +321,51 @@ try:
     source.scale = (1.0, 1.0, 1.0)
     bpy.context.view_layer.update()
 
+    # Use Modifiers (TODO G14). On, a Subdivision goes into the remesh and the
+    # panel lists it; off, the cube's own mesh is read, and so is the data
+    # the result copies. Either way the cube keeps its modifier, no helper
+    # object is left behind and the result has no modifier.
+    bpy.ops.mesh.primitive_cube_add(location=(0.0, -6.0, 0.0))
+    cube = bpy.context.active_object
+    cube.vertex_groups.new(name="Side").add(list(range(8)), 1.0, "REPLACE")
+    cube.modifiers.new("Subdivision", "SUBSURF").levels = 1
+    bpy.context.view_layer.update()
+    objects = len(bpy.data.objects)
+    assert len(addon._mesh_arrays(bpy.context, cube)[1]) == 48
+    bare = addon._mesh_arrays(bpy.context, cube, use_modifiers=False)
+    assert len(bare[1]) == 12 and abs(bare[0]).max() == 1.0, bare[0]
+    assert len(bpy.data.objects) == objects and [m.name for m in cube.modifiers] == ["Subdivision"]
+    assert settings.use_modifiers and "Modifiers applied into the result, none kept on it: Subdivision." in panel_labels()
+    settings.use_modifiers = False
+    assert "Modifiers left out (Use Modifiers off): Subdivision." in panel_labels()
+    # The symmetry check reads the same mesh as the remesh: the bare cube.
+    settings.symmetry_x = True
+    lines, _center = addon._symmetry_lines(bpy.context, cube, settings, bare[0])
+    assert lines and len(bpy.data.objects) == objects, lines
+    assert addon._symmetry_checked[cube.name][3] is False
+    settings.symmetry_x = False
+    plain = worker.remesh(executable, bare[0], bare[1], settings.parameters())
+    assert plain.ok, (plain.status, plain.log)
+    line = addon._modifier_line(cube, settings.use_modifiers)
+    cube_result, cube_report = addon._build_object(bpy.context, cube, plain, bare[2], (),
+                                                   addon._addon_settings(settings), 0, line)
+    addon._keep(bpy.context, cube, cube_result, cube_report, settings, use_modifiers=False)
+    assert cube_report["addon"]["use_modifiers"] is False and cube_report["modifiers"] == line, cube_report
+    assert cube_report["kept"]["vertex_groups"] == 1, cube_report["kept"]
+    side = cube_result.vertex_groups["Side"].index
+    assert all(abs(next(g.weight for g in v.groups if g.group == side) - 1.0) < 1e-3
+               for v in cube_result.data.vertices)
+    assert len(cube_result.modifiers) == 0 and len(bpy.data.objects) == objects + 1
+    warnings_text = " ".join(text for text, _first, _problem in report.warning_lines(cube_report))
+    assert line in warnings_text, warnings_text
+    settings.use_modifiers = True
+    bpy.data.objects.remove(cube_result)
+    bpy.data.objects.remove(cube)
+    bpy.context.view_layer.objects.active = source
+
     # Density preview: the source planned and shown; it follows Target Quads
     # within the plan's range; another setting or a mesh edit takes it down.
+    # (blender_operator.py presses the button itself, and Remesh after it.)
     positions, triangles, smooth, marked, flooded, _guide_edges = addon._mesh_arrays(bpy.context, source, settings.follow_marks)
     planned = worker.remesh(executable, positions, triangles, settings.parameters(), marked_edges=marked, plan=True)
     assert planned.ok and len(planned.plan.edge) == len(positions), (planned.status, planned.message, planned.log)
@@ -333,9 +376,9 @@ try:
     labels = panel_labels()
     assert "quads planned" in labels and "Quad edge" in labels and "1,600 to 2,400" in labels, labels
     settings.target_quads = 2200
-    assert addon._overlay_state() == (2200, True)
+    assert addon._overlay_state() == (2200, True, False)
     settings.target_quads = 1800
-    assert addon._overlay_state() == (1800, True)
+    assert addon._overlay_state() == (1800, True, False)
     settings.target_quads = 4500
     assert addon._overlay_state() is None and "outside the preview" in panel_labels()
     settings.target_quads = 2000
@@ -343,11 +386,42 @@ try:
     settings.adaptivity = 0.7 if adaptivity != 0.7 else 0.3
     assert addon._overlay_state() is None and "Settings changed" in panel_labels()
     settings.adaptivity = adaptivity
-    assert addon._overlay_state() == (2000, True)
+    assert addon._overlay_state() == (2000, True, False)
     mesh.vertices[0].co.x += 0.01
     mesh.update()
     bpy.context.view_layer.update()
-    assert density_module.current() is None, "a mesh edit drops the plan"
+    assert density_module.current() is None, "a mesh edit hides the plan"
+
+    # Symmetry (symmetry.py, --symmetry): a sphere with a Mirror modifier in X
+    # asks for Symmetry X; the button turns it on, the check finds the sides
+    # equal, and the run comes back closed with the halves welded.
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, location=(0.0, 8.0, 0.0))
+    mirrored = bpy.context.active_object
+    import bmesh
+    half = bmesh.new()
+    half.from_mesh(mirrored.data)
+    bmesh.ops.delete(half, geom=[v for v in half.verts if v.co.x < -1e-6], context="VERTS")
+    half.to_mesh(mirrored.data)
+    half.free()
+    mirrored.modifiers.new("Mirror", "MIRROR")  # merge on by default: the whole sphere again
+    bpy.context.view_layer.update()
+    assert addon._object_symmetry(mirrored)[0] == {0}
+    assert not settings.symmetry_axes()
+    hint = addon.symmetry.object_hint(*addon._object_symmetry(mirrored), settings.symmetry_axes())
+    assert hint and "Mirror modifier" in hint, hint
+    assert bpy.ops.object.quadami_symmetry_from_object() == {"FINISHED"} and settings.symmetry_axes() == {0}
+    sym_positions, sym_triangles = addon._mesh_arrays(bpy.context, mirrored)[:2]
+    lines, center = addon._symmetry_lines(bpy.context, mirrored, settings, sym_positions)
+    assert lines == [("Symmetric across X", False)] and tuple(center) == (0.0, 0.0, 0.0), (lines, center)
+    parameters = dict(settings.parameters(), target_quads=1000, symmetry="x",
+                      symmetry_center=addon.symmetry.center_text(center))
+    outcome = worker.remesh(executable, sym_positions, sym_triangles, parameters)
+    assert outcome.ok, (outcome.status, outcome.message, outcome.log)
+    assert outcome.report["symmetry"]["open_seam_edges"] == 0, outcome.report["symmetry"]
+    assert outcome.report["output"]["boundary_edges"] == 0, outcome.report["output"]
+    assert ("Symmetry", "X, welded", False) in addon.report_rows.summary_rows(outcome.report)
+    settings.symmetry_x = False
+    bpy.data.objects.remove(mirrored)
 
     # Guides (guide_tool.py). Draw Guide's modal handler, driven with
     # stand-ins for the viewport: each click picks the next vertex of a ring
