@@ -118,6 +118,12 @@ struct RemeshParameters {
     uint32_t symmetryAxes = 0;
     uint32_t symmetryKeepNegative = 0;
     std::array<double, 3> symmetryCenter { { 0.0, 0.0, 0.0 } };
+    // Since 1.19.  An island whose result lost a part a quad or more in area
+    // (an ear, an eye socket; input farther than a quad from the output) is
+    // parameterized a second time with the cones near the part kept, and
+    // the result that loses less is kept.  Costs most of a second solve of
+    // such an island, nothing where nothing is lost.  Off: one run each.
+    bool keepParts = true;
 };
 
 struct RemeshRequest {
@@ -330,6 +336,10 @@ struct QualityReport {
     // the quads can hold (chain mail, strung beads), remeshed on a closed
     // envelope that fills gaps narrower than about two quads.
     size_t envelopedIslandCount = 0;
+    // Since 1.19.  RemeshParameters::keepParts: islands run a second time
+    // for a lost part, and those of them whose second result was kept.
+    size_t keepPartsRetriedIslandCount = 0;
+    size_t keepPartsKeptIslandCount = 0;
     // Since 1.4.  Input islands that are closed (no boundary or non-manifold
     // edge); those of them whose output has a boundary edge, a non-manifold
     // edge or a non-manifold vertex; and the boundary loops and edges in the
