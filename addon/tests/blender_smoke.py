@@ -210,6 +210,17 @@ try:
     blender_checks.check_quad_count(output, settings.target_quads)
     assert all(polygon.use_smooth for polygon in obj.data.polygons)
     assert obj.parent == rig and obj.users_collection == source.users_collection == (parts,)
+
+    # Show Original: shows the hidden original for baking (still out of
+    # renders), and hides it again; also clears "disabled in viewports".
+    assert source.hide_get() and source.hide_render
+    assert bpy.ops.object.quadami_toggle_original() == {"FINISHED"}
+    assert not source.hide_get() and source.hide_render
+    assert bpy.ops.object.quadami_toggle_original() == {"FINISHED"} and source.hide_get()
+    source.hide_viewport = True
+    assert bpy.ops.object.quadami_toggle_original() == {"FINISHED"}
+    assert not source.hide_viewport and not source.hide_get()
+    source.hide_set(True)
     assert max(abs(a - b) for row_a, row_b in zip(obj.matrix_world, source.matrix_world)
                for a, b in zip(row_a, row_b)) < 1e-5, (obj.matrix_world, source.matrix_world)
     assert addon.REPORT_PROPERTY in obj and final_report["warnings"][-1] == "test warning"

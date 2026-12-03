@@ -1231,6 +1231,34 @@ class OBJECT_OT_set_target_quads(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class OBJECT_OT_toggle_original(bpy.types.Operator):
+    """Show or hide the original this result was made from. Remesh hid it; baking from it needs it shown
+    (a hidden original stops the bake with "No valid selected objects"). Renders still leave it out"""
+    bl_idname = "object." + ID + "_toggle_original"
+    bl_label = "Show Original"
+    bl_options = {"INTERNAL", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        source = _source(context.active_object)
+        return source is not None and source.name in context.view_layer.objects
+
+    def execute(self, context):
+        source = _source(context.active_object)
+        if _original_hidden(source):
+            # Disabled in viewports (the monitor icon) would keep it hidden.
+            source.hide_viewport = False
+            source.hide_set(False)
+        else:
+            source.hide_set(True)
+        _redraw(context)
+        return {"FINISHED"}
+
+
+def _original_hidden(source):
+    return source.hide_viewport or source.hide_get()
+
+
 class OBJECT_OT_keep_quads(bpy.types.Operator):
     """Hide the Raise Target Quads hint for this original until its mesh or the settings change"""
     bl_idname = "object." + ID + "_keep_quads"
@@ -1417,6 +1445,12 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
             is_result = _source(obj) is not None or REPORT_PROPERTY in obj
             if is_result:
                 layout.prop(obj, SOURCE_PROPERTY, text="Source")
+                source = _source(obj)
+                if source is not None:
+                    hidden = _original_hidden(source)
+                    layout.operator(OBJECT_OT_toggle_original.bl_idname,
+                                    text="Show Original" if hidden else "Hide Original",
+                                    icon="HIDE_ON" if hidden else "HIDE_OFF", depress=not hidden)
             warning = None if is_result else _uneven_scale_warning(obj)
             if warning:
                 column = layout.column(align=True)
@@ -1625,6 +1659,7 @@ classes = (
     OBJECT_OT_density_preview_cancel,
     OBJECT_OT_set_target_quads,
     OBJECT_OT_keep_quads,
+    OBJECT_OT_toggle_original,
     OBJECT_OT_copy_report,
     OBJECT_OT_symmetry_from_object,
     OBJECT_OT_symmetry_check,
