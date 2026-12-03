@@ -554,6 +554,8 @@ the usual step with any remesher.
 
 **UV Maps is off by default.** On a textured model the result then gets the original's materials but no UV
 map, so its textures show up wrong (one flat colour or smears). Tick **UV Maps** and run again, or bake.
+When the original's materials read an image texture through its UV map, the panel says so below **Keep from
+Original**, with the **UV Maps** tick in the warning; it goes away once the result has a UV map of its own.
 
 What we measured (6 textured public models and one painted sculpt, Blender 4.5, rendered from 6 sides and
 compared with the original; 5 runs each, all agreeing):

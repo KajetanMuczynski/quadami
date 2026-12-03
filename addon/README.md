@@ -45,6 +45,8 @@ This file is for building and packaging. **Using** the add-on: [docs/USER-GUIDE.
   and, opt-in, UV maps (each result face takes the one UV island under its
   centre; corners from the nearest point of that island). A failure there
   becomes a report warning, never a lost result.
+  While UV Maps is off and the source's materials read image textures through
+  its UV map (`textures.py`), the panel warns, with the UV Maps tick inline.
 - The panel shows the quality report from the worker: status, quads against
   the target, non-quads, holes, handles, non-manifold edges and vertices,
   winding flips, folded faces, input cleanup, empty islands, missing parts,

@@ -221,6 +221,22 @@ try:
     flat, _ = addon._build_object(bpy.context, source, outcome, False)
     assert not any(polygon.use_smooth for polygon in flat.data.polygons)
 
+    # The panel warns while the materials read an image texture through the
+    # UV map and UV Maps is off (textures.py on real node trees).
+    textures = addon.textures
+    assert not textures.needs_uv_warning(source.data, obj.data, True, False)
+    top = source.data.materials[0]
+    top.use_nodes = True
+    image = top.node_tree.nodes.new("ShaderNodeTexImage")
+    image.image = bpy.data.images.new("Smoke", 4, 4)
+    assert textures.needs_uv_warning(source.data, obj.data, True, False)
+    assert not textures.needs_uv_warning(source.data, obj.data, True, True)
+    coordinates = top.node_tree.nodes.new("ShaderNodeTexCoord")
+    top.node_tree.links.new(coordinates.outputs["Generated"], image.inputs["Vector"])
+    assert not textures.needs_uv_warning(source.data, obj.data, True, False)
+    top.node_tree.links.new(coordinates.outputs["UV"], image.inputs["Vector"])
+    assert textures.needs_uv_warning(source.data, obj.data, True, False)
+
     # Keep from Original: everything, UVs included.
     settings.keep_uvs = True
     addon._keep(bpy.context, source, obj, final_report, settings)
