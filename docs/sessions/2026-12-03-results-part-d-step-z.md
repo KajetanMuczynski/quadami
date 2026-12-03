@@ -121,7 +121,7 @@ Z3 with the numbers of stage I: fails on every group (2 solves, 677 of 728 paths
 
 ## Review
 Fresh worker, own code, blade only (scripts `tools/bench/review/2026-12-03-step-z-review/`, logs in the
-workspace; its full report was returned as text and is summarised here, not copied).
+workspace; its full report is `tools/bench/review/2026-12-03-step-z-review/REPORT.md`; summary here).
 - A (cells are the layout): STANDS. Own reader and own layout, 20 of 20 in both arms, 4,215 cells; the author's
   places equal its own on 4,215 of 4,215; five hand-made wrong states caught by both; none found that Z1+Z2 accept.
 - B (valid integer-grid map): STANDS within 3e-14, not exactly. 0 triangles not positive in exact arithmetic;
