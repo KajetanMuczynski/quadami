@@ -171,6 +171,37 @@ def marked_edges(mesh):
     return {kind: values for kind, values in marks.items() if np.any(values > 0)}
 
 
+# Sculpt Mode's face sets: one int per face (Blender 4.0+); a mesh never
+# painted has no such attribute.
+FACE_SET_ATTRIBUTE = ".sculpt_face_set"
+
+
+def face_set_borders(mesh):
+    """Per-edge bools: the edges whose faces carry more than one face set,
+    or None when the mesh has no face sets. Open and loose edges are no
+    borders; a non-manifold edge is one if any two of its faces differ."""
+    attribute = mesh.attributes.get(FACE_SET_ATTRIBUTE)
+    if attribute is None or attribute.domain != "FACE" or not len(mesh.polygons):
+        return None
+    sets = np.empty(len(mesh.polygons), dtype=np.int32)
+    attribute.data.foreach_get("value", sets)
+    sizes = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    loop_edges = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("edge_index", loop_edges)
+    return border_mask(len(mesh.edges), loop_edges, np.repeat(sets, sizes))
+
+
+def border_mask(edge_count, loop_edges, loop_sets):
+    """Per-edge bools: the edges whose loops (face corners, loop_edges their
+    edge indices) carry more than one value of loop_sets."""
+    low = np.full(edge_count, np.iinfo(np.int64).max, dtype=np.int64)
+    high = np.full(edge_count, np.iinfo(np.int64).min, dtype=np.int64)
+    np.minimum.at(low, loop_edges, loop_sets)
+    np.maximum.at(high, loop_edges, loop_sets)
+    return low < high
+
+
 def flooded(edge_count, marked_count):
     """Whether marks on marked_count of a mesh's edge_count edges flood it:
     most edges of a mesh of over 1000, as an FBX or OBJ import marks them,

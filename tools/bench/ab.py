@@ -390,6 +390,9 @@ def run_one(cli, mesh, setname, target, res, k, out, cli_args, work, metrics, jo
             sys.exit(f"{mesh['id']} has no \"sym\" plane in the corpus, but a CLI argument asks for it")
         axis, center = sym_plane(mesh, src)
         cli_args = [arg.replace("{sym_axis}", axis).replace("{sym_center}", repr(center)) for arg in cli_args]
+    # {input_stem}: the mesh's file in the meshes folder without ".obj", for a sidecar file beside it
+    # (make_facesets.py's <name>.borders.obj, read with --guide-edges in both arms of an A/B).
+    cli_args = [arg.replace("{input_stem}", os.path.splitext(src)[0]) for arg in cli_args]
     env = None
     if app:  # the Qt app's headless mode; it has no --resolution
         cmd = [cli, "-i", inp, "-o", os.path.join(d, "out.obj"), "--report", os.path.join(d, "report.txt"),

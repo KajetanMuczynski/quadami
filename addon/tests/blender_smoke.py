@@ -40,6 +40,7 @@ import types
 import addon_utils
 import bmesh
 import bpy
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_checks  # noqa: E402
@@ -71,6 +72,60 @@ def sharp_ring_modifier(obj, z):
     modifier = obj.modifiers.new("Mark Ring Sharp", "NODES")
     modifier.node_group = tree
     return modifier
+
+
+def check_face_set_borders():
+    """Follow Marks > Face Sets (TODO 5.4): the edges between two face sets
+    are sent, through modifiers that keep face attributes, and counted."""
+    # border_mask: open and loose edges are no borders, a non-manifold edge
+    # is one if two of its faces differ.
+    loop_edges = np.array([0, 1, 1, 2, 2, 3, 2, 4])
+    loop_sets = np.array([1, 1, 2, 1, 2, 2, 3, 3])
+    assert addon.transfer.border_mask(6, loop_edges, loop_sets).tolist() == [False, True, True, False, False, False]
+
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, location=(0.0, 0.0, -20.0))
+    sphere = bpy.context.active_object
+    mesh = sphere.data
+    assert addon.transfer.face_set_borders(mesh) is None and "face_set" not in addon._mark_counts(mesh)
+    centers = np.array([p.center for p in mesh.polygons])
+    # Upper half set 2, lower half set 1, and the lower half's x > 0, y > 0
+    # quarter set 3: 32 equator edges plus two 8-edge meridian arcs, with a
+    # corner of three sets at two equator vertices.
+    sets = np.where(centers[:, 2] > 0, 2, np.where((centers[:, 0] > 0) & (centers[:, 1] > 0), 3, 1))
+    mesh.attributes.new(addon.transfer.FACE_SET_ATTRIBUTE, "INT", "FACE").data.foreach_set("value", sets.astype(np.int32))
+    bpy.context.view_layer.update()
+    assert addon._mark_counts(mesh) == {"face_set": 48}, addon._mark_counts(mesh)
+    line = addon._mark_line(sphere, {"SHARP"})
+    assert line and line[0] == "Marked: Face Set borders 48" and not line[1], line
+    # Off by default; on, the borders go out as vertex pairs.
+    assert "FACE_SET" not in getattr(bpy.context.scene, names.ID).follow_marks
+    assert len(addon._mesh_arrays(bpy.context, sphere, {"SHARP"})[3]) == 0
+    assert len(addon._mesh_arrays(bpy.context, sphere, {"FACE_SET"})[3]) == 48
+    # Not copied onto the result as an edge mark.
+    assert "face_set" not in addon.transfer.copied_marks(mesh)
+    # Through a Subdivision Surface modifier (measured in Blender 4.2 and
+    # 5.2: face sets survive it, Mirror, Solidify, Bevel, Multires and
+    # Geometry Nodes, not Remesh) each border edge becomes two.
+    modifier = sphere.modifiers.new("Subdivision", "SUBSURF")
+    modifier.levels = 1
+    bpy.context.view_layer.update()
+    assert len(addon._mesh_arrays(bpy.context, sphere, {"FACE_SET"})[3]) == 96
+    assert len(addon._mesh_arrays(bpy.context, sphere, {"FACE_SET"}, use_modifiers=False)[3]) == 48
+    sphere.modifiers.remove(modifier)
+    # A face set per face floods the mesh: left out, with a warning that
+    # says how to reset them.
+    grid = bpy.data.meshes.new("FaceSetFlood")
+    grid.from_pydata([(x, y, 0.0) for y in range(30) for x in range(30)], [],
+                     [(30 * y + x, 30 * y + x + 1, 30 * y + x + 31, 30 * y + x + 30) for y in range(29) for x in range(29)])
+    grid.attributes.new(addon.transfer.FACE_SET_ATTRIBUTE, "INT", "FACE").data.foreach_set(
+        "value", np.arange(1, len(grid.polygons) + 1, dtype=np.int32))
+    assert addon._flooded_marks(grid, addon._mark_counts(grid), {"SHARP", "FACE_SET"}) == ["FACE_SET"]
+    warning = addon._flood_warning(["FACE_SET"])
+    assert warning.startswith("Follow Marks left out Face Set borders") and addon.FACE_SET_RESET_STEP in warning, warning
+    assert "Edge >" not in warning and "Edge > Clear Sharp" in addon._flood_warning(["SHARP", "FACE_SET"])
+    bpy.data.meshes.remove(grid)
+    bpy.data.objects.remove(sphere)
+    bpy.data.meshes.remove(mesh)
 
 
 installed = "--installed" in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
@@ -169,6 +224,9 @@ try:
     assert "sharp" in addon.transfer.marked_edges(flood) and "sharp" not in addon.transfer.copied_marks(flood)
     assert "sharp" in addon.transfer.copied_marks(mesh)
     bpy.data.meshes.remove(flood)
+    check_face_set_borders()
+    bpy.context.view_layer.objects.active = source
+    source.select_set(True)
 
     # Uneven scale warns (shear from a rotated parent counts too); even scale does not.
     assert addon._uneven_scale_warning(source) is None
