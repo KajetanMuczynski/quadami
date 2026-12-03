@@ -607,3 +607,10 @@ wording wherever it has one and marks every other rule as mine.
   mesh, doubles report 17 flipped triangles as fine and 14 fine ones as flipped, so the sign must be taken exactly
   (we do); the Tutte system in rationals is feasible only for very small meshes (our cells are small: to be
   measured); Progressive Embedding failed for them from some tens of thousands of vertices.
+- Own checks that follow from the signed-graph papers, for after the reset (none run; Kajetan, 12:51: do not ask
+  a mathematician to confirm a published theorem): (1) compute the Graver and Hilbert bases of a few small
+  T-mesh matrices and compare with my reading of theorem 3.1 (entries in {0, +-1, +-2}; non-negative elements =
+  strips; mixed elements turn back inside a cell); (2) per solve, is the signed graph balanced (no odd-signed
+  closed walk; by proposition 3.3 the rank is then |V| - 1)? If balanced, the matrix is a digraph's and +-strips
+  are the whole Graver basis; my guess is that imbalance comes from cones; (3) the pair-move test of stage II,
+  now better put as: search for an improving even-signed closed walk with turn-backs (in the signed double cover).
