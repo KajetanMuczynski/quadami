@@ -38,6 +38,7 @@ import sys
 import types
 
 import addon_utils
+import bmesh
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -321,6 +322,36 @@ try:
     assert "scaled unevenly" in panel_labels()
     source.scale = (1.0, 1.0, 1.0)
     bpy.context.view_layer.update()
+
+    # Too few quads for the handles (handles.py, TODO 2.34): a grid with
+    # holes is an open sheet (holes in a sheet need no quads), and with a
+    # Solidify modifier a plate with one handle per hole.
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=12, y_subdivisions=12, location=(0.0, -12.0, 0.0))
+    plate = bpy.context.active_object
+    sheet = bmesh.new()
+    sheet.from_mesh(plate.data)
+    sheet.faces.ensure_lookup_table()
+    step = math.sqrt(sheet.faces[0].calc_area())
+    holes = [f for f in sheet.faces
+             if all(round((c + 1.0) / step - 0.5) % 2 == 1 for c in f.calc_center_median()[:2])
+             and max(abs(c) for c in f.calc_center_median()[:2]) < 1.0 - 1.5 * step]
+    bmesh.ops.delete(sheet, geom=holes, context="FACES_ONLY")
+    sheet.to_mesh(plate.data)
+    sheet.free()
+    settings.use_modifiers = True
+    settings.target_quads = 10
+    assert "close over" not in panel_labels()
+    plate.modifiers.new("Solidify", "SOLIDIFY").thickness = 0.1
+    bpy.context.view_layer.update()
+    islands = addon._handle_islands(bpy.context, plate, True)
+    assert list(islands.chi) == [2 * len(holes) - 2], (list(islands.chi), len(holes))
+    labels = panel_labels()
+    assert "below %s quads" % format(10 * (2 * len(holes) - 2), ",") in labels, labels
+    settings.target_quads = 10 * (2 * len(holes) - 2)
+    assert "close over" not in panel_labels()
+    settings.target_quads = 2000
+    bpy.data.objects.remove(plate)
+    bpy.context.view_layer.objects.active = source
 
     # Use Modifiers (TODO G14). On, a Subdivision goes into the remesh and the
     # panel lists it; off, the cube's own mesh is read, and so is the data
