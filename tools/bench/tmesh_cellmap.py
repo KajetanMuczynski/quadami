@@ -162,6 +162,10 @@ class CellMaps:
                         self.count["border vertices placed twice differently"] += 1
                     fixed[c] = p
                     on_side[c].add(side)
+        self.finish(cell, component, fixed, on_side, width, height)
+
+    def finish(self, cell, component, fixed, on_side, width, height):
+        """The inside of one cell, its border classes already placed (fixed) on the sides they lie on."""
         # The cell's triangles in classes, with their reference corners and the classes' surface points.
         local, reference, vertex_of, place3 = [], [], {}, {}
         for i in self.members[component]:

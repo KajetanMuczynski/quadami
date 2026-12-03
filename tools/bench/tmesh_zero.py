@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Quadami contributors
 """Step Z of part D, as a reference in Python (research, TODO 5.7).
 
-    tmesh_zero.py RUN_DIR SET [--arm split|snap|mix10] [--runs] [--limit N] [--only NAME]
+    tmesh_zero.py RUN_DIR SET [--arm split|snap|mix10] [--map] [--runs] [--limit N] [--only NAME]
 
 The quantizer's final numbers give some cells a size of zero and some edges a length of zero. Step Z
 hands every triangle of the embedded mesh (tmesh_embed.py) to a cell of positive size, so that the
@@ -954,6 +954,70 @@ def z2(zero, dump, reading):
     return +bad
 
 
+class ZeroMaps(C.CellMaps):
+    """Step T after step Z: every positive cell, as step Z left it, mapped onto its rectangle. The border
+    is placed from the reading (the nodes at their whole-number places, the vertices between two nodes in
+    proportion to their distance along the stretch); the inside is tmesh_cellmap's (P4, Tutte)."""
+
+    def __init__(self, zero, unit):
+        self.g, self.pos, self.tris, self.tuv = {"unit": unit}, zero.pos, zero.tris, zero.tuv
+        self.count, self.smallest, self.out = collections.Counter(), math.inf, []
+        self.directed = {}
+        corner, part = Union(), Union()
+        for i, t in enumerate(self.tris):
+            for k in range(3):
+                self.directed[(t[k], t[(k + 1) % 3])] = (i, k)
+        for (a, b), (i, k) in self.directed.items():
+            if frozenset((a, b)) not in zero.wall:
+                j, kj = self.directed[(b, a)]
+                part.join(i, j)
+                corner.join(3 * i + k, 3 * j + (kj + 1) % 3)
+                corner.join(3 * i + (k + 1) % 3, 3 * j + kj)
+        self.find, self.cfind = corner.find, part.find
+        self.members = collections.defaultdict(list)
+        for i in range(len(self.tris)):
+            self.members[part.find(i)].append(i)
+
+    def run(self, reading):
+        for cell, (cyc, at, places, w, h) in sorted(reading.items()):
+            n, around = len(at), 2 * (w + h)
+            fixed, on_side = {}, collections.defaultdict(set)
+            for k in range(n):
+                edges, i = [], at[k]
+                while True:
+                    edges.append(cyc[i])
+                    i = (i + 1) % len(cyc)
+                    if i == at[(k + 1) % n]:
+                        break
+                units = (places[(k + 1) % n] - places[k]) % around or around
+                side, start = 0, places[k]
+                for length in (w, h, w, h):
+                    if start < length:
+                        break
+                    start -= length
+                    side += 1
+                steps3 = [E.norm(E.v3(self.pos[a], self.pos[b])) for a, b in edges]
+                if min(steps3) <= 0.0:
+                    self.count["border chains with a step of length 0 (spaced evenly)"] += 1
+                    steps3 = [1.0] * len(edges)
+                whole, done = sum(steps3), 0.0
+                for (a, b), step in zip(edges, steps3):
+                    i, c = self.directed[(a, b)]
+                    s0 = start + units * done / whole
+                    done += step
+                    s1 = start + units * done / whole
+                    for corner, s in ((3 * i + c, s0), (3 * i + (c + 1) % 3, s1)):
+                        key = self.find(corner)
+                        p = [(s, 0.0), (float(w), s), (w - s, float(h)), (0.0, h - s)][side]
+                        if key in fixed and (abs(fixed[key][0] - p[0]) > 1e-9 or abs(fixed[key][1] - p[1]) > 1e-9):
+                            self.count["border vertices placed twice differently"] += 1
+                        fixed[key] = p
+                        on_side[key].add(side)
+            component = self.cfind(self.directed[cyc[0]][0])
+            self.finish(cell, component, fixed, on_side, float(w), float(h))
+        return self
+
+
 def embeddings(g, arm):
     mesh = E.Split(g).build()
     if arm == "split":
@@ -968,7 +1032,8 @@ def main(argv):
     limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
     only = argv[argv.index("--only") + 1] if "--only" in argv else None
     total, stuck, z1_bad, z2_bad = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
-    solves = with_zero = z1_good = z2_good = z2_tested = 0
+    solves = with_zero = z1_good = z2_good = z2_tested = t1_good = t1_tested = 0
+    mapped, smallest = collections.Counter(), math.inf
     for name, index, record in E.records(run_dir, set_name):
         if not record.get("tq_dump") or (limit is not None and solves >= limit) or (only and only not in f"{name}#{index}"):
             continue
@@ -994,6 +1059,17 @@ def main(argv):
             z2_tested += whole
             z2_good += whole and not bad2
             line += f"Z1 {'holds' if not bad1 else dict(bad1)}; Z2 {('holds' if not bad2 else dict(bad2)) if whole else 'not tested'}"
+            if "--map" in argv and whole:
+                maps = ZeroMaps(zero, g["unit"]).run(reading)
+                mapped.update(maps.count)
+                wanted = record.get("tq_implied_quads")
+                same = wanted is None or int(round(wanted)) == maps.count["quads"]
+                good = maps.count["triangles not positive"] == 0 and maps.count["cells mapped"] == len(reading) and same
+                t1_good += good
+                t1_tested += 1
+                smallest = min(smallest, maps.smallest)
+                mapped["solves whose quads differ from the quantizer's"] += not same
+                line += f"; T1 {'holds' if good else 'FAILS'} {dict(maps.count)} smallest area {maps.smallest:.3g}"
         if "--runs" in argv:
             print(line + f" {dict(zero.count)}", flush=True)
     print(f"\n{run_dir}/{set_name}, arm {arm}: {solves} quantized solves, {with_zero} with a zero cell")
@@ -1001,6 +1077,9 @@ def main(argv):
     print(f"  Z1 holds on {z1_good} of {solves}; failures by clause {dict(z1_bad)}")
     print(f"  Z2 holds on {z2_good} of {solves} (tested on {z2_tested}: those where every positive cell could be read); failures by clause {dict(z2_bad)}")
     print(f"  {dict(total)}")
+    if "--map" in argv:
+        print(f"  T1 (final numbers) holds on {t1_good} of {solves} (mapped: {t1_tested}); smallest area {smallest:.3g} cells")
+        print(f"    {dict(mapped)}")
 
 
 if __name__ == "__main__":
