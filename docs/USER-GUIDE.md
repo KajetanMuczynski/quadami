@@ -210,7 +210,11 @@ To see the new wireframe: **Tab** into Edit Mode (Tab again to leave), or the **
 the viewport header > tick **Wireframe** *(from memory, check)*.
 
 **Modifiers count.** The add-on remeshes the model *as you see it*, with its modifiers (Subdivision
-Surface, Solidify, Mirror ...) at their **viewport** level. You do not need to apply them first.
+Surface, Solidify, Mirror ...) at their **viewport** level. You do not need to apply them first. The
+result has no modifiers: a Mirror comes out as both halves, a Subdivision Surface as the smooth
+surface. When the object has modifiers, the panel lists them under **Use Modifiers**. Untick it to
+remesh the object's own mesh without them (say, the cube under a Subdivision Surface); to leave out
+only some, turn off their viewport display (the monitor icon in the modifier's header) and remesh.
 
 **Undo:** **Ctrl+Z** once should remove the result *(not tried in a real Blender window yet)*. The
 original is still in the file either way.
@@ -228,6 +232,7 @@ defaults and change one thing at a time.
 | **Adaptivity** | 0.5 | 0: all quads the same size. 1: smaller quads where the surface curves strongly, bigger on flat parts. | 0 gives the fewest folded quads; 1 gives about twice as many. Use 0 for even topology (e.g. to sculpt further on it). It does **not** move quads onto thin parts. |
 | **Sharp Edge** | 90° | Edges where the surface bends more than this angle are treated as creases: the quads follow them, but they come out slightly rounded ([§7](#7-sculpts-what-works-and-what-struggles)). An edge of exactly this angle counts (to within 0.1°), so the 90° edges of Blender's cube and cylinder are creases at the default. Marked edges are only used with **Follow Marks**. | Lower (e.g. 60°) for hard-surface models with bevels you want to keep, but it makes about twice as many triangles and other non-quads. Raise to 180° for soft organic sculpts, so nothing is treated as a crease. Tested quality numbers are for 90°. |
 | **Follow Marks** | Sharp | Edges with a ticked mark (Sharp, Crease, Seam) keep a row of quad edges along them, whatever their angle, also on smooth parts (a design line, a sphere's equator). The line under it counts the marks on the active object; after a remesh the panel says how many marked edges were followed. | For hard-surface models where you marked the edges to keep. On Blender's cube, cylinder, cone and bevelled boxes, a quad edge then follows 75–99 % of the marked length at 5,000 quads instead of 7–91 % (at 1,000 a cone's rim is still rounded off). Untick it and remesh again when you don't want the quads along your marks. When more than half of a mesh's edges (over 1,000 of them) carry a mark, as after many FBX or OBJ imports, that mark is left out with a warning. Marks that cross other creases at an angle or each other in many short lines can fold the quads; such a part is remeshed without its marks, and a warning says so. |
+| **Use Modifiers** | On | Shown only when the object has modifiers on show in the viewport, with their names. On: they are applied into the remesh, and the result has none of them. Off: the object's own mesh is remeshed without them, and the data the result copies (materials, groups, UVs) comes from that mesh too. | Off when a Subdivision Surface or Mirror should not shape the result, or when guides were drawn under a modifier that changes the edges (the add-on leaves such guides out). To leave out one modifier only, turn off its viewport display instead. |
 | Advanced > **Resolution** | Quality | Quality solves on a finer mesh: cleaner quads, fewer flipped ones. Fast is quicker and rougher. | Fast to try settings quickly (Quality takes about twice as long), Quality for the result you keep. Quad size is about the same, but a Quality run puts its poles and edge loops elsewhere. |
 | Advanced > **Anisotropy** | 1 | Lets quads stretch along the direction the surface curves least, like long quads on a cylinder (up to about 2.3 : 1). | 0 for square quads everywhere; the result then follows the shape 25–35 % less closely. Hardly changes anything else. |
 | Advanced > **Edge Scaling** | 1 | Multiplies the quad size; 2 gives about a quarter of the quads. | Leave at 1 and use Target Quads instead; it is the same thing, less clearly. |
@@ -298,7 +303,7 @@ Known limits (0.3 preview):
   guide loops come out fully closed; on a real head sculpt none did yet: the loops follow most of each guide but
   are broken by 1 to 6 poles. The work continues.
 - Draw guides on the model you remesh, not through modifiers that change its edges (the add-on warns and leaves the
-  guides out then; apply the modifiers first). Subdivision Surface and Mirror pass the guides on (checked in Blender 5.2).
+  guides out then; untick **Use Modifiers** or apply the modifiers first). Subdivision Surface and Mirror pass the guides on (checked in Blender 5.2).
 - On a low-poly model the guide follows the model's own edges, so it zigzags where they don't run along it; the
   remesher straightens it, but on coarse models a zigzag larger than a quad stays. Draw more points there.
 - If following the guides would fold the quads of a part, that part is remeshed without them and a warning says so.
