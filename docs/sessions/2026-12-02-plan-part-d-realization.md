@@ -529,3 +529,16 @@ the top-most vertex of that height on the one side to the lowest on the other (b
 that last cut is a stretch of length zero between two nodes and is left to Q5. A critical node on the side not
 kept is the start of a cut like any node and is likewise left to Q5. A strip with one layout point at two of its
 heights is counted as stuck, not read by order.
+
+## Decisions before addendum 10 (Kajetan, 2026-12-03 11:40), no code yet
+- Q6's cost (triangles added by refining a whole region) is parked for last: "now the sole focus is guarantee".
+- A held piece that cannot be kept as a wall: "It should count and go on" (the solve is not stuck; the loss is
+  counted). Consequence to be written into addendum 10: Z1's held clause as worded in addendum 9 then cannot hold
+  on such a solve; it stays reported as failed there, and any reworded line is a new line with a new name.
+- Addendum 10 is to hold, each as an exact rule before code: held pieces of length zero at a strip's end count as
+  critical; heights read in order along the side; walls at a critical node at a strip's end protected; P4 replaced
+  by a split that joins the midpoints of one triangle. Without a rule change: T1's verdict gets its three missing
+  counters; border places computed so that both cells of a wall get the same floats and nodes land on whole numbers.
+- Not known, said to Kajetan: whether these close Z1. Measured only: the held rule on the blade's split arm by
+  the reviewer's trial (17 losses to 1; side effects not tested by Z3 or on other arms). Never run: the tori
+  reading, the rule for a critical node at a strip's end (its cause is inferred), the new P4.
