@@ -200,7 +200,9 @@ original and 4 s from 1.3 million triangles, plus 3 s and 10 s with **UV Maps**.
 **Remesh again, other settings:** with the result selected, change the settings and press **Remesh**.
 It remeshes your **original** again (the panel's **Source** field under the button names it), never the
 quad result, and the new result replaces the old one (the old one is hidden). To remesh the result
-itself instead, clear **Source** with its **X**.
+itself instead, clear **Source** with its **X**. **Show Original** below it shows the hidden original
+(to compare, or to bake from it, [§10](#10-textures-keep-or-bake)); press it again (**Hide Original**) to hide it.
+The original stays out of renders either way.
 
 **Scale evenly, or apply the scale.** The remesher works on the object as if its scale were 1, so an
 object scaled unevenly (say 3 along X, 1 along Y and Z) comes out with quads stretched 3 : 1. The panel
@@ -515,7 +517,7 @@ What it does and does not do:
 | **"Remesher executable not found"** | Preferences > Add-ons > Quadami: the line under *Remesher executable* must say *Using: ...* with a tick. Leave the field empty and reinstall the right zip for your system. |
 | **Build line is red** | Add-on and remesher are from different builds: reinstall the zip. |
 | **macOS refuses to start the remesher** | The program is not notarized by Apple. Untested on a real Mac: in the Terminal, `xattr -dr com.apple.quarantine <add-on folder>` (the folder that holds the `bin/autoremesher-cli` shown after *Using:* in the add-on preferences). |
-| **The result is missing / my model vanished** | The original is hidden, not deleted: Outliner, click its eye icon. The result is `<name>_remesh`. |
+| **The result is missing / my model vanished** | The original is hidden, not deleted: select the result and press **Show Original** in the panel, or click the original's eye icon in the Outliner. The result is `<name>_remesh`. |
 | **"Cannot remesh the original: …"** | Remesh on a result runs on its original, which must be in the scene: not deleted, not disabled in viewports (the monitor icon in the Outliner), not in an excluded collection. Show it, or clear **Source** in the panel to remesh the selected result itself. |
 | **Too few or too many quads** | Within 60–150 % of the target is normal. Thin parts and many small pieces push it around. Adjust Target Quads. |
 | **Folded faces / non-quads in one area** | Look at the input there ([§7](#7-sculpts-what-works-and-what-struggles)): a pleat, a thin part, a narrow groove. Try ±10 % Target Quads; small changes in the count move defects around. |
@@ -584,8 +586,9 @@ step is marked *(from memory, check)*, trust your screen.
    Add a second Image Texture, **New**, name `normal`, tick **32-bit Float**, **OK**, set its **Color Space**
    to **Non-Color**; add **Shift A > Vector > Normal Map**, connect image **Color** to Normal Map **Color** and
    Normal Map **Normal** to the BSDF's **Normal**.
-3. **Show the original.** Quadami hid it. In the **Outliner**, click the original's eye icon. (A hidden
-   original makes the bake stop with *"No valid selected objects"*.)
+3. **Show the original.** Quadami hid it. With the result selected, press **Show Original** in the Quadami
+   panel (or click the original's eye icon in the **Outliner**). (A hidden original makes the bake stop with
+   *"No valid selected objects"*.)
 4. **Select both, the result last.** Click the original, then **Shift**-click the result, so the result is
    active (lighter orange outline).
 5. **Bake settings.** **Properties > Render** tab: **Render Engine: Cycles**. Open the **Bake** panel, tick
@@ -598,7 +601,7 @@ step is marked *(from memory, check)*, trust your screen.
 8. **Save both images.** In the **Image Editor** (bottom left of the Shading workspace) pick each image and use
    **Image > Save As** *(from memory, check)*. Baked images live only in memory until saved: closing Blender
    loses them.
-9. Hide the original again (eye icon). The result now carries its own textures.
+9. Hide the original again (**Hide Original** with the result selected, or the eye icon). The result now carries its own textures.
 
 Other maps (roughness, metallic) bake the same way into one more image node each; we did not test them.
 
@@ -606,7 +609,7 @@ Other maps (roughness, metallic) bake the same way into one more image node each
 
 | What you see | Why | Do this |
 |---|---|---|
-| *"No valid selected objects"* | The original is hidden or not selected. | Step 3 and 4: eye icon on, original selected, result active. |
+| *"No valid selected objects"* | The original is hidden or not selected. | Step 3 and 4: original shown (**Show Original**), original selected, result active. |
 | An error about no active image in the material, or the bake lands in the wrong image *(from memory, check)* | The image node to bake into is not the selected node of the result's material. | Click that image node before **Bake**. |
 | The baked texture is black or patchy | Baking onto the UV map copied with **UV Maps** (instead of a fresh unwrap): many textured models reuse one area of the texture for several parts (mirrored halves, several materials), or lay their UVs outside the image's square. On 2 of 6 test models this baked black or mixed-up colours. | Unwrap the result (step 1) and bake again. |
 | Black or smeared spots on the result | **Extrusion** too small: the rays start under the original's surface. | Double **Extrusion** and bake again. |
