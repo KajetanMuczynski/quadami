@@ -129,6 +129,28 @@ SHORTEST_MARK = 1.0
 MAX_PATH_VISITS = 400
 
 
+def edge_vertices(mesh):
+    """The mesh's edges as vertex pairs (E, 2)."""
+    edges = np.empty(len(mesh.edges) * 2, dtype=np.int32)
+    mesh.edges.foreach_get("vertices", edges)
+    return edges.reshape(-1, 2)
+
+
+def own_marks_mesh(obj, evaluated_mesh):
+    """The mesh that carries the user's own marks and guides: obj's base
+    mesh where the modifiers keep its edges as they are, else the evaluated
+    mesh. Smooth by Angle (Shade Auto Smooth) marks every edge above its
+    angle Sharp on the evaluated mesh: on a model with 284 marked edges that
+    was 1,219 of 5,320, and they were copied onto the result as 1,770 Sharp
+    edges (2026-11-29). A modifier that changes the edges carries a mark or
+    a guide only if it passes edge attributes on."""
+    base = obj.data
+    if (len(base.vertices) == len(evaluated_mesh.vertices) and len(base.edges) == len(evaluated_mesh.edges)
+            and np.array_equal(edge_vertices(base), edge_vertices(evaluated_mesh))):
+        return base
+    return evaluated_mesh
+
+
 def marked_edges(mesh):
     """{kind: per-edge values} for the source's sharp, seam and crease
     marks; 0 is unmarked."""
@@ -245,13 +267,13 @@ def _shortest_path(adjacency, positions, start, goal, line_distance, scale):
 
 def _copy_edge_marks(depsgraph, source, mesh):
     """Sharp, seam and crease marks that do not flood the source
-    (copied_marks): each marked line of the source becomes a connected path
-    of result edges along it. Returns {kind: number of
-    result edges marked}."""
+    (copied_marks of own_marks_mesh, the marks the remesher was sent): each
+    marked line of the source becomes a connected path of result edges
+    along it. Returns {kind: number of result edges marked}."""
     evaluated = source.evaluated_get(depsgraph)
     source_mesh = evaluated.to_mesh()
     try:
-        marks = copied_marks(source_mesh)
+        marks = copied_marks(own_marks_mesh(source, source_mesh))
         if not marks:
             return {}
         source_positions = np.empty(len(source_mesh.vertices) * 3, dtype=np.float64)

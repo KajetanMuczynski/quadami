@@ -330,12 +330,6 @@ ADVANCED_PARAMETERS = ("resolution", "anisotropy", "edge_scaling", "smooth_norma
 KEEP_OPTIONS = ("keep_attributes", "keep_uvs")
 
 
-def _edge_vertices(mesh):
-    edges = np.empty(len(mesh.edges) * 2, dtype=np.int32)
-    mesh.edges.foreach_get("vertices", edges)
-    return edges.reshape(-1, 2)
-
-
 def _marked_pairs(mesh, kinds):
     """Vertex pairs (E, 2) of the mesh's edges that carry any of the marks
     in kinds (follow_marks values)."""
@@ -345,7 +339,7 @@ def _marked_pairs(mesh, kinds):
         values = marks.get(kind.lower())
         if values is not None:
             wanted |= values > 0
-    return _edge_vertices(mesh)[wanted]
+    return transfer.edge_vertices(mesh)[wanted]
 
 
 MARK_NAMES = (("sharp", "Sharp"), ("crease", "Crease"), ("seam", "Seam"))
@@ -455,10 +449,10 @@ def _mesh_arrays(context, obj, follow_marks=(), use_modifiers=True):
     modifiers that change its edges). With use_modifiers off, the mesh
     without the object's modifiers (_read_from)."""
     with _read_from(context, obj, use_modifiers) as read:
-        return _evaluated_arrays(context, read, obj.data, follow_marks)
+        return _evaluated_arrays(context, read, follow_marks)
 
 
-def _evaluated_arrays(context, obj, base, follow_marks):
+def _evaluated_arrays(context, obj, follow_marks):
     depsgraph = context.evaluated_depsgraph_get()
     evaluated = obj.evaluated_get(depsgraph)
     mesh = evaluated.to_mesh()
@@ -472,14 +466,10 @@ def _evaluated_arrays(context, obj, base, follow_marks):
         mesh.polygons.foreach_get("use_smooth", smooth_faces)
         marked = np.empty((0, 2), dtype=np.int32)
         flooded = []
-        # Smooth by Angle (Shade Auto Smooth) marks every edge above its
-        # angle Sharp on the evaluated mesh. Where the modifiers keep the
-        # edges as they are, the user's own marks are the original's. So are
-        # the guides; a modifier that changes the edges carries the guide
-        # attribute only if it passes edge attributes on.
-        same = len(base.vertices) == len(mesh.vertices) and np.array_equal(
-            _edge_vertices(base), _edge_vertices(mesh))
-        source = base if same else mesh
+        # The user's own marks and guides, not the ones Smooth by Angle
+        # adds on the evaluated mesh (transfer.own_marks_mesh); the copy
+        # onto the result reads the same mesh.
+        source = transfer.own_marks_mesh(obj, mesh)
         if follow_marks:
             flooded = _flooded_marks(source, _mark_counts(source), follow_marks)
             marked = _marked_pairs(source, [kind for kind in follow_marks if kind not in flooded])

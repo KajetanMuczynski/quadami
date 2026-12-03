@@ -31,6 +31,7 @@ the same steps it does: read the mesh, run the worker, build the object.
 """
 
 import importlib
+import math
 import os
 import sys
 import types
@@ -40,6 +41,35 @@ import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_checks  # noqa: E402
+
+def sharp_ring_modifier(obj, z):
+    """A Geometry Nodes modifier that marks the edges at height z Sharp and
+    keeps the mesh's edges: what Smooth by Angle does to the edges above its
+    angle, built here so the test needs no asset library."""
+    tree = bpy.data.node_groups.new("Mark Ring Sharp", "GeometryNodeTree")
+    tree.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    group_input = tree.nodes.new("NodeGroupInput")
+    group_output = tree.nodes.new("NodeGroupOutput")
+    position = tree.nodes.new("GeometryNodeInputPosition")
+    split = tree.nodes.new("ShaderNodeSeparateXYZ")
+    at_height = tree.nodes.new("FunctionNodeCompare")
+    at_height.data_type = "FLOAT"
+    at_height.operation = "EQUAL"
+    at_height.inputs[1].default_value = z
+    at_height.inputs["Epsilon"].default_value = 1e-4
+    shade = tree.nodes.new("GeometryNodeSetShadeSmooth")
+    shade.domain = "EDGE"
+    shade.inputs["Shade Smooth"].default_value = False
+    tree.links.new(position.outputs[0], split.inputs[0])
+    tree.links.new(split.outputs["Z"], at_height.inputs[0])
+    tree.links.new(at_height.outputs[0], shade.inputs["Selection"])
+    tree.links.new(group_input.outputs[0], shade.inputs["Geometry"])
+    tree.links.new(shade.outputs[0], group_output.inputs[0])
+    modifier = obj.modifiers.new("Mark Ring Sharp", "NODES")
+    modifier.node_group = tree
+    return modifier
+
 
 installed = "--installed" in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 if installed:
@@ -227,6 +257,26 @@ try:
     for vertex_index in {v for key in seams for v in key}:
         assert abs(result_mesh.vertices[vertex_index].co.z) < 0.1, result_mesh.vertices[vertex_index].co
     assert result_mesh.uv_layers.active.name == "UVMap"
+    # A modifier that marks edges Sharp on the evaluated mesh and keeps the
+    # edges, as Smooth by Angle (Shade Auto Smooth) does: the marks sent to
+    # the remesher and the marks copied onto the result stay the original's
+    # own (a model's 284 marked edges came back as 1,770 Sharp edges).
+    marker = sharp_ring_modifier(source, math.cos(21.0 * math.pi / 64.0))
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = source.evaluated_get(depsgraph)
+    try:
+        evaluated_mesh = evaluated.to_mesh()
+        by_modifier = int((addon.transfer.marked_edges(evaluated_mesh)["sharp"] > 0).sum())
+        assert addon.transfer.own_marks_mesh(source, evaluated_mesh) == mesh
+    finally:
+        evaluated.to_mesh_clear()
+    # The equator's own 128 marks and the 128 of the ring the modifier adds.
+    assert by_modifier == 2 * 128, by_modifier
+    assert len(addon._mesh_arrays(bpy.context, source, {"SHARP"})[3]) == 128
+    assert addon.transfer._copy_edge_marks(depsgraph, source, result_mesh)["sharp"] == kept["sharp"], kept
+    source.modifiers.remove(marker)
+    bpy.context.view_layer.update()
     for label, value, problem in report.summary_rows(final_report):
         print("  %-20s %s%s" % (label, value, "  <-" if problem else ""))
     for text, first, problem in report.warning_lines(final_report):
