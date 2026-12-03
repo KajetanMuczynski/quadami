@@ -620,3 +620,19 @@ He could not answer any of the questions and directed Kajetan to dr Bartosz Nask
 The four questions of the doc "Quadami: rozmowa z prof. Grześkowiakiem" therefore stand open as written (the
 theorem's reach to border edges and multiple edges; the validity condition as extra rows; when +-strips suffice;
 the winding question), as do the three own checks listed above.
+
+## Order for Saturday 2026-12-05 (Kajetan, 2026-12-03 16:35): the checks go first
+1. The three own checks from the signed-graph papers, before anything else: (a) per solve, is the signed graph
+   balanced (no odd-signed closed walk); (b) Graver and Hilbert bases of a few small T-mesh matrices against my
+   reading of theorem 3.1; (c) can a mixed move (a closed walk that turns back inside a cell) improve stage II.
+2. Then the reading (Lyon 2019 sections 5.2.1 and 6 in full, Myles 2014), then addendum 10 before any code.
+
+The two people prof. Grześkowiak named, fields as Kajetan gave them (from another thread's search; NOT checked
+by me, no source opened):
+- dr Bartosz Naskręcki: number theory and arithmetic geometry (elliptic curves, K3 surfaces, Diophantine
+  problems), and topological methods in crystallography. My match: the winding question first (whole-number
+  offsets, the grid's symmetry group, a surface with cone points), then the toric-ideal questions (the theorem's
+  reach, the validity condition as extra rows).
+- dr Wojciech Kowalewski: computer graphics, geometric modelling, simulation. My match: none of the doc's four
+  questions; for him a different, short note on the pipeline's practical side (the per-cell map without a floor
+  in floats, held lines, who works on parametrization). Whether he knows integer-grid maps is not known.
