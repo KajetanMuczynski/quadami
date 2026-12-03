@@ -22,7 +22,8 @@
       "Install": "the Install page (user guide §2) is the full version",
       "Limits and warnings": "the home page's Status and the user guide (§6, §7) cover it",
       "Documentation": "an index of repository files, not of site pages",
-      "Build from source": "the Building page (docs/BUILDING.md) is the full version"
+      "Build from source": "the Building page (docs/BUILDING.md) is the full version",
+      "Workflow": "a note on how the project is developed, kept in the repository README only"
     },
     "docs/USER-GUIDE.md": {}
   },
