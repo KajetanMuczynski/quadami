@@ -6,7 +6,7 @@
   another island) is parameterized again on the same isotropic mesh with no cone pair cancelled within
   3 quad widths of the loss (`SingularitySimplifier::setProtectedPoints`). The retry replaces the first
   result only if it loses at most 3/4 as much, is as faithful and adds no more bad faces than it recovers
-  quads of the request. `RemeshParameters::keepParts` (interface 1.17, on by default), CLI
+  quads of the request. `RemeshParameters::keepParts` (interface 1.19, on by default), CLI
   `--keep-parts on|off`, report and per-island diagnostics, test `keep_parts`. The envelope check and
   the retry share one area sampler.
 - Found:

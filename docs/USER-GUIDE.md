@@ -210,7 +210,11 @@ To see the new wireframe: **Tab** into Edit Mode (Tab again to leave), or the **
 the viewport header > tick **Wireframe** *(from memory, check)*.
 
 **Modifiers count.** The add-on remeshes the model *as you see it*, with its modifiers (Subdivision
-Surface, Solidify, Mirror ...) at their **viewport** level. You do not need to apply them first.
+Surface, Solidify, Mirror ...) at their **viewport** level. You do not need to apply them first. The
+result has no modifiers: a Mirror comes out as both halves, a Subdivision Surface as the smooth
+surface. When the object has modifiers, the panel lists them under **Use Modifiers**. Untick it to
+remesh the object's own mesh without them (say, the cube under a Subdivision Surface); to leave out
+only some, turn off their viewport display (the monitor icon in the modifier's header) and remesh.
 
 **Undo:** **Ctrl+Z** once should remove the result *(not tried in a real Blender window yet)*. The
 original is still in the file either way.
@@ -219,7 +223,7 @@ original is still in the file either way.
 
 ## 4. The settings
 
-The panel shows three settings and **Follow Marks**, then a folded **Advanced** section (click it to open). Start with the
+The panel shows three settings, **Symmetry** ([below](#symmetry-remesh-one-side-and-mirror-it)) and **Follow Marks**, then a folded **Advanced** section (click it to open). Start with the
 defaults and change one thing at a time.
 
 | Setting | Default | What it does | When to change it |
@@ -228,6 +232,7 @@ defaults and change one thing at a time.
 | **Adaptivity** | 0.5 | 0: all quads the same size. 1: smaller quads where the surface curves strongly, bigger on flat parts. | 0 gives the fewest folded quads; 1 gives about twice as many. Use 0 for even topology (e.g. to sculpt further on it). It does **not** move quads onto thin parts. |
 | **Sharp Edge** | 90° | Edges where the surface bends more than this angle are treated as creases: the quads follow them, but they come out slightly rounded ([§7](#7-sculpts-what-works-and-what-struggles)). An edge of exactly this angle counts (to within 0.1°), so the 90° edges of Blender's cube and cylinder are creases at the default. Marked edges are only used with **Follow Marks**. | Lower (e.g. 60°) for hard-surface models with bevels you want to keep, but it makes about twice as many triangles and other non-quads. Raise to 180° for soft organic sculpts, so nothing is treated as a crease. Tested quality numbers are for 90°. |
 | **Follow Marks** | Sharp | Edges with a ticked mark (Sharp, Crease, Seam) keep a row of quad edges along them, whatever their angle, also on smooth parts (a design line, a sphere's equator). The line under it counts the marks on the active object; after a remesh the panel says how many marked edges were followed. | For hard-surface models where you marked the edges to keep. On Blender's cube, cylinder, cone and bevelled boxes, a quad edge then follows 75–99 % of the marked length at 5,000 quads instead of 7–91 % (at 1,000 a cone's rim is still rounded off). Untick it and remesh again when you don't want the quads along your marks. When more than half of a mesh's edges (over 1,000 of them) carry a mark, as after many FBX or OBJ imports, that mark is left out with a warning. Marks that cross other creases at an angle or each other in many short lines can fold the quads; such a part is remeshed without its marks, and a warning says so. |
+| **Use Modifiers** | On | Shown only when the object has modifiers on show in the viewport, with their names. On: they are applied into the remesh, and the result has none of them. Off: the object's own mesh is remeshed without them, and the data the result copies (materials, groups, UVs) comes from that mesh too. | Off when a Subdivision Surface or Mirror should not shape the result, or when guides were drawn under a modifier that changes the edges (the add-on leaves such guides out). To leave out one modifier only, turn off its viewport display instead. |
 | Advanced > **Resolution** | Quality | Quality solves on a finer mesh: cleaner quads, fewer flipped ones. Fast is quicker and rougher. | Fast to try settings quickly (Quality takes about twice as long), Quality for the result you keep. Quad size is about the same, but a Quality run puts its poles and edge loops elsewhere. |
 | Advanced > **Anisotropy** | 1 | Lets quads stretch along the direction the surface curves least, like long quads on a cylinder (up to about 2.3 : 1). | 0 for square quads everywhere; the result then follows the shape 25–35 % less closely. Hardly changes anything else. |
 | Advanced > **Edge Scaling** | 1 | Multiplies the quad size; 2 gives about a quarter of the quads. | Leave at 1 and use Target Quads instead; it is the same thing, less clearly. |
@@ -236,6 +241,38 @@ defaults and change one thing at a time.
 
 Settings other than these defaults work, but the project's quality targets are checked at the defaults,
 so expect a bit more variation.
+
+### Symmetry: remesh one side and mirror it
+
+Under the main settings, **Symmetry X / Y / Z** makes the result exactly symmetric across that plane of the
+object: the add-on cuts the model at the plane, remeshes the kept side at half the Target Quads (a quarter for
+two planes) and mirrors it back. The two halves are welded: the result has no seam hole, and its edge loops
+cross the plane without a kink.
+
+1. Select the model and click **X** (or Y, Z) under **Symmetry**. The planes go through the object's origin, in
+   the object's own axes (as Blender's Mirror modifier does).
+2. **Keep** picks the side that is remeshed and copied: **+** keeps the +X side, **-** the -X side.
+3. Click **Remesh**. Target Quads still counts the whole result.
+
+What to know:
+
+- **The result copies the kept side.** Where the two sides of your model differ (an asymmetric sculpt, a
+  pose, a scar on one cheek), the other side's shape is lost. **Check Symmetry** measures how far the sides
+  differ and says so in the panel; Remesh checks it too and warns above about 3 % of the model's size. The
+  add-on never averages the sides.
+- **Keep matters.** Folds and lost thin parts are copied with the side. On a test head at 10,000 quads,
+  keeping -X gave about 4 folded quads and keeping +X about 19 (without Symmetry: 9); at 3,000 it was the
+  other way round. If the result has folds, try the other side.
+- **Origin.** If the model is symmetric but its origin is not in the middle, the check says where the middle
+  is: turn on **Fit Plane** to cut there, or move the origin (Object > Set Origin).
+- **Mirror modifier.** If the object has a Mirror modifier, or Symmetry X/Y/Z turned on in Sculpt or Edit Mode,
+  the panel offers **Use Object's Symmetry** to turn on the same axes. The modifier itself is still applied
+  before remeshing (the remesher always reads the model as you see it), so without Symmetry the result is only
+  roughly symmetric.
+- It is usually faster than a normal Remesh (about half the time at 8,000-10,000 quads), since only one side is
+  solved.
+- At low Target Quads, a sharp tip that crosses the plane (a nose, a chin) can come out a little blunter
+  than without Symmetry.
 
 ### Guides: edge loops where you want them
 
@@ -266,31 +303,42 @@ Known limits (0.3 preview):
   guide loops come out fully closed; on a real head sculpt none did yet: the loops follow most of each guide but
   are broken by 1 to 6 poles. The work continues.
 - Draw guides on the model you remesh, not through modifiers that change its edges (the add-on warns and leaves the
-  guides out then; apply the modifiers first). Subdivision Surface and Mirror pass the guides on (checked in Blender 5.2).
+  guides out then; untick **Use Modifiers** or apply the modifiers first). Subdivision Surface and Mirror pass the guides on (checked in Blender 5.2).
 - On a low-poly model the guide follows the model's own edges, so it zigzags where they don't run along it; the
   remesher straightens it, but on coarse models a zigzag larger than a quad stays. Draw more points there.
 - If following the guides would fold the quads of a part, that part is remeshed without them and a warning says so.
 
 ### Density Preview: pick Target Quads before you remesh
 
-**Preview Density** (in a box under the main settings) shows how big the quads will be, painted on your
+**Preview Density** (in a box under the main settings) shows how big the quads will be, drawn over your
 model, without remeshing. It plans the run once (a progress bar; Esc cancels), which takes about half as
 long as a Remesh at the same Target Quads. Then:
 
-- Orange parts get smaller quads, blue parts larger ones; the panel says about how many quads are planned
-  and the quad edge length in scene units. **Checker** draws squares about one quad across, so you can see
-  whether a detail (an ear, a finger, a ridge) gets one quad or several.
+- **Grid** draws the lines the quads' edges are planned along, about one quad apart, over the model's own
+  shading, so you can see whether a detail (an ear, a finger, a ridge) gets one quad or several and which
+  way the quads run. Where lines meet in threes and fives (poles) or bend a little, the run still settles
+  the exact loops and poles. The panel says about how many quads are planned
+  and the quad edge length in scene units. **Tint** (off at first) adds a faint orange where the quads
+  come out smaller than the median and blue where larger.
 - Type or drag a new **Target Quads** within ±20 % of the planned count (the panel names the range): the
-  colours and squares follow at once, nothing is recomputed. The preview never changes Target Quads
-  itself, so Remesh uses exactly the count the panel shows.
+  grid follows at once, nothing is recomputed. The preview never changes Target Quads itself, so Remesh
+  uses exactly the count the panel shows.
+- **Remesh goes on from the preview.** The preview is the first half of a real Remesh, which waits. Remesh
+  at the planned Target Quads, with the same settings and mesh, continues it instead of starting over (on
+  a 140k-triangle head at 10,000 quads: the remesher's part takes about 5.6 s instead of 9 s). At another count it starts over;
+  the panel says which will happen. The waiting run is stopped after 15 minutes, when you preview again or
+  load a file.
+- With guides drawn (Draw Guide), the panel says about how many quads go around each guide loop, which
+  decides whether a ring can close.
 - It is a plan, not the result, but a close one: a region's quads usually come out within about 5 % of
   the shown size, about as close as two Remesh runs of the same model are to each other. Small flat parts
   (leaves, flower cards) and flat CAD faces can be 10-30 % off, and at low Target Quads two runs of a
   sculpt can differ by about 10 % anyway. On a low-poly model (a box, a cylinder, a cone) each big face shows
   about its average size: the result's quads still get smaller toward its corners and rims, by up to about
   1.4×. It shows size only, never edge loops or poles.
-- Editing the mesh removes the preview. Changing another setting, or Target Quads more than 20 % away from
-  the planned count, asks you to preview again. Click the button again to hide it.
+- Editing the mesh hides the preview (undo brings it back at once); so does a Remesh. Changing another
+  setting, or Target Quads more than 20 % away from the planned count, asks you to preview again. Click
+  the button again to hide it; showing it again for the same mesh and settings needs no new plan.
 
 **Re-runs of the same mesh are faster.** The first Remesh or Preview of a mesh keeps its cleaned-up copy
 (welded seams, fold check, parts) in a cache file, so the next Remesh or Preview of the same mesh skips

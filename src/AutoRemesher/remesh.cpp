@@ -23,6 +23,7 @@
 #include <AutoRemesher/Remesh>
 #include <AutoRemesher/RemeshPreview>
 #include <AutoRemesher/SurfaceProjector>
+#include <AutoRemesher/Symmetry>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -931,6 +932,22 @@ namespace {
         return out;
     }
 
+    // "x,-y": the planes, a minus where the negative side is kept; "" without.
+    std::string symmetryText(const RemeshParameters& parameters)
+    {
+        std::string text;
+        for (int axis = 0; axis < 3; ++axis) {
+            if (!(parameters.symmetryAxes & (1u << axis)))
+                continue;
+            if (!text.empty())
+                text += ",";
+            if (parameters.symmetryKeepNegative & (1u << axis))
+                text += "-";
+            text += "xyz"[axis];
+        }
+        return text;
+    }
+
     std::string jsonCount(size_t value)
     {
         return std::to_string(value);
@@ -1162,6 +1179,44 @@ static void reportInputCache(const RemeshRequest& request, const ::AutoRemesher:
         report->diagnostics.emplace_back("input_cache_write_failed", 1.0);
 }
 
+// The plan the engine made, its floor warning, into result.
+static void fillPlan(const RemeshRequest& request, const ::AutoRemesher::AutoRemesher& engine, RemeshResult* result)
+{
+    RemeshPlan& plan = result->plan;
+    plan.vertexEdgeLengths = engine.planVertexEdgeLengths();
+    plan.vertexIslands = engine.planVertexIslands();
+    const double scaling = request.parameters.edgeScaling > 0.0 ? request.parameters.edgeScaling : 1.0;
+    for (const auto& island : engine.planIslands()) {
+        PlanIsland out;
+        out.areaShare = island.areaShare;
+        out.floorQuads = island.floorQuads;
+        out.leftOut = island.leftOut;
+        out.plannedQuads = island.leftOut ? 0.0 : island.plannedQuads / (scaling * scaling);
+        plan.plannedQuads += out.plannedQuads;
+        plan.islands.push_back(out);
+    }
+    PlanCover& cover = plan.cover;
+    const auto& covers = engine.planCovers();
+    for (size_t i = 0; i < covers.size(); ++i) {
+        const uint32_t first = (uint32_t)(cover.positions.size() / 3);
+        for (const auto& v : covers[i].vertices) {
+            cover.positions.push_back((float)v.x());
+            cover.positions.push_back((float)v.y());
+            cover.positions.push_back((float)v.z());
+        }
+        for (const auto& t : covers[i].triangles) {
+            for (const size_t v : t)
+                cover.triangles.push_back(first + (uint32_t)v);
+            cover.triangleIslands.push_back((uint32_t)i);
+        }
+        for (const auto& uv : covers[i].cornerUvs) {
+            cover.cornerUvs.push_back((float)uv.x());
+            cover.cornerUvs.push_back((float)uv.y());
+        }
+    }
+    warnAboutFloor(result->report, request.parameters.targetQuadCount);
+}
+
 static RemeshResult runRemesh(const RemeshRequest& request,
     const RemeshCallbacks& callbacks,
     RemeshPreview* preview,
@@ -1174,10 +1229,12 @@ static RemeshResult runRemesh(const RemeshRequest& request,
     report.inputVertexCount = request.positions.size() / 3;
     report.inputTriangleCount = request.triangles.size() / 3;
     report.inputFeatureEdgeCount = request.featureEdges.size() / 2;
+    // The host's wait after the plan (RemeshCallbacks::planReady) is no time of the run.
+    double waited = 0.0;
     const auto finish = [&](RemeshStatus status, const std::string& message) {
         result.status = status;
         result.message = message;
-        report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() - waited;
         return result;
     };
 
@@ -1190,6 +1247,37 @@ static RemeshResult runRemesh(const RemeshRequest& request,
     auto& engine = *enginePointer;
     const RemeshParameters& parameters = request.parameters;
     engine.setKeepPreviewData(nullptr != preview);
+    if (callbacks.planReady) {
+        engine.setPlanReadyHandler([&]() {
+            RemeshResult plan;
+            plan.status = RemeshStatus::Ok;
+            plan.parameters = parameters;
+            plan.report.inputVertexCount = report.inputVertexCount;
+            plan.report.inputTriangleCount = report.inputTriangleCount;
+            plan.report.inputFeatureEdgeCount = report.inputFeatureEdgeCount;
+            plan.report.ignoredFeatureEdgeCount = engine.ignoredMarkedEdgeCount();
+            plan.stageDiagnostics = engine.diagnostics();
+            if (!plan.stageDiagnostics.empty())
+                plan.report.diagnostics = summarizeDiagnostics(plan.stageDiagnostics);
+            reportInputCache(request, engine, *cache, &plan.report);
+            plan.report.islandCount = engine.planIslands().size();
+            fillPlan(request, engine, &plan);
+            plan.report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            return callbacks.planReady(plan);
+        });
+    }
+    // The run's progress, mapped so the plan lands at PlanReadyProgress.
+    RemeshProgressHandler mappedProgress;
+    if (callbacks.planReady && callbacks.progress) {
+        const float planned = engine.planReadyProgress();
+        mappedProgress = [&callbacks, planned](float fraction, const char* step) {
+            const float mapped = fraction <= planned
+                ? PlanReadyProgress * fraction / planned
+                : PlanReadyProgress + (1.0f - PlanReadyProgress) * (fraction - planned) / (1.0f - planned);
+            callbacks.progress(std::min(1.0f, std::max(0.0f, mapped)), step);
+        };
+        engine.setTag(&mappedProgress);
+    }
 
     // Hosts get every outcome as a status: a worker process should report an
     // error, and an exception escaping into a Qt thread would end the app.
@@ -1197,8 +1285,10 @@ static RemeshResult runRemesh(const RemeshRequest& request,
     try {
         completed = engine.remesh();
     } catch (const std::exception& e) {
+        waited = engine.planWaitSeconds();
         return finish(RemeshStatus::Failed, std::string("remeshing failed: ") + e.what());
     }
+    waited = engine.planWaitSeconds();
 
     report.ignoredFeatureEdgeCount = engine.ignoredMarkedEdgeCount();
     const size_t marksDroppedIslands = engine.markedEdgesDroppedIslandCount();
@@ -1453,6 +1543,8 @@ RemeshResult remeshWithPreview(const RemeshRequest& request,
 
 RemeshResult remesh(const RemeshRequest& request, const RemeshCallbacks& callbacks)
 {
+    if (0 != request.parameters.symmetryAxes)
+        return remeshSymmetric(request, callbacks);
     return remeshWithPreview(request, callbacks, nullptr);
 }
 
@@ -1498,21 +1590,7 @@ static RemeshResult runPlan(const RemeshRequest& request, const RemeshCallbacks&
     for (const auto& step : engine.stepTimes())
         report.stepSeconds.emplace_back(step.name, step.microseconds / 1e6);
     report.islandCount = engine.islandCount();
-
-    RemeshPlan& plan = result.plan;
-    plan.vertexEdgeLengths = engine.planVertexEdgeLengths();
-    plan.vertexIslands = engine.planVertexIslands();
-    const double scaling = request.parameters.edgeScaling > 0.0 ? request.parameters.edgeScaling : 1.0;
-    for (const auto& island : engine.planIslands()) {
-        PlanIsland out;
-        out.areaShare = island.areaShare;
-        out.floorQuads = island.floorQuads;
-        out.leftOut = island.leftOut;
-        out.plannedQuads = island.leftOut ? 0.0 : island.plannedQuads / (scaling * scaling);
-        plan.plannedQuads += out.plannedQuads;
-        plan.islands.push_back(out);
-    }
-    warnAboutFloor(report, request.parameters.targetQuadCount);
+    fillPlan(request, engine, &result);
     return finish(RemeshStatus::Ok, std::string());
 }
 
@@ -1547,6 +1625,7 @@ std::string toJson(const RemeshResult& result)
         << ", \"extractor\": " << jsonString(toString(parameters.extractor))
         << ", \"quad_smoothing\": " << jsonString(toString(parameters.quadSmoothing))
         << ", \"lost_parts_reference\": " << parameters.lostPartsReferenceTarget
+        << ", \"symmetry\": " << jsonString(symmetryText(parameters))
         << ", \"keep_parts\": " << (parameters.keepParts ? "true" : "false")
         << "},\n";
     out << "  \"input\": {"
@@ -1590,6 +1669,23 @@ std::string toJson(const RemeshResult& result)
         << ", \"smallest_collapsed_faces\": " << jsonCount(report.smallestCollapsedIslandFaces)
         << ", \"smallest_collapsed_target_quads\": " << jsonCount(report.smallestCollapsedIslandTargetQuads)
         << "},\n";
+    if (0 != report.symmetryAxes) {
+        out << "  \"symmetry\": {"
+            << "\"planes\": " << jsonString(symmetryText(parameters))
+            << ", \"center\": [" << jsonNumber(parameters.symmetryCenter[0]) << ", "
+            << jsonNumber(parameters.symmetryCenter[1]) << ", " << jsonNumber(parameters.symmetryCenter[2]) << "]"
+            << ", \"in_plane_triangles\": " << jsonCount(report.symmetryInPlaneTriangleCount)
+            << ", \"dropped_feature_edges\": " << jsonCount(report.symmetryDroppedFeatureEdgeCount)
+            << ",\n               \"seam_vertices\": " << jsonCount(report.symmetrySeamVertexCount)
+            << ", \"notches\": " << jsonCount(report.symmetryNotchCount)
+            << ", \"notch_depth_max\": " << jsonNumber(report.symmetryNotchDepthMax)
+            << ", \"crossed_vertices\": " << jsonCount(report.symmetryCrossedVertexCount)
+            << ", \"flat_faces\": " << jsonCount(report.symmetryFlatFaceCount)
+            << ",\n               \"pinned_corners\": " << jsonCount(report.symmetryPinnedCornerCount)
+            << ",\n               \"straightened_vertices\": " << jsonCount(report.symmetryStraightenedVertexCount)
+            << ", \"open_seam_edges\": " << jsonCount(report.symmetryOpenSeamEdgeCount)
+            << "},\n";
+    }
     out << "  \"lost_parts\": {"
         << "\"farthest_input_quad_widths\": " << jsonNumber(report.farthestInputQuadWidths)
         << ", \"far_input_vertices\": " << jsonCount(report.farInputVertexCount)
@@ -1630,6 +1726,8 @@ std::string toJson(const RemeshResult& result)
         const RemeshPlan& plan = result.plan;
         out << "  \"plan\": {\"vertices\": " << jsonCount(plan.vertexEdgeLengths.size())
             << ", \"planned_quads\": " << jsonNumber(plan.plannedQuads)
+            << ", \"cover_vertices\": " << jsonCount(plan.cover.positions.size() / 3)
+            << ", \"cover_triangles\": " << jsonCount(plan.cover.triangleIslands.size())
             << ", \"islands\": [";
         for (size_t i = 0; i < plan.islands.size(); ++i) {
             const PlanIsland& island = plan.islands[i];
