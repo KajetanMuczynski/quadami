@@ -589,3 +589,21 @@ wording wherever it has one and marks every other rule as mine.
   inside that cell, re-implemented from the paper. A stronger P4 alone adds no proof.
 - Still not obtained or read: arXiv 1810.02082 (Graver basis of signed-graph matrices), the exact-arithmetic
   embedding paper (TU Berlin), Lyon 2019 section 5.2.1 and Myles 2014 (both have text in /tmp/papers).
+- Huh, Kim, Park, "On toric ideals arising from signed graphs" (arXiv 1810.02082v2, 29 pages, text; figures not
+  seen). Theorem 3.1: the primitive binomials (the paper says these are known to form the Graver basis) of a
+  signed graph's incidence matrix are the even-signed closed walks whose multigraph is built from cycles of
+  length >= 2 glued at single vertices, every vertex in at most two cycles, and whose every split into two closed
+  walks gives two odd-signed walks. A vertex term is "unbalanced" when the two edges there have the same sign at
+  it; the binomial's two sides alternate at unbalanced terms. My reading for our matrix, NOT stated in the paper:
+  entries of Graver elements are in {0, +-1, +-2}; the non-negative ones (the Hilbert basis of the cone) are the
+  walks with no unbalanced term, i.e. strips that cross every cell from a side to the opposite side; the
+  mixed-sign ones are loops of strip pieces with alternating signs that turn back inside a cell, which is more
+  than "one strip minus another". Not covered by the paper: columns with one entry (our border edges) and
+  multiple edges (it assumes a simple graph). Proposition 3.3 gives the rank (|V| - 1 without an odd-signed closed
+  walk, |V| with one).
+- Finnendahl, Bogiokas, Robles Cervantes, Alexa 2023, "Efficient Embeddings in Exact Arithmetic" (17 pages, text).
+  Exact, guaranteed embeddings from Schnyder realizers in integers. Not usable for step T as it is: it needs a
+  border of three vertices and cannot hold border vertices at given places (their section 8). Useful facts: on one
+  mesh, doubles report 17 flipped triangles as fine and 14 fine ones as flipped, so the sign must be taken exactly
+  (we do); the Tutte system in rationals is feasible only for very small meshes (our cells are small: to be
+  measured); Progressive Embedding failed for them from some tens of thousands of vertices.
