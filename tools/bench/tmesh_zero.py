@@ -1,0 +1,995 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Quadami contributors
+"""Step Z of part D, as a reference in Python (research, TODO 5.7).
+
+    tmesh_zero.py RUN_DIR SET [--arm split|snap|mix10] [--runs] [--limit N] [--only NAME]
+
+The quantizer's final numbers give some cells a size of zero and some edges a length of zero. Step Z
+hands every triangle of the embedded mesh (tmesh_embed.py) to a cell of positive size, so that the
+cells' borders on the mesh are the layout the numbers define. Rules Q1-Q7 and lines Z1, Z2 are in
+docs/sessions/2026-12-02-plan-part-d-realization.md (addenda 7 to 9); nothing here is repaired, a
+solve that cannot be done is counted as stuck with its reason.
+
+State (addendum 9): the walls (mesh edges that are cell borders; each with the T-mesh edge it came
+from, or -1 for a cut, and whether it is held), the cell of every triangle, and pins (vertex ->
+point of the layout). Sides, nodes and heights are read from the mesh when needed.
+"""
+import collections
+import heapq
+import json
+import math
+import os
+import sys
+
+import tmesh_cellmap as C
+import tmesh_embed as E
+
+
+class Stuck(Exception):
+    pass
+
+
+class Union:
+    def __init__(self):
+        self.up = {}
+
+    def find(self, a):
+        up = self.up
+        if a not in up:
+            up[a] = a
+            return a
+        root = a
+        while up[root] != root:
+            root = up[root]
+        while up[a] != root:
+            up[a], a = root, up[a]
+        return root
+
+    def join(self, a, b):
+        a, b = self.find(a), self.find(b)
+        if a != b:
+            self.up[a] = b
+
+
+class Side:
+    """One long side of a strip, from its end at height 0 to its end at the top."""
+
+    def __init__(self, vertices, above, up):
+        self.v = vertices          # bottom to top
+        self.above = above         # the border vertex after the top one, in the same direction
+        self.up = up               # True: the border runs upwards along it (the cell is on its left)
+        self.ht = {}               # pinned vertex -> whole height
+        self.edges = {frozenset(e) for e in zip(vertices[:-1], vertices[1:])}
+
+    def over(self, v):
+        i = self.v.index(v)
+        return self.v[i + 1] if i + 1 < len(self.v) else self.above
+
+
+class Zero:
+    def __init__(self, g, pos, tris, tuv, arc_of, node_vertex, dump, which=6):
+        self.pos = [tuple(p) for p in pos]
+        self.tris = [tuple(t) for t in tris]
+        self.tuv = [tuple(t) for t in tuv]
+        self.edges, self.cells = dump["edges"], dump["cells"]
+        self.x = [e[which] for e in self.edges]
+        self.count = collections.Counter()
+        self.directed = {}
+        for i, t in enumerate(self.tris):
+            for k in range(3):
+                self.directed[(t[k], t[(k + 1) % 3])] = i
+        self.wall, self.wdeg = {}, collections.Counter()
+        for e, arc in arc_of.items():
+            self.add_wall(tuple(e), dump["arcs"][arc], bool(g["arcs"][arc][2]))
+        for (a, b) in self.directed:
+            if (b, a) not in self.directed and frozenset((a, b)) not in self.wall:
+                self.count["mesh border edges that are no arc"] += 1
+        self.area_before = self.area()
+        self.held_before = self.held_length()
+        self.layout()
+        self.lat, self.critical = {}, {}
+        for n, node in dump["nodes"].items():
+            v = node_vertex[int(n)]
+            self.lat[v] = self.find(("n", int(n)))
+            if node[0]:
+                self.critical[v] = int(n)
+        self.node_vertex = {int(n): node_vertex[int(n)] for n in dump["nodes"]}
+        paths = C.arc_paths(g, arc_of, node_vertex)
+        self.label = [None] * len(self.tris)
+        for c, steps in enumerate(g["cells"]):
+            for n, (arc, direction, _) in enumerate(steps):
+                p = paths[arc] if direction == 0 else paths[arc][::-1]
+                i = self.directed.get((p[0], p[1]))
+                if i is None:
+                    self.count["cells whose border is not in the mesh"] += 1
+                    break
+                if n == 0:
+                    if self.label[i] is not None:
+                        self.count["cells that share triangles"] += 1
+                    for j in self.component(i):
+                        self.label[j] = c
+                elif self.label[i] != c:
+                    self.count["cells whose arcs are on several regions"] += 1
+        self.count["triangles in no cell"] += sum(x is None for x in self.label)
+
+    # ---- small things
+
+    def area(self):
+        return sum(E.area3(self.pos[a], self.pos[b], self.pos[c]) for a, b, c in self.tris)
+
+    def held_length(self):
+        return sum(self.length(*e) for e, w in self.wall.items() if w[1])
+
+    def length(self, a, b):
+        return E.norm(E.v3(self.pos[a], self.pos[b]))
+
+    def add_wall(self, e, kind, held):
+        self.wall[frozenset(e)] = [kind, held]
+        for v in e:
+            self.wdeg[v] += 1
+
+    def remove_wall(self, e):
+        if self.wall[e][1]:
+            self.count["held walls removed"] += 1
+        del self.wall[e]
+        for v in e:
+            self.wdeg[v] -= 1
+
+    def is_zero(self, e):
+        kind = self.wall[e][0]
+        return kind < 0 or self.x[kind] == 0
+
+    def members(self, c):
+        return [i for i, x in enumerate(self.label) if x == c]
+
+    def component(self, seed):
+        """The triangles reached from one triangle without crossing a wall."""
+        seen, stack = {seed}, [seed]
+        while stack:
+            t = self.tris[stack.pop()]
+            for k in range(3):
+                a, b = t[k], t[(k + 1) % 3]
+                if frozenset((a, b)) not in self.wall:
+                    j = self.directed.get((b, a))
+                    if j is not None and j not in seen:
+                        seen.add(j)
+                        stack.append(j)
+        return seen
+
+    def cycle(self, region):
+        """The border of a region as directed mesh edges, region on the left, and the number of
+        wall sides the region has (equal to the cycle's length for a disc)."""
+        halves = [(i, k) for i in region for k in range(3)
+                  if frozenset((self.tris[i][k], self.tris[i][(k + 1) % 3])) in self.wall]
+        if not halves:
+            raise Stuck("a region without a border")
+        start = min(halves)
+        out, (i, k) = [], start
+        for _ in range(len(halves) + 1):
+            t = self.tris[i]
+            b = t[(k + 1) % 3]
+            out.append((t[k], b))
+            k = (k + 1) % 3
+            turns = 0
+            while frozenset((t[k], t[(k + 1) % 3])) not in self.wall:
+                i = self.directed[(t[(k + 1) % 3], b)]
+                t = self.tris[i]
+                k = t.index(b)
+                turns += 1
+                if turns > 100000:
+                    raise Stuck("a border that does not close")
+            if (i, k) == start:
+                return out, len(halves)
+        raise Stuck("a border that does not close")
+
+    def sector(self, v, toward, ccw):
+        """The vertices joined to v by inner edges, met turning from the wall (v, toward) to the
+        next wall, counter-clockwise or clockwise."""
+        out, x = [], toward
+        for _ in range(100000):
+            if ccw:
+                i = self.directed.get((v, x))
+                if i is None:
+                    break
+                t = self.tris[i]
+                x = t[(t.index(v) + 2) % 3]
+            else:
+                i = self.directed.get((x, v))
+                if i is None:
+                    break
+                t = self.tris[i]
+                x = t[(t.index(v) + 1) % 3]
+            if frozenset((v, x)) in self.wall:
+                break
+            out.append(x)
+        return out
+
+    def fan(self, a, first, ccw):
+        """The walls at a after the wall (a, first), in turning order; and whether the turn came
+        back to it (False: the mesh's border was met)."""
+        out, x = [], first
+        for _ in range(100000):
+            if ccw:
+                i = self.directed.get((a, x))
+                if i is None:
+                    return out, False
+                t = self.tris[i]
+                x = t[(t.index(a) + 2) % 3]
+            else:
+                i = self.directed.get((x, a))
+                if i is None:
+                    return out, False
+                t = self.tris[i]
+                x = t[(t.index(a) + 1) % 3]
+            if x == first:
+                return out, True
+            if frozenset((a, x)) in self.wall:
+                out.append(x)
+        raise Stuck("a fan that does not close")
+
+    # ---- the layout's points, for step Z's own use
+
+    def layout(self):
+        union, x, edges = Union(), self.x, self.edges
+
+        def point(e, t):
+            if t == 0:
+                return ("n", edges[e][0])
+            if t == x[e]:
+                return ("n", edges[e][1])
+            return ("e", e, t)
+
+        for e, edge in enumerate(edges):
+            if x[e] == 0:
+                union.join(("n", edge[0]), ("n", edge[1]))
+        self.sides, self.size = [], []
+        for cell in self.cells:
+            sides = []
+            for side in range(4):
+                points = []
+                for e, j in zip(*cell[side]):
+                    forward = edges[e][0] == j
+                    row = [point(e, k if forward else x[e] - k) for k in range(x[e] + 1)]
+                    if points:
+                        union.join(points[-1], row[0])
+                        points += row[1:]
+                    else:
+                        points = row
+                sides.append(points)
+            w, h = len(sides[0]) - 1, len(sides[1]) - 1
+            if len(sides[2]) - 1 != w or len(sides[3]) - 1 != h:
+                self.count["cells whose opposite sides differ"] += 1
+            elif w == 0 and h > 0:
+                for q in range(h + 1):
+                    union.join(sides[1][q], sides[3][h - q])
+            elif h == 0 and w > 0:
+                for q in range(w + 1):
+                    union.join(sides[0][q], sides[2][w - q])
+            self.sides.append(sides)
+            self.size.append((w, h))
+        self.find = union.find
+
+    # ---- changing the mesh
+
+    def replace(self, i, parts):
+        old = self.tris[i]
+        for k in range(3):
+            del self.directed[(old[k], old[(k + 1) % 3])]
+        for n, (t, uv) in enumerate(parts):
+            if n == 0:
+                j = i
+                self.tris[i], self.tuv[i] = t, uv
+            else:
+                j = len(self.tris)
+                self.tris.append(t)
+                self.tuv.append(uv)
+                self.label.append(self.label[i])
+            for k in range(3):
+                self.directed[(t[k], t[(k + 1) % 3])] = j
+
+    def middle(self, a, b):
+        self.pos.append(tuple((self.pos[a][n] + self.pos[b][n]) / 2 for n in range(3)))
+        return len(self.pos) - 1
+
+    @staticmethod
+    def mid(p, q):
+        return ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+
+    def split_wall(self, a, b):
+        """A wall edge split at its midpoint; both halves are walls of the same kind."""
+        m = self.middle(a, b)
+        for p, q in ((a, b), (b, a)):
+            i = self.directed.get((p, q))
+            if i is None:
+                continue
+            t, uv = self.tris[i], self.tuv[i]
+            k = t.index(p)
+            o, up, uq, uo = t[(k + 2) % 3], uv[k], uv[(k + 1) % 3], uv[(k + 2) % 3]
+            um = self.mid(up, uq)
+            self.replace(i, [((p, m, o), (up, um, uo)), ((m, q, o), (um, uq, uo))])
+        kind, held = self.wall.pop(frozenset((a, b)))
+        self.wall[frozenset((a, m))] = [kind, held]
+        self.wall[frozenset((m, b))] = [kind, held]
+        self.wdeg[m] = 2
+        self.count["wall edges split to make a vertex"] += 1
+        return m
+
+    def refine(self, region):
+        """Q6 (addendum 9): every inner edge of the region split at its midpoint."""
+        mids = {}
+        for i in sorted(region):
+            t = self.tris[i]
+            for k in range(3):
+                e = frozenset((t[k], t[(k + 1) % 3]))
+                if e not in self.wall and e not in mids:
+                    mids[e] = self.middle(t[k], t[(k + 1) % 3])
+        for i in sorted(region):
+            t, uv = self.tris[i], self.tuv[i]
+            m = [mids.get(frozenset((t[k], t[(k + 1) % 3]))) for k in range(3)]
+            um = [self.mid(uv[k], uv[(k + 1) % 3]) for k in range(3)]
+            n = sum(v is not None for v in m)
+            if n == 0:
+                self.pos.append(tuple(sum(self.pos[v][d] for v in t) / 3 for d in range(3)))
+                c = len(self.pos) - 1
+                uc = (sum(p[0] for p in uv) / 3, sum(p[1] for p in uv) / 3)
+                parts = [((t[k], t[(k + 1) % 3], c), (uv[k], uv[(k + 1) % 3], uc)) for k in range(3)]
+            elif n == 3:
+                parts = [((t[0], m[0], m[2]), (uv[0], um[0], um[2])), ((m[0], t[1], m[1]), (um[0], uv[1], um[1])),
+                         ((m[2], m[1], t[2]), (um[2], um[1], uv[2])), ((m[0], m[1], m[2]), (um[0], um[1], um[2]))]
+            elif n == 1:
+                k = [v is not None for v in m].index(True)
+                p, q, o = t[k], t[(k + 1) % 3], t[(k + 2) % 3]
+                parts = [((p, m[k], o), (uv[k], um[k], uv[(k + 2) % 3])), ((m[k], q, o), (um[k], uv[(k + 1) % 3], uv[(k + 2) % 3]))]
+            else:
+                k = [v is None for v in m].index(True)   # the edge p-q is not split; q-o and o-p are
+                k1, k2 = (k + 1) % 3, (k + 2) % 3
+                p, q, o = t[k], t[k1], t[k2]
+                parts = [((m[k1], o, m[k2]), (um[k1], uv[k2], um[k2])), ((p, q, m[k1]), (uv[k], uv[k1], um[k1])),
+                         ((p, m[k1], m[k2]), (uv[k], um[k1], um[k2]))]
+            self.replace(i, parts)
+        self.count["regions refined (Q6)"] += 1
+        self.count["inner edges split by Q6"] += len(mids)
+
+    def path(self, region, starts, ends):
+        """The shortest path over inner edges of the region from a start to an end that touches
+        walls only at its two ends. starts and ends: vertex -> the neighbours it may use."""
+        inner = collections.defaultdict(set)
+        for i in region:
+            t = self.tris[i]
+            for k in range(3):
+                a, b = t[k], t[(k + 1) % 3]
+                if frozenset((a, b)) not in self.wall:
+                    inner[a].add(b)
+                    inner[b].add(a)
+        best, back, heap = {}, {}, []
+
+        def reach(d, v, source):
+            if d < best.get(v, math.inf):
+                best[v], back[v] = d, source
+                heapq.heappush(heap, (d, v))
+
+        for s in sorted(starts):
+            for y in starts[s]:
+                if y in ends:
+                    if s in ends[y]:
+                        reach(self.length(s, y), y, s)
+                elif self.wdeg[y] == 0:
+                    reach(self.length(s, y), y, s)
+        while heap:
+            d, v = heapq.heappop(heap)
+            if d > best[v]:
+                continue
+            if v in ends:
+                out = [v]
+                while out[-1] not in starts:
+                    out.append(back[out[-1]])
+                return out[::-1]
+            for z in inner[v]:
+                if z in ends:
+                    if v in ends[z]:
+                        reach(d + self.length(v, z), z, v)
+                elif self.wdeg[z] == 0:
+                    reach(d + self.length(v, z), z, v)
+        return None
+
+    def search(self, seed_edge, starts, ends):
+        """A path, after one refinement of the region if there is none (Q6). starts and ends are
+        functions, because a refinement changes the neighbours."""
+        for attempt in range(2):
+            region = self.component(self.directed[seed_edge])
+            p = self.path(region, starts(), ends())
+            if p:
+                return p
+            if attempt == 0:
+                self.refine(region)
+        raise Stuck("no path after refinement")
+
+    # ---- zero cells (Q1-Q4)
+
+    def point_cell(self, c, mine):
+        cyc, _ = self.cycle(mine)
+        for a, b in cyc:
+            j = self.directed.get((b, a))
+            if j is not None and self.label[j] != c and not self.wall[frozenset((a, b))][1]:
+                target = self.label[j]
+                break
+        else:
+            raise Stuck("a cell of size zero both ways with no free side")
+        for a, b in cyc:
+            j, e = self.directed.get((b, a)), frozenset((a, b))
+            if j is not None and self.label[j] == target and e in self.wall and not self.wall[e][1]:
+                self.remove_wall(e)
+        for i in mine:
+            self.label[i] = target
+        self.count["cells of size zero both ways handed over (Q4)"] += 1
+
+    def read_strip(self, c, mine):
+        w, h = self.size[c]
+        line = [self.find(p) for p in (self.sides[c][1] if w == 0 else self.sides[c][0])]
+        top = len(line) - 1
+        if len(set(line)) != len(line):
+            raise Stuck("a strip with one layout point at two heights")
+        height = {p: q for q, p in enumerate(line)}
+        cyc, halves = self.cycle(mine)
+        if len(cyc) != halves or len(self.component(mine[0])) != len(mine):
+            raise Stuck("a zero cell that is no disc")
+        n = len(cyc)
+        zero = [self.is_zero(frozenset(e)) for e in cyc]
+        if all(zero) or not any(zero):
+            raise Stuck("a strip whose ends cannot be read")
+        first = next(i for i in range(n) if zero[i] and not zero[i - 1])
+        runs, i = [], first
+        while i < first + n:
+            if zero[i % n]:
+                j = i
+                while zero[(j + 1) % n] and j + 1 < first + n:
+                    j += 1
+                runs.append((i, j))
+                i = j + 1
+            else:
+                i += 1
+
+        def classes(run):
+            vertices = [cyc[k % n][0] for k in range(run[0], run[1] + 1)] + [cyc[run[1] % n][1]]
+            return {self.lat[v] for v in vertices if v in self.lat}
+
+        low = [r for r in runs if line[0] in classes(r)]
+        high = [r for r in runs if line[top] in classes(r)]
+        if len(low) != 1 or len(high) != 1 or low[0] == high[0]:
+            raise Stuck("a strip whose ends cannot be read")
+        low, high = low[0], high[0]
+        up = [cyc[k % n] for k in range(low[1] + 1, high[0] + (n if high[0] <= low[1] else 0))]
+        down = [cyc[k % n] for k in range(high[1] + 1, low[0] + (n if low[0] <= high[1] else 0))]
+        if not up or not down:
+            raise Stuck("a strip whose ends cannot be read")
+        a = Side([e[0] for e in up] + [up[-1][1]], cyc[high[0] % n][1], True)
+        d = Side(([e[0] for e in down] + [down[-1][1]])[::-1], cyc[high[1] % n][0], False)
+        for side in (a, d):
+            if len(set(side.v)) != len(side.v):
+                raise Stuck("a strip side that touches itself")
+            at = 0
+            for i, v in enumerate(side.v):
+                if i == 0 or i == len(side.v) - 1:
+                    q = 0 if i == 0 else top
+                    if v in self.lat and self.lat[v] != line[q]:
+                        raise Stuck("a strip whose heights cannot be read (an end with another pin)")
+                elif v in self.lat:
+                    q = height.get(self.lat[v])
+                    if q is None or q < at:
+                        raise Stuck("a strip whose heights cannot be read (a pin not on its line)")
+                else:
+                    continue
+                side.ht[v], at = q, q
+        return a, d, line
+
+    def held_units(self, side, top):
+        """The units (q, q+1) in which the side has a held wall, and the whole heights inside
+        the side where it has a critical node."""
+        units, nodes, pins = set(), set(), [(i, side.ht[v]) for i, v in enumerate(side.v) if v in side.ht]
+        for i in range(len(side.v) - 1):
+            if self.wall[frozenset((side.v[i], side.v[i + 1]))][1]:
+                lo = max(q for j, q in pins if j <= i)
+                hi = min(q for j, q in pins if j >= i + 1)
+                units.update(range(lo, hi))
+                if lo == hi and 0 < lo < top:
+                    nodes.add(lo)      # a held wall of length zero: critical at its whole height
+        for v in side.v[1:-1]:
+            if v in self.critical:
+                if v not in side.ht:
+                    raise Stuck("a strip whose heights cannot be read (a critical node without a pin)")
+                nodes.add(side.ht[v])
+        return units, nodes
+
+    def spots(self, side, h, floor, whole):
+        """The vertices of a side that a cut at whole height h (or inside the unit above h) may
+        use, above the last cut; an edge is split if there is none. Returns them and whether they
+        are pinned already."""
+        v, ht = side.v, side.ht
+        f = v.index(floor) if floor is not None else 0
+        if whole:
+            at = [x for i, x in enumerate(v) if ht.get(x) == h and i >= f]
+            if at:
+                return at, True
+        lo = max([i for i, x in enumerate(v) if x in ht and (ht[x] < h if whole else ht[x] <= h)] + [f])
+        hi = min(i for i, x in enumerate(v) if x in ht and ht[x] > h and i > lo)
+        free = [v[i] for i in range(lo + 1, hi) if v[i] not in ht]
+        if not free:
+            m = self.split_wall(v[lo], v[lo + 1])
+            side.edges.discard(frozenset((v[lo], v[lo + 1])))
+            side.edges.update((frozenset((v[lo], m)), frozenset((m, v[lo + 1]))))
+            v.insert(lo + 1, m)
+            free = [m]
+        return free, False
+
+    def hand_over(self, c, piece, side):
+        """A piece of a strip goes to the cell behind the side that is not kept there."""
+        behind, gone = set(), []
+        for i in piece:
+            t = self.tris[i]
+            for k in range(3):
+                a, b = t[k], t[(k + 1) % 3]
+                e = frozenset((a, b))
+                if e in side.edges and e in self.wall:
+                    j = self.directed.get((b, a))
+                    behind.add(None if j is None else self.label[j])
+                    gone.append(e)
+        if len(behind) != 1:
+            raise Stuck("a piece of a strip with %d cells behind its side" % len(behind))
+        target = behind.pop()
+        if target is None or target == c:
+            raise Stuck("a strip with itself, or nothing, across its long side")
+        for e in gone:
+            if self.wall[e][1]:
+                raise Stuck("a held wall on the side that is not kept")
+            self.remove_wall(e)
+        for i in piece:
+            self.label[i] = target
+        self.count["triangles handed over from zero cells"] += len(piece)
+        self.count["pieces of strips handed over"] += 1
+
+    def strip(self, c):
+        mine = self.members(c)
+        if not mine:
+            self.count["zero cells without a triangle"] += 1
+            return
+        if self.size[c] == (0, 0):
+            return self.point_cell(c, mine)
+        a, d, line = self.read_strip(c, mine)
+        top = len(line) - 1
+        other = {id(a): d, id(d): a}
+        held_a, nodes_a = self.held_units(a, top)
+        held_d, nodes_d = self.held_units(d, top)
+        if held_a & held_d:
+            raise Stuck("critical on both sides (held walls in one unit)")
+        if nodes_a & nodes_d:
+            raise Stuck("critical on both sides (two critical nodes at one height)")
+        # Q1: the side kept in every unit: the held one, else that of the nearest critical thing.
+        things = [(2 * u + 1, a) for u in held_a] + [(2 * q, a) for q in nodes_a] + \
+                 [(2 * u + 1, d) for u in held_d] + [(2 * q, d) for q in nodes_d]
+        keep = []
+        for u in range(top):
+            if u in held_a or u in held_d:
+                keep.append(a if u in held_a else d)
+                continue
+            da = min([abs(p - 2 * u - 1) for p, s in things if s is a] or [math.inf])
+            dd = min([abs(p - 2 * u - 1) for p, s in things if s is d] or [math.inf])
+            keep.append(a if da <= dd else d)
+        # Q2: the cuts, from the bottom up. (place on the grid, order, kind, ...)
+        events, zone = [], {}
+        for q in range(1, top):
+            below, above = keep[q - 1], keep[q]
+            if below is above:
+                zone[q] = below
+            elif (q - 1) not in (held_a if below is a else held_d):
+                events.append((2 * q - 1, 0, "switch", q - 1, below))
+                zone[q] = above
+            elif q not in (held_a if above is a else held_d):
+                events.append((2 * q + 1, 0, "switch", q, below))
+                zone[q] = below
+            else:
+                events.append((2 * q, 0, "whole switch", q, below))
+                zone[q] = None
+            self.count["switches of the kept side"] += below is not above
+        for side in (a, d):
+            for i, v in enumerate(side.v[1:-1]):
+                if self.wdeg[v] < 3 and v not in self.critical:
+                    continue
+                if v not in side.ht:
+                    raise Stuck("a strip whose heights cannot be read (a node without a pin)")
+                q = side.ht[v]
+                if q == top:
+                    raise Stuck("a node at the top height inside a strip's side")
+                kept = keep[0] if q == 0 else zone[q]
+                if kept is not None and kept is not side:
+                    events.append((2 * q, 1 + i, "cut", v, kept))
+        events.sort(key=lambda e: e[:2])
+        floor = {id(a): None, id(d): None}
+        seed = lambda: (a.v[-2], a.v[-1])
+
+        def neighbours(side, vertices):
+            return {v: self.sector(v, side.over(v), side.up) for v in vertices}
+
+        for place, _, kind, what, below in events:
+            high = other[id(below)]      # the side kept above a switch; for a cut, the side of its node
+            if kind == "cut":
+                q = high.ht[what]
+                to, pinned = self.spots(below, q, floor[id(below)], True)
+                p = self.search(seed(), lambda: neighbours(high, [what]),
+                                lambda: {v: set(x) for v, x in neighbours(below, to).items()})
+                end_low, end_high = p[-1], what
+                if not pinned:
+                    self.lat[end_low] = line[q]
+                    below.ht[end_low] = q
+                self.count["cuts from a node to the kept side"] += 1
+            else:
+                whole = kind == "whole switch"
+                from_, pinned_low = self.spots(below, what, floor[id(below)], whole)
+                to, pinned_high = self.spots(high, what, floor[id(high)], whole)
+                if whole:
+                    if not (pinned_low and pinned_high):
+                        raise Stuck("no room for a switch (held on both sides, no node between)")
+                    from_, to = from_[-1:], to[:1]
+                p = self.search(seed(), lambda: neighbours(below, from_),
+                                lambda: {v: set(x) for v, x in neighbours(high, to).items()})
+                end_low, end_high = p[0], p[-1]
+                self.count["cuts where the kept side changes" + (" at a whole height" if whole else "")] += 1
+            for x, y in zip(p[:-1], p[1:]):
+                self.add_wall((x, y), -1, False)
+            floor[id(below)], floor[id(high)] = end_low, end_high
+            upper = self.component(self.directed[seed()])
+            piece = [i for i in self.members(c) if i not in upper]
+            if not piece:
+                raise Stuck("a cut with nothing below it")
+            self.hand_over(c, piece, high)
+        rest = self.members(c)
+        if len(self.component(rest[0])) != len(rest):
+            raise Stuck("a strip left in several parts")
+        self.hand_over(c, rest, other[id(keep[-1])])
+        self.count["zero strips removed"] += 1
+
+    # ---- stretches of length zero between nodes (Q5)
+
+    def nodes(self):
+        return {v for v, n in self.wdeg.items() if n > 0 and (n != 2 or v in self.critical)}
+
+    def zero_stretch(self):
+        nodes = self.nodes()
+        at = collections.defaultdict(list)
+        for e in self.wall:
+            p, q = tuple(e)
+            at[p].append(q)
+            at[q].append(p)
+        for a in sorted(nodes):
+            for v in sorted(at[a]):
+                if not self.is_zero(frozenset((a, v))):
+                    continue
+                stretch = [a, v]
+                while stretch[-1] not in nodes:
+                    onward = [x for x in at[stretch[-1]] if x != stretch[-2]]
+                    if len(onward) != 1 or not self.is_zero(frozenset((stretch[-1], onward[0]))):
+                        stretch = None
+                        break
+                    stretch.append(onward[0])
+                if stretch:
+                    return stretch
+        return None
+
+    def movable(self, a, first):
+        """How node a can move along its stretch: the walls to carry on the left of the stretch
+        (seen from a) and on the right, each list in the order they are carried; None if it cannot."""
+        if a in self.critical:
+            return None
+        held = lambda u: self.wall[frozenset((a, u))][1]
+        order, closed = self.fan(a, first, True)
+        if closed:
+            fixed = [i for i, u in enumerate(order) if held(u)]
+            if len(fixed) > 1 or not order:
+                return None
+            j = fixed[0] if fixed else (len(order) - 1) // 2
+            return order[:j], order[j + 1:][::-1]
+        back, _ = self.fan(a, first, False)
+        if (order and back) or not (order or back):
+            return None
+        rest = (order or back)[:-1]
+        if any(held(u) for u in rest):
+            return None
+        return (rest, []) if order else ([], rest)
+
+    def carry(self, a, first, b, last, walls, left):
+        for u in walls:
+            if u == b:
+                raise Stuck("a wall beside a zero stretch")
+            seed = (a, first) if left else (first, a)
+            p = self.search(seed, lambda: {u: self.sector(u, a, left)}, lambda: {b: set(self.sector(b, last, not left))})
+            kind = self.wall[frozenset((a, u))][0]
+            for x, y in zip(p[:-1], p[1:]):
+                self.add_wall((x, y), kind, False)
+            sliver = self.component(self.directed[seed])
+            behind = self.directed[(a, u) if left else (u, a)]
+            if behind in sliver:
+                raise Stuck("a moved wall that encloses nothing")
+            for i in sliver:
+                self.label[i] = self.label[behind]
+            self.remove_wall(frozenset((a, u)))
+            self.count["walls carried to another node (Q5)"] += 1
+            self.count["triangles that changed cell with them"] += len(sliver)
+
+    def contract(self, stretch):
+        a, b = stretch[0], stretch[-1]
+        if a == b:
+            raise Stuck("a zero stretch from a node to itself")
+        plan_a, plan_b = self.movable(a, stretch[1]), self.movable(b, stretch[-2])
+        if plan_a is None and plan_b is None:
+            raise Stuck("a zero stretch between two nodes that cannot move")
+        if plan_a is None or (plan_b is not None and (self.wdeg[b], b) < (self.wdeg[a], a)):
+            stretch, a, b, plan_a = stretch[::-1], b, a, plan_b
+        self.carry(a, stretch[1], b, stretch[-2], plan_a[0], True)
+        self.carry(a, stretch[1], b, stretch[-2], plan_a[1], False)
+        self.count["zero stretches contracted"] += 1
+
+    # ---- the whole step
+
+    def run(self):
+        """Returns None, or the reason the solve is stuck."""
+        try:
+            for c in range(len(self.cells)):
+                if 0 in self.size[c]:
+                    self.strip(c)
+            for _ in range(len(self.wall) + 1):
+                stretch = self.zero_stretch()
+                if stretch is None:
+                    return None
+                self.contract(stretch)
+            raise Stuck("zero stretches that do not end")
+        except Stuck as reason:
+            return str(reason)
+
+    # ---- Q7 and line Z1
+
+    def fit(self, perimeter, classes, corners):
+        """Whole-number places on the rectangle's border for a cell's nodes, in their order."""
+        n = len(perimeter)
+        for first in range(n):
+            if perimeter[first] != classes[0]:
+                continue
+            places, at, good = [first], first, True
+            for k in classes[1:]:
+                at = next((q for q in range(at + 1, first + n) if perimeter[q % n] == k), None)
+                if at is None:
+                    good = False
+                    break
+                places.append(at)
+            if good and corners <= {q % n for q in places}:
+                return [q % n for q in places]
+        return None
+
+    def read(self):
+        """Q7: every positive cell's border with its nodes at whole-number places. Returns the
+        reading (cell -> border edges, positions of its nodes in it, their places, W, H) and the
+        failures of line Z1."""
+        bad, out, nodes = collections.Counter(), {}, self.nodes()
+        by = collections.defaultdict(list)
+        for i, c in enumerate(self.label):
+            by[c].append(i)
+        for c, (w, h) in enumerate(self.size):
+            mine = by.get(c, [])
+            if w == 0 or h == 0:
+                bad["zero cells that still have triangles"] += bool(mine)
+                continue
+            if not mine:
+                bad["positive cells without a triangle"] += 1
+                continue
+            region = self.component(mine[0])
+            if len(region) != len(mine):
+                bad["cells in several parts"] += 1
+                continue
+            cyc, halves = self.cycle(mine)
+            corner = Union()
+            inner = 0
+            for i in mine:
+                t = self.tris[i]
+                for k in range(3):
+                    p, q = t[k], t[(k + 1) % 3]
+                    if frozenset((p, q)) not in self.wall:
+                        j = self.directed[(q, p)]
+                        inner += 1
+                        corner.join((i, p), (j, p))
+                        corner.join((i, q), (j, q))
+            vertices = len({corner.find((i, v)) for i in mine for v in self.tris[i]})
+            if len(cyc) != halves or vertices - (inner // 2 + halves) + len(mine) != 1:
+                bad["cells that are no disc"] += 1
+                continue
+            at = [n for n, (p, _) in enumerate(cyc) if p in nodes]
+            if not at or any(cyc[n][0] not in self.lat for n in at):
+                bad["cells with a node that has no pin"] += 1
+                continue
+            sides = self.sides[c]
+            perimeter = [self.find(p) for s in sides for p in s[:-1]]
+            places = self.fit(perimeter, [self.lat[cyc[n][0]] for n in at], {0, w, w + h, 2 * w + h})
+            if places is None:
+                bad["cells whose nodes do not fit their rectangle"] += 1
+                continue
+            out[c] = (cyc, at, places, w, h)
+        bad["triangles in no cell"] += len(by.get(None, []))
+        area = self.area()
+        bad["area changed"] += abs(area - self.area_before) > 1e-9 * self.area_before
+        bad["held walls removed"] += self.count["held walls removed"]
+        bad["held walls' length changed"] += abs(self.held_length() - self.held_before) > 1e-9 * max(self.held_before, 1e-300)
+        bad["critical nodes that are no node now"] += sum(v not in nodes for v in self.critical)
+        return out, +bad
+
+
+# ---- line Z2 (strict form, addendum 8): the reading against the layout of the certificate
+
+def certificate_gluing(dump, x):
+    """The gluing of the first reviewer's certificate, tools/bench/review/2026-12-02-part-c/quadcert.py
+    (its lines 20 to 57, copied without change of meaning so that its union-find can be asked): every
+    cell W x H unit squares, lattice points and unit segments on cell sides glued through the T-mesh
+    edges they lie on. Returns find, point(cell, place), segment(cell, place), the border segments."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "review", "2026-12-02-part-c"))
+    import mycheck
+    edges, cells = dump["edges"], dump["cells"]
+    uf = mycheck.UF()
+
+    def ev(e, t):
+        if t == 0:
+            return ("n", edges[e][0])
+        if t == x[e]:
+            return ("n", edges[e][1])
+        return ("e", e, t)
+
+    for e, edge in enumerate(edges):
+        if x[e] == 0:
+            uf.union(("n", edge[0]), ("n", edge[1]))
+    occ_count = collections.Counter()
+    size = []
+    for c, cell in enumerate(cells):
+        W = sum(x[e] for e in cell[0][0])
+        H = sum(x[e] for e in cell[1][0])
+        size.append((W, H))
+
+        def pt(side, q):
+            return [("c", c, q, 0), ("c", c, W, q), ("c", c, W - q, H), ("c", c, 0, H - q)][side]
+
+        def seg(side, q):
+            return [("h", c, q, 0), ("v", c, W, q), ("h", c, W - q - 1, H), ("v", c, 0, H - q - 1)][side]
+
+        for side in range(4):
+            at = 0
+            for e, j in zip(*cell[side]):
+                occ_count[e] += 1
+                forward = edges[e][0] == j
+                for k in range(x[e] + 1):
+                    uf.union(pt(side, at + k), ev(e, k if forward else x[e] - k))
+                for k in range(x[e]):
+                    uf.union(seg(side, at + k), ("s", e, k if forward else x[e] - k - 1))
+                at += x[e]
+    border = {uf.find(("s", e, t)) for e in range(len(edges)) if occ_count[e] == 1 for t in range(x[e])}
+
+    def where(c, place):
+        W, H = size[c]
+        place %= 2 * (W + H)
+        for side, length in enumerate((W, H, W, H)):
+            if place < length:
+                return side, place
+            place -= length
+
+    def point(c, place):
+        W, H = size[c]
+        side, q = where(c, place)
+        return uf.find([("c", c, q, 0), ("c", c, W, q), ("c", c, W - q, H), ("c", c, 0, H - q)][side])
+
+    def segment(c, place):
+        W, H = size[c]
+        side, q = where(c, place)
+        return uf.find([("h", c, q, 0), ("v", c, W, q), ("h", c, W - q - 1, H), ("v", c, 0, H - q - 1)][side])
+
+    return uf.find, point, segment, border
+
+
+def z2(zero, dump, reading):
+    """Line Z2: (a) every cell's border is its rectangle's, corner for corner; (b) every stretch
+    between two nodes lies, on each of its sides, on the units the layout glues to the units on
+    its other side, unit for unit and in the opposite direction; (c) every critical node is at its
+    own vertex and place. The places tested are those of the reading (they are also the places
+    step T uses); the layout is the certificate's."""
+    find, point, segment, border = certificate_gluing(dump, zero.x)
+    bad = collections.Counter()
+    side_of, node_places = {}, collections.defaultdict(list)
+    for c, (cyc, at, places, w, h) in reading.items():
+        n, around = len(at), 2 * (w + h)
+        steps = [(places[(k + 1) % n] - places[k]) % around or around for k in range(n)]
+        if sum(steps) != around or not {0, w, w + h, 2 * w + h} <= set(places):
+            bad["cells whose border is not their rectangle's"] += 1
+        for k in range(n):
+            node_places[cyc[at[k]][0]].append((c, places[k]))
+            i = at[k]
+            while True:
+                side_of[cyc[i]] = (c, places[k], steps[k])
+                i = (i + 1) % len(cyc)
+                if i == at[(k + 1) % n]:
+                    break
+    seen = set()
+    for e in zero.wall:
+        p, q = tuple(e)
+        one, two = side_of.get((p, q)), side_of.get((q, p))
+        if one is None and two is None:
+            bad["walls on no cell that was read"] += 1
+            continue
+        if (one, two) in seen or (two, one) in seen:
+            continue
+        seen.add((one, two))
+        if one is None or two is None:
+            c, i, n = one or two
+            if (p, q) in zero.directed and (q, p) in zero.directed:
+                bad["stretches with a cell that was not read on one side"] += 1
+            elif any(segment(c, i + u) not in border for u in range(n)):
+                bad["stretches on the mesh's border that are not on the layout's"] += 1
+            continue
+        (c1, i, n1), (c2, j, n2) = one, two
+        if n1 != n2:
+            bad["stretches of different length on their two sides"] += 1
+        elif any(segment(c1, i + u) != segment(c2, j + n1 - 1 - u) for u in range(n1)) \
+                or point(c1, i) != point(c2, j + n1) or point(c1, i + n1) != point(c2, j):
+            bad["stretches not glued as the layout glues them"] += 1
+    for v, n in zero.critical.items():
+        if zero.node_vertex[n] != v or v not in node_places:
+            bad["critical nodes not at their vertex"] += 1
+        elif any(point(c, place) != find(("n", n)) for c, place in node_places[v]):
+            bad["critical nodes not at their place"] += 1
+    for v, where in node_places.items():
+        if len({point(c, place) for c, place in where}) != 1:
+            bad["nodes at different layout points in different cells"] += 1
+    return +bad
+
+
+def embeddings(g, arm):
+    mesh = E.Split(g).build()
+    if arm == "split":
+        return mesh.pos, mesh.tris, mesh.tuv, mesh.arc_of, mesh.node_vertex
+    tris, parent, arc_of, node_vertex, left, refusals, largest = E.snap(mesh, reach=0.10 if arm == "mix10" else None)
+    return mesh.pos, tris, E.snap.tuv, arc_of, node_vertex
+
+
+def main(argv):
+    run_dir, set_name = argv[1], argv[2]
+    arm = argv[argv.index("--arm") + 1] if "--arm" in argv else "split"
+    limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
+    only = argv[argv.index("--only") + 1] if "--only" in argv else None
+    total, stuck, z1_bad, z2_bad = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
+    solves = with_zero = z1_good = z2_good = 0
+    for name, index, record in E.records(run_dir, set_name):
+        if not record.get("tq_dump") or (limit is not None and solves >= limit) or (only and only not in f"{name}#{index}"):
+            continue
+        g, dump = E.parse(record["tgeom"]), json.loads(record["tq_dump"])
+        solves += 1
+        zero = Zero(g, *embeddings(g, arm), dump)
+        before = len(zero.tris)
+        with_zero += any(0 in s for s in zero.size)
+        reason = zero.run()
+        zero.count["triangles added"] += len(zero.tris) - before
+        total.update(zero.count)
+        line = f"{name}#{index} {arm}: "
+        if reason:
+            stuck[reason] += 1
+            line += f"STUCK ({reason})"
+        else:
+            reading, bad1 = zero.read()
+            bad2 = z2(zero, dump, reading) if not bad1 else collections.Counter()
+            z1_bad.update(bad1)
+            z2_bad.update(bad2)
+            z1_good += not bad1
+            z2_good += not bad1 and not bad2
+            line += f"Z1 {'holds' if not bad1 else dict(bad1)}; Z2 {'holds' if not bad1 and not bad2 else ('not tested' if bad1 else dict(bad2))}"
+        if "--runs" in argv:
+            print(line + f" {dict(zero.count)}", flush=True)
+    print(f"\n{run_dir}/{set_name}, arm {arm}: {solves} quantized solves, {with_zero} with a zero cell")
+    print(f"  stuck: {sum(stuck.values())} {dict(stuck)}")
+    print(f"  Z1 holds on {z1_good} of {solves}; failures by clause {dict(z1_bad)}")
+    print(f"  Z2 holds on {z2_good} of {solves}; failures by clause {dict(z2_bad)}")
+    print(f"  {dict(total)}")
+
+
+if __name__ == "__main__":
+    main(sys.argv)

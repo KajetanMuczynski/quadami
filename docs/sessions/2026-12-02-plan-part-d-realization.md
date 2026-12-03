@@ -517,3 +517,15 @@ cells have the same sides (4 of 4 solves).
   places; a pin that is no longer a node is not placed. The places it uses are the assignment Z2 tests.
 Stated now: besides the places named in addendum 7, I expect trouble where a strip's height cannot be read
 after it took triangles (Q3), and with held lines at zero stretches.
+
+### Addendum 9, one change, 2026-12-03, written with the code and before its first run
+Addendum 9 called a solve stuck when a held wall ends on one side of a strip at the height where a held wall
+begins on the other. That is a layout the numbers may well hold (two held lines that meet across a strip), so it
+is handled, not refused. Exact rule as coded: the kept side is decided per unit (a held unit keeps its side; both
+sides held in one unit, or two critical nodes at one height, is stuck; elsewhere the side of the nearest held
+unit or critical node, the first side on a tie or if there is none). Where it changes between two units, the cut
+goes inside the lower unit if that unit is not held, else inside the upper unit if that is not held, else from
+the top-most vertex of that height on the one side to the lowest on the other (both must be pinned, else stuck);
+that last cut is a stretch of length zero between two nodes and is left to Q5. A critical node on the side not
+kept is the start of a cut like any node and is likewise left to Q5. A strip with one layout point at two of its
+heights is counted as stuck, not read by order.
