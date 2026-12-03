@@ -345,7 +345,7 @@ def report(run_folder, meshes, only=None):
                                            else "%d" % sums[arm][key] for arm in ("on", "off")))
                 for key in ("fallback", "unbroken", "loops", "followed", "smooth_cov", "folded", "flipped",
                             "non_quads", "irregular")))
-    json.dump({"%s %s" % k: v for k, v in rows.items()}, open(os.path.join(run_folder, "facesets-report.json"), "w"),
+    json.dump({"%s %s" % k: v for k, v in rows.items()}, open(os.path.join(run_folder, "facesets-report%s.json" % ("-" + "-".join(only) if only else "")), "w"),
               indent=1)
 
 
