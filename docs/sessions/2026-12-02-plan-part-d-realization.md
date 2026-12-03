@@ -614,3 +614,9 @@ wording wherever it has one and marks every other rule as mine.
   closed walk; by proposition 3.3 the rank is then |V| - 1)? If balanced, the matrix is a digraph's and +-strips
   are the whole Graver basis; my guess is that imbalance comes from cones; (3) the pair-move test of stage II,
   now better put as: search for an improving even-signed closed walk with turn-backs (in the signed double cover).
+
+## Talk with prof. Grześkowiak (Kajetan, 2026-12-03 16:33)
+He could not answer any of the questions and directed Kajetan to dr Bartosz Naskręcki and Wojciech Kowalewski.
+The four questions of the doc "Quadami: rozmowa z prof. Grześkowiakiem" therefore stand open as written (the
+theorem's reach to border edges and multiple edges; the validity condition as extra rows; when +-strips suffice;
+the winding question), as do the three own checks listed above.
