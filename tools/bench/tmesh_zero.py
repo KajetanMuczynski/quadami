@@ -80,6 +80,7 @@ class Zero:
             for k in range(3):
                 self.directed[(t[k], t[(k + 1) % 3])] = i
         self.wall, self.wdeg = {}, collections.Counter()
+        self.halved = {}           # a mesh edge that was split -> its midpoint (for line Z3's paths)
         for e, arc in arc_of.items():
             self.add_wall(tuple(e), dump["arcs"][arc], bool(g["arcs"][arc][2]))
         for (a, b) in self.directed:
@@ -290,6 +291,7 @@ class Zero:
 
     def middle(self, a, b):
         self.pos.append(tuple((self.pos[a][n] + self.pos[b][n]) / 2 for n in range(3)))
+        self.halved[(a, b)] = self.halved[(b, a)] = len(self.pos) - 1
         return len(self.pos) - 1
 
     @staticmethod
