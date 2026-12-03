@@ -422,3 +422,44 @@ Lines of step Z (they replace Z1 of addendum 1, which was worded for the paper's
 Reported, no line: strips by kind, cuts, switches, edges split by Q6, Q5 moves, triangles that changed cell.
 Stated now: I expect the first run to fail somewhere in Q2 or Q5 on cells one triangle wide, and Q6 to be
 where the fix rounds go. Anti-ratchet rules as before.
+
+## Addendum 8, 2026-12-03, before any code for step Z: what Z2 proves and what it does not
+Asked (Kajetan): "I am not sure that Z2 is a strict thing that makes your wrong formulation pass unnoticed, can
+you prove it?" I had written that because of Z2 a wrong formulation of mine cannot pass unnoticed. As written
+that is not provable, and part of it is false. No paper was consulted for this addendum; the argument is mine.
+- What can be proven. Let Z1 hold (every triangle in one cell, every cell a disc when cut open along its
+  border, the mesh a manifold) and let Z2 hold in the strict form below. Then the cells on the mesh are the
+  layout: there is a one-to-one map from the layout's rectangles onto the cells that respects every gluing.
+  Sketch: (1) a manifold triangulation glues the cut-open discs only by pairing border pieces two by two (a
+  mesh edge has at most two triangles), and which border points fall on one vertex follows from those pairings
+  (the corners around a vertex form one fan); (2) the layout is the rectangles glued by pairing unit pieces,
+  and for a layout rule V accepts the same holds; (3) Z2 strict says the two pairings are the same pairing, so
+  a map chosen on each paired piece once and used on both of its sides extends over the discs and passes to
+  the glued surfaces. Hence an error of step Z in the combinatorics (a strip given to the wrong side, a stem on
+  the wrong side of a node, two T-joints left apart, a cell that is no disc, a node missing or out of order)
+  breaks Z1 or Z2.
+- Z2, strict form (replaces the wording of addendum 7, which was too weak: "the same neighbour across every
+  unit" cannot tell two stretches apart along which the same two cells meet twice, and that is common around
+  cones and on tori). Read around each cell the pieces of its border between nodes (Q7). There must be one
+  assignment of whole-number places to those nodes, cell by cell, under which (a) every cell's border is its
+  rectangle's, corner for corner, (b) every piece lies, on each of its two sides, on the stretch of the side
+  that the layout glues to the stretch on its other side, unit for unit and in the opposite direction, and
+  (c) every critical node of the T-mesh is at its own vertex and at its own place. Nothing else passes.
+- What Z2 cannot see, in any form: which of several ways the layout lies on the surface. Turn a correct result
+  once around a handle, or once around a ring of cells that encloses cones: every cell is still a disc, every
+  gluing is the same, no cone has moved. Z1 and Z2 hold; the map is valid and winds once more than it should.
+  Step Z cannot do this if it is written as planned, because each of its moves happens inside one disc (one
+  strip, or one cell); but that is a statement about the code under test, not a check of it.
+- Z3, new, measured after step T: for every pair of critical nodes joined by a path of the tree, and for every
+  loop, of the T-mesh as it was traced (before step Z), the final map is carried along that traced path on the
+  surface, and the offset it gives must be the offset the numbers give along the same path. These are the
+  2015 paper's constraints, used as a test. A turn of the kind above changes these offsets in general. I
+  cannot prove that it changes them always, so Z3 is strong evidence against a wrongly wound result, not proof.
+- Who builds the layout for Z2: not step Z's author's own new code, but the first reviewer's `quadcert.py`
+  construction (unit squares glued through the T-mesh edges), which was written apart from mine and agreed
+  with the quantizer on 646 solves. If it and step Z shared a wrong idea of how zero cells glue, Z2 would be
+  blind to it; the test that does not depend on the layout at all is the next point.
+- Validity does not rest on Z2. Whether the final map is a valid integer-grid map (no triangle of area <= 0,
+  a quarter turn and a whole-number shift across every arc, the right angle at every cone and vertex) is tested
+  on the map itself by T1 and by the first reviewer's `gridcheck.py`, whatever step Z did. Z2 adds that it is
+  this layout, Z3 that it lies the right way round.
