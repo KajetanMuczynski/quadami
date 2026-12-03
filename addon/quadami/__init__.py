@@ -36,6 +36,7 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, Po
 
 from . import density
 from . import guide_tool
+from . import handles
 from . import input_cache
 from . import plan_store
 from . import transfer
@@ -1348,6 +1349,7 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
         column.enabled = _job is None
         for name in MAIN_PARAMETERS:
             column.prop(settings, name)
+        _draw_handles_warning(layout, context, settings)
         _draw_symmetry(layout, context, settings)
         _draw_density(layout, context, settings, _text_room(context))
         # The label on its own line: beside the three toggles the sidebar
@@ -1459,6 +1461,62 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
 def _wrapped(column, text, icon, room):
     for i, part in enumerate(report_rows.wrap(text, room.panel - room.icon - room.pad, room.measure)):
         column.label(text=part, icon=icon if 0 == i else "BLANK1")
+
+
+# The last mesh _handle_islands() read: (key, handles.Islands).
+_handles_checked = [None, None]
+
+
+def _handle_islands(context, obj, use_modifiers):
+    """handles.Islands of the mesh Remesh would read from obj, kept until its
+    counts or modifiers change (moving vertices only shifts the area shares a
+    little)."""
+    mesh = obj.data
+    if use_modifiers and _viewport_modifiers(obj):
+        try:
+            mesh = obj.evaluated_get(context.evaluated_depsgraph_get()).data
+        except (AttributeError, RuntimeError):
+            pass
+    key = (obj.name, use_modifiers, tuple(_viewport_modifiers(obj)) if use_modifiers else (),
+           len(mesh.vertices), len(mesh.edges), len(mesh.polygons), len(mesh.loops))
+    if _handles_checked[0] == key:
+        return _handles_checked[1]
+    edges = np.empty(2 * len(mesh.edges), dtype=np.int32)
+    mesh.edges.foreach_get("vertices", edges)
+    loop_edges = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("edge_index", loop_edges)
+    loop_vertices = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("vertex_index", loop_vertices)
+    starts = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("loop_start", starts)
+    areas = np.empty(len(mesh.polygons), dtype=np.float64)
+    mesh.polygons.foreach_get("area", areas)
+    islands = handles.Islands(len(mesh.vertices), edges.reshape(-1, 2),
+                              np.bincount(loop_edges, minlength=len(mesh.edges)), loop_vertices[starts], areas)
+    _handles_checked[:] = [key, islands]
+    return islands
+
+
+def _draw_handles_warning(layout, context, settings):
+    """A warning under Target Quads when it is too low for the mesh's handles
+    (handles.py), with a button that sets the count it needs."""
+    obj = context.active_object
+    if obj is None or obj.type != "MESH" or context.mode != "OBJECT":
+        return
+    target = _source(obj) or obj
+    islands = _handle_islands(context, target, settings.use_modifiers)
+    text = handles.warning_text(islands, settings.target_quads, settings.edge_scaling)
+    if not text:
+        return
+    room = _text_room(context)
+    column = layout.column(align=True)
+    column.alert = True
+    _wrapped(column, text, "ERROR", room)
+    row = layout.row(align=True)
+    row.enabled = _job is None
+    needed = handles.needed_quads(islands, settings.edge_scaling)[0]
+    operator = row.operator(OBJECT_OT_set_target_quads.bl_idname, text="Set %s" % format(needed, ","))
+    operator.target = min(needed, worker.MAXIMUM_TARGET_QUADS)
 
 
 def _draw_texture_warning(layout, context, settings):

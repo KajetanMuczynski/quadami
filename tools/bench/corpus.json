@@ -15,7 +15,8 @@
   "usage": {"targets": [1000, 5000], "resolutions": ["quality"]},
   "marked": {"targets": [1000, 5000], "resolutions": ["quality"]},
   "guides": {"targets": [1000, 3000], "resolutions": ["quality"]},
-  "symmetry": {"targets": [2000, 8000], "resolutions": ["quality"]}
+  "symmetry": {"targets": [2000, 8000], "resolutions": ["quality"]},
+  "handles": {"targets": [], "resolutions": ["quality"]}
  },
  "meshes": [
   {"id": "spot", "file": "downloads/spot.obj", "category": "organic, clean, genus 0"},
@@ -179,6 +180,15 @@
   {"id": "koala", "file": "downloads/koala.obj", "set": "symmetry", "sym": ["x", 0.0], "category": "symmetry: symmetric sculpt"},
   {"id": "csg_bracket", "file": "synthetic/csg_bracket.obj", "set": "symmetry", "sym": ["x", 0.0], "category": "symmetry: CAD part, plane through holes and boss"},
   {"id": "blob_sym", "file": "synthetic/blob_sym.obj", "set": "symmetry", "sym": ["x", 0.0], "category": "symmetry: exactly symmetric control"},
-  {"id": "ext_skull", "file": "external/ext_skull.obj", "set": "symmetry", "sym": ["x", "auto"], "category": "symmetry: off-centre plane (x = -0.051), genus > 0"}
+  {"id": "ext_skull", "file": "external/ext_skull.obj", "set": "symmetry", "sym": ["x", "auto"], "category": "symmetry: off-centre plane (x = -0.051), genus > 0"},
+  {"id": "plate2close_d06", "file": "synthetic/plate2close_d06.obj", "set": "handles", "category": "handles: main island |chi| = 2; target T asks for T x |chi| quads (handles_targets.json)"},
+  {"id": "plate3_d30", "file": "synthetic/plate3_d30.obj", "set": "handles", "category": "handles: main island |chi| = 16; target T asks for T x |chi| quads (handles_targets.json)"},
+  {"id": "plate5_d06", "file": "synthetic/plate5_d06.obj", "set": "handles", "category": "handles: main island |chi| = 48; target T asks for T x |chi| quads (handles_targets.json)"},
+  {"id": "plate5_d15", "file": "synthetic/plate5_d15.obj", "set": "handles", "category": "handles: main island |chi| = 48; target T asks for T x |chi| quads (handles_targets.json)"},
+  {"id": "plate8_d06", "file": "synthetic/plate8_d06.obj", "set": "handles", "category": "handles: main island |chi| = 126; target T asks for T x |chi| quads (handles_targets.json)"},
+  {"id": "ext_boot", "file": "external/ext_boot.obj", "set": "handles", "category": "handles: main island |chi| = 22; target T asks for T x |chi| quads (handles_targets.json)"},
+  {"id": "ext_violin", "file": "external/ext_violin.obj", "set": "handles", "category": "handles: main island |chi| = 8; target T asks for T x |chi| quads (handles_targets.json)"},
+  {"id": "ext_scatteringskull", "file": "external/ext_scatteringskull.obj", "set": "handles", "category": "handles: main island |chi| = 61; target T asks for T x |chi| quads (handles_targets.json)"},
+  {"id": "ext_skull", "file": "external/ext_skull.obj", "set": "handles", "category": "handles: main island |chi| = 2; target T asks for T x |chi| quads (handles_targets.json)"}
 ]
 }
