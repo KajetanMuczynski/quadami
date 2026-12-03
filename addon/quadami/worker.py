@@ -99,7 +99,7 @@ PLAN_READY_FRACTION = 0.5
 _WAITING_LINE = 'Waiting for "continue"'
 
 # The interface version that brought --guide-edges (the report's "guides").
-GUIDE_REPORT_INTERFACE = (1, 19)
+GUIDE_REPORT_INTERFACE = (1, 20)
 
 _PROGRESS_LINE = re.compile(r"^(\d+)% done\.(?: (.*))?$")
 

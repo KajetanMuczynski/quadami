@@ -37,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 19;
+const int InterfaceVersionMinor = 20;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -152,7 +152,7 @@ struct RemeshRequest {
     // Since 1.16.  The host's build id: a file written with another tag is
     // unusable, so one core never reads what another prepared.
     std::string inputCacheTag;
-    // Since 1.19.  The edges of the user's guides (the add-on's Draw Guide),
+    // Since 1.20.  The edges of the user's guides (the add-on's Draw Guide),
     // as vertex pairs into positions like featureEdges.  Measured only, for
     // QualityReport::guides: to make the output follow a guide, the host
     // also sends its edges in featureEdges.
@@ -255,7 +255,7 @@ struct LostPartCounts {
     size_t otherLostVertexCount = 0;
 };
 
-// Since 1.19.  How the output follows one guide of RemeshRequest::guideEdges
+// Since 1.20.  How the output follows one guide of RemeshRequest::guideEdges
 // (measureGuides(), guidereport.h).  A guide is a chain of guide edges
 // between ends or crossings, or a closed loop; it is averaged over arc length
 // h (a path of input edges zigzags), with h the median length of the output
@@ -422,7 +422,7 @@ struct QualityReport {
     // Per-step times summed over the islands, in pipeline order.
     std::vector<std::pair<std::string, double>> stepSeconds;
     std::vector<std::string> warnings;
-    // Since 1.19.  One entry per guide of RemeshRequest::guideEdges.
+    // Since 1.20.  One entry per guide of RemeshRequest::guideEdges.
     std::vector<GuideResult> guides;
     // Numeric counters added by later versions (solver, rounding, cleanup);
     // readers must accept keys they don't know.  Since 1.1: whole-run totals
@@ -502,7 +502,7 @@ std::string toJson(const RemeshResult& result);
 
 const char* toString(RemeshStatus status);
 
-// Since 1.19.  "pole", "turn" and "gap", as in the JSON report.
+// Since 1.20.  "pole", "turn" and "gap", as in the JSON report.
 const char* toString(GuideBreak::Kind kind);
 
 // "fast" and "quality", as in the JSON report and on the command line.
