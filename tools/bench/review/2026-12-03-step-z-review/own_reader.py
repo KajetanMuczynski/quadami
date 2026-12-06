@@ -152,6 +152,7 @@ def match(mesh, layout):
     """Returns (failures, turns, ways): turns[c] = r so that stretch i of the mesh's cell c is
     stretch (i + r) of the layout's rectangle c; ways = how many first-cell turns work."""
     bad = collections.Counter()
+    match.groups = []
     positive = set(layout.stretches)
     if set(mesh.stretches) != positive:
         bad["cells of the mesh that are not the positive cells of the numbers"] += len(set(mesh.stretches) ^ positive)
@@ -200,4 +201,19 @@ def match(mesh, layout):
         ways *= len(good)
         turns_all.update(good[0])
         todo -= set(good[0])
+        match.groups.append(good)
     return +bad, turns_all, ways
+
+
+def all_turns(limit=64):
+    """Added with the research gate (2026-12-06). Every combination of the turns that fit, for the last `match`.
+    A layout with a symmetry fits its own reading in several turns; the reading is the layout if one of them puts
+    the critical nodes right, and the first that fits need not be that one."""
+    import itertools
+    for n, choice in enumerate(itertools.product(*match.groups)):
+        if n >= limit:
+            return
+        turns = {}
+        for part in choice:
+            turns.update(part)
+        yield turns

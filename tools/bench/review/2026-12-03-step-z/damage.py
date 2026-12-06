@@ -95,7 +95,11 @@ def main(argv):
         table["one cell's places turned by one unit"][verdict(zero, dump, zero.run(), turn=True)] += 1
 
         zero = build()
-        table["two cells' names exchanged"][verdict(zero, dump, zero.run(), swap=True)] += 1
+        reason = zero.run()
+        if reason or sum(0 not in s for s in zero.size) >= 2:
+            table["two cells' names exchanged"][verdict(zero, dump, reason, swap=True)] += 1
+        else:
+            table["(fewer than two cells to exchange)"][verdict(zero, dump, reason)] += 1
 
         zero = build()
         spots, used = zero.spots, [0]
@@ -131,43 +135,55 @@ def main(argv):
                 return
             hand(c, piece, side)
         zero.hand_over = wrong
-        table["one piece of a strip given to a far cell, its walls kept"][verdict(zero, dump, zero.run())] += 1
+        reason = zero.run()
+        # Added with the research gate (2026-12-06): a damage that was never applied is not counted as "passes".
+        label = "one piece of a strip given to a far cell, its walls kept" if used2[0] >= 3 else "(fewer than three strip pieces to damage)"
+        table[label][verdict(zero, dump, reason)] += 1
 
         zero = build()
         carry, used3 = zero.carry, [0]
 
         def lazy(a, first, b, last, walls, left, carry=carry, used3=used3, zero=zero):
             if walls and not used3[0]:
-                used3[0] = 1
                 before = list(zero.label)
                 carry(a, first, b, last, walls, left)
-                zero.label[:len(before)] = before        # the triangles between do not change cell
+                if zero.label[:len(before)] != before:   # only a carry that moves triangles can be damaged
+                    used3[0] = 1
+                    zero.label[:len(before)] = before    # the triangles between do not change cell
                 return
             carry(a, first, b, last, walls, left)
         zero.carry = lazy
-        table["one carried wall whose triangles keep their cell"][verdict(zero, dump, zero.run())] += 1
+        reason = zero.run()
+        label = "one carried wall whose triangles keep their cell" if used3[0] else "(no carried wall that moves triangles)"
+        table[label][verdict(zero, dump, reason)] += 1
 
         zero = build()
         reason = zero.run()
+        forgotten = False
         if not reason:
             for e in sorted(zero.wall, key=sorted):
                 p, q = tuple(e)
                 i, j = zero.directed.get((p, q)), zero.directed.get((q, p))
                 if i is not None and j is not None and zero.label[i] != zero.label[j] and not zero.wall[e][1]:
                     zero.remove_wall(e)
+                    forgotten = True
                     break
-        table["one wall between two cells forgotten"][verdict(zero, dump, reason)] += 1
+        label = "one wall between two cells forgotten" if forgotten or reason else "(no wall between two cells that is not held)"
+        table[label][verdict(zero, dump, reason)] += 1
 
         zero = build()
         reason = zero.run()
+        nodes, b = [], None
         if not reason:
             # a T-joint slid along its bar: the pin of one node with three walls exchanged with a neighbour node's
             nodes = sorted(v for v in zero.nodes() if zero.wdeg[v] == 3 and v in zero.lat)
             others = sorted(v for v in zero.nodes() if v in zero.lat)
-            a = nodes[len(nodes) // 2]
-            b = next(v for v in others if zero.lat[v] != zero.lat[a])
-            zero.lat[a], zero.lat[b] = zero.lat[b], zero.lat[a]
-        table["the pins of two nodes exchanged"][verdict(zero, dump, reason)] += 1
+            b = next((v for v in others if nodes and zero.lat[v] != zero.lat[nodes[len(nodes) // 2]]), None)
+            if b is not None:
+                a = nodes[len(nodes) // 2]
+                zero.lat[a], zero.lat[b] = zero.lat[b], zero.lat[a]
+        label = "the pins of two nodes exchanged" if reason or (nodes and b is not None) else "(no node with three walls and another pin to exchange)"
+        table[label][verdict(zero, dump, reason)] += 1
     print(f"{run_dir}/{set_name}: {solves} solves")
     for damage, results in table.items():
         caught = sum(n for r, n in results.items() if r != "passes")

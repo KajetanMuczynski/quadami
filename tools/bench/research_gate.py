@@ -43,7 +43,8 @@ MEMBERS += [
     ("signed graph of the system", ["tmesh_signed.py", "{run}", "{set}"], []),
     ("own reader and own layout (step Z reviewer)", [f"{REVIEW_Z}/a_check.py", "--runs"], []),
     ("grid map check (step Z reviewer)", [f"{REVIEW_Z}/b_check.py", "--runs"], []),
-    ("control: damages must be caught", [f"{STEP_Z}/damage.py", "{run}", "{set}", "--limit", "3"], []),
+    ("control: damages must be caught", [f"{STEP_Z}/damage.py", "{run}", "{set}", "--limit", "{damaged}"], []),
+    ("control: the reviewer's mutations", [f"{REVIEW_Z}/a_mutate.py", "--limit", "{damaged}"], []),
     ("control: stage I numbers must fail Z3", ["tmesh_zero_paths.py", "{run}", "{set}", "--arm", "split", "--stage1", "--runs"], []),
 ]
 FLOAT = re.compile(r"(?<![\w.])-?(?:\d+\.\d+(?:e[-+]?\d+)?|\d+e[-+]?\d+|inf|nan)(?![\w.])")
@@ -60,7 +61,8 @@ def reduce_output(text, run):
 
 
 def run_member(command, run, set_name):
-    argv = [sys.executable] + [a.format(run=run, set=set_name) for a in command]
+    damaged = "6" if os.path.basename(run) == "fixtures" else "3"     # every fixture; the first three of a whole set
+    argv = [sys.executable] + [a.format(run=run, set=set_name, damaged=damaged) for a in command]
     env = dict(os.environ, GATE_RUN=run, GATE_SET=set_name, PYTHONHASHSEED="0")
     done = subprocess.run(argv, cwd=HERE, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     return done.returncode, done.stdout
@@ -133,6 +135,10 @@ def main(argv):
         for r in broken:
             red.append(f"{key}: hard rule broken, the output contains /{r}/")
         rows.append((key, len(got[key]), time.time() - started))
+        if "--update" in argv and "--run" in argv:
+            # a whole set takes hours: keep what is done, so that a stopped run loses one member, not all
+            with open(manifest_path + ".partial", "w") as out:
+                json.dump(got, out, indent=0, sort_keys=True, ensure_ascii=False)
     if not only or only in "reading register":
         code, text = register_check()
         got["reading register"] = text.splitlines()

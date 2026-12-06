@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Quadami contributors
 """Can a step that stage II does not have improve the quantizer's final numbers? (research, TODO 5.7)
 
-    tmesh_mixed.py RUN_DIR SET [--steps K] [--limit N] [--runs]
+    tmesh_mixed.py RUN_DIR SET [--steps K] [--limit N] [--skip N] [--runs]
 
 Stage II adds or removes one strip. The Graver basis of the system also holds mixed elements: closed
 walks through the cells that turn back inside a cell (enter and leave through the same side) and change
@@ -116,9 +116,13 @@ def main(argv):
     run_dir, set_name = argv[1], argv[2]
     steps = int(argv[argv.index("--steps") + 1]) if "--steps" in argv else 24
     limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
-    total, solves, gains = collections.Counter(), 0, {"strip": [], "mixed": []}
+    skip = int(argv[argv.index("--skip") + 1]) if "--skip" in argv else 0       # for a re-run in parts
+    total, solves, gains, seen = collections.Counter(), 0, {"strip": [], "mixed": []}, 0
     for name, index, record in E.records(run_dir, set_name):
         if not record.get("tq_dump") or (limit is not None and solves >= limit):
+            continue
+        seen += 1
+        if seen <= skip:
             continue
         dump = json.loads(record["tq_dump"])
         solves += 1

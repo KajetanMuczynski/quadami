@@ -29,6 +29,7 @@ verdict that depends on one (T1's "no triangle area at or below zero") is in the
 | own reader and own layout | `review/2026-12-03-step-z-review/a_check.py` | step Z reviewer's claim A, independent of `tmesh_zero.read` |
 | grid map check | `review/2026-12-03-step-z-review/b_check.py` | step Z reviewer's claim B |
 | control: damages | `review/2026-12-03-step-z/damage.py` | each damage must be reported as caught |
+| control: the reviewer's mutations | `review/2026-12-03-step-z-review/a_mutate.py` | wrong changes are caught by the author's lines and by the reviewer's reader, valid ones pass both |
 | control: stage I numbers | `tmesh_zero_paths.py --stage1` | Z3 must fail on the wrong numbers |
 | reading register | in `research_gate.py` | rule 1 of the register |
 
@@ -46,16 +47,21 @@ the manifest as failures, so that the gate also turns red when one of them stops
 
 Nothing private is here. The blade is run with `--run` and a manifest kept outside the repo.
 
-## Known on the first run (2026-12-06), recorded in the manifest as they are
-- The step Z reviewer's two checkers were written on the blade, a closed mesh. On the two open fixtures the grid
-  map check reports every wall on the mesh border as a failure, and the own reader fails on the open cylinder
-  (two critical nodes not at their layout point, where several turns of the first cell fit). Whether these are
-  limits of the checkers or defects of step Z on meshes with a border is not checked.
-- Some damages are reported as not caught on the primitive fixtures (a strip piece given to a far cell: 0 of 3).
-  Whether the damage changes nothing there or is a blind spot is not checked.
-- `b_check.py` ended with an error on a solve where not every positive cell could be read; it now reports that
-  solve as "no map".
+## Whole sets
+`expected-primitives.json` (204 solves) and `expected-closed.json` (422 solves) are the manifests of the two public
+sets, written on 2026-12-06 with `--run`; a whole set takes one to two hours. The blade's manifest is kept outside
+the repo. While a whole set runs with `--update`, what is done so far is kept in `<manifest>.partial`.
+
+## Found on the first runs (2026-12-06) and settled the same day
+Details and numbers: `docs/sessions/2026-12-06-recheck-ledger.md`.
+- The step Z reviewer's reader took the first turn of a layout that fits; a layout with a symmetry fits in several.
+  It now tries every fitting turn. Its grid map check counted a wall on the mesh border as a failure; it now tests
+  that such a wall lies on a grid line. Both were limits of the checkers on open meshes, not defects of step Z.
+- The damage control and the reviewer's mutation control counted a damage that could not be applied as "passes".
+  They now name those cases. Every damage that is applied is caught.
+- The reviewer's reader checks structure, not lengths: on a layout whose structure is the same under other
+  numbers (the cube) it accepts those numbers. Lengths are checked by Z2, by the grid map check and by T1.
 
 ## Not in the gate yet
-The GitHub workflow (waits for the decision on a public or private home for this branch); the sets `primitives`
-and `closed` in full (run with `--run`; about 650 solves); line F and steps S, O, X (not built).
+The GitHub workflow (waits for the decision on a public or private home for this branch); line F and steps S, O, X
+(not built); the results of the notes before part B (they need the binary on the corpus, through `ab.py`).

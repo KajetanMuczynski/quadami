@@ -45,7 +45,7 @@ def reviewer(zero, dump, layout):
     bad, turns, ways = own_reader.match(mesh, layout)
     if bad or turns is None:
         return "caught (no match)"
-    if a_check.after_match(zero, dump, mesh, layout, turns):
+    if all(a_check.after_match(zero, dump, mesh, layout, t) for t in own_reader.all_turns()):     # every fitting turn, as a_check
         return "caught (critical nodes)"
     return "passes"
 
@@ -90,13 +90,19 @@ def damages(zero):
     nodes = zero.nodes()
     positive = [c for c, s in enumerate(zero.size) if 0 not in s]
     # 1 two cells' names exchanged
+    # Changed with the research gate (2026-12-06): a layout with one cell, or with no wall that is not held, has
+    # nothing for these mutations to act on (the blade always had); they are skipped there, not counted.
     z = clone(zero)
     c1, c2 = positive[len(positive) // 3], positive[2 * len(positive) // 3]
-    z.label = [c2 if x == c1 else c1 if x == c2 else x for x in z.label]
-    yield "wrong: two cells' names exchanged", z
+    if c1 != c2:
+        z.label = [c2 if x == c1 else c1 if x == c2 else x for x in z.label]
+        yield "wrong: two cells' names exchanged", z
     # 2 one wall edge between two cells forgotten
     z = clone(zero)
-    i, k, a, b, o, j = next(wall_triangles(zero))
+    found = next(wall_triangles(zero), None)
+    if found is None:
+        return
+    i, k, a, b, o, j = found
     z.remove_wall(frozenset((a, b)))
     yield "wrong: one wall edge between two cells forgotten", z
     # 3 one triangle renamed, walls untouched

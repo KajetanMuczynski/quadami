@@ -86,6 +86,11 @@ def check(tag, g, dump, arm, compare=False, prepare=None):
         out["match: " + k] += v
     if turns is not None:
         out["info: solves where several turns of the first cell fit"] += ways > 1
+        # Changed with the research gate (2026-12-06): every fitting turn is tried, see own_reader.all_turns.
+        tried = [(sum(after_match(zero, dump, mesh, layout, t).values()), n, t) for n, t in enumerate(own_reader.all_turns())]
+        failures, n, turns = min(tried, key=lambda row: row[:2])
+        out["info: solves matched by another turn than the first that fits"] += n > 0
+        out["info: solves with more fitting turns than were tried"] += ways > len(tried)
         for k, v in after_match(zero, dump, mesh, layout, turns).items():
             out["match: " + k] += v
     if compare and turns is not None:

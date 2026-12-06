@@ -175,7 +175,15 @@ def check(tag, record, g, dump, arm, tiny_rows):
     for e in walls:
         a, b = tuple(e)
         if (a, b) not in he or (b, a) not in he:
-            out["walls: wall on the mesh border"] += 1
+            # Changed with the research gate (2026-12-06). The review ran on a closed mesh, where a wall with one
+            # side is a defect. On an open mesh the mesh border is a cell border, and what a grid map asks of it
+            # is that the edge lies on a grid line: one coordinate the same at both ends, and whole.
+            i, _ = he[(a, b)] if (a, b) in he else he[(b, a)]
+            p1, q1 = place(i, a), place(i, b)
+            off = min(max(abs(p1[k] - q1[k]), abs(p1[k] - round(p1[k]))) for k in (0, 1))
+            out["info: wall edges on the mesh border"] += 1
+            worst["walls: farthest a border wall is from a grid line"] = max(worst["walls: farthest a border wall is from a grid line"], off)
+            out["walls: border walls not on a grid line within 1e-9"] += off > 1e-9
             continue
         (i, _), (j, _) = he[(a, b)], he[(b, a)]
         out["info: wall edges"] += 1
