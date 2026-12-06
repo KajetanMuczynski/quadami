@@ -806,3 +806,16 @@ if there is none, the first for which every critical vertex on those walls keeps
 none, the solve is stuck ("a point cell with walls at critical nodes only"). Kajetan, 2026-12-06 15:47: the one
 blade wall R2 cannot keep is counted and the solve goes on (option 1); forbidding zero on such a piece in the
 quantizer is noted for when stage II is opened.
+
+### Addendum 10, R1 in its exact form, 2026-12-06, written with the code and before its first run
+- Places are kept per (vertex, T-mesh edge): the vertex of an edge's first node has place 0 on it, of its second
+  node the edge's number; a cut that ends at a whole height on a wall of edge e gets its place on e from the run it
+  lies in. The two ends of a switch, which lies inside a unit, get the half place of that unit on their walls'
+  edges; without that a side that was cut by a switch (after Q3) could not be read across the cut. Half places are
+  not pins: they carry no layout point and no cut may end there.
+- Reading: along the side, a wall that is a cut or whose edge has number 0 adds nothing; a run of walls of one
+  edge must start and end at a vertex with a place on that edge, and inside it the height grows by the
+  difference of places. A vertex gets a whole height, and counts as pinned, if it has a layout point and its height
+  is whole; its layout point must be the strip's point at that height, else the solve is stuck ("a pin whose
+  layout point is not its height's"). Other reasons to be stuck here: a run that starts or ends at a vertex with
+  no place on its edge; places not in order along a run; a side whose length is not the strip's.
