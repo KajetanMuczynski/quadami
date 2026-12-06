@@ -662,6 +662,11 @@ class Zero:
         self.count["triangles handed over from zero cells"] += len(piece)
         self.count["pieces of strips handed over"] += 1
 
+    def free_side(self, c, h, nearest, a, d):
+        """The side kept in half unit h of strip c when no held wall claims it: the side of the nearest claim or
+        critical node (R2). A method of its own so that a trial can try another choice."""
+        return nearest
+
     def strip(self, c):
         mine = self.members(c)
         if not mine:
@@ -696,7 +701,7 @@ class Zero:
                 half.append(claim[h])
                 continue
             near = min(things, key=lambda th: (abs(th[0] - h - 0.5), th[0]), default=None)
-            half.append(near[1] if near else a)
+            half.append(self.free_side(c, h, near[1] if near else a, a, d))
         held_units = held_a | held_d
         # Q2: the cuts, from the bottom up. (place on the grid, order, kind, ...)
         events, zone = [], {}
