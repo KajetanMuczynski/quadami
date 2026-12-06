@@ -3,6 +3,9 @@
 # Copyright (C) 2026 Quadami contributors
 """Why a held wall of length zero in a strip's end is lost (addendum 10, after rule R2; research, TODO 5.7).
 
+Written for the code at commit 9dcbcd37 (rule R2, `end_pieces`); rule S3 of addendum 11 replaced that hook, so
+this probe runs on that commit only.
+
     why_held.py RUN_DIR SET NAME
 
 For the solve NAME: the held walls step Z removes; the strip in whose end each lies; the cell behind the wall and

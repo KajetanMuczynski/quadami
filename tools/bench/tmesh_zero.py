@@ -510,6 +510,7 @@ class Zero:
             if len(set(side.v)) != len(side.v):
                 raise Stuck("a strip side that touches itself")
             self.read_heights(side, line, top)
+        self.ends = ([cyc[k % n] for k in range(low[0], low[1] + 1)], [cyc[k % n] for k in range(high[0], high[1] + 1)])
         return a, d, line
 
     def read_heights(self, side, line, top):
@@ -583,15 +584,32 @@ class Zero:
                 nodes.add(side.ht[v])
         return units, nodes
 
-    def end_pieces(self, side, top, held_zero):
-        """Addendum 10, R2: the ends (0, top) of a side at which a held wall of length zero of the
-        strip's end has its plain end, i.e. ends at the side's end vertex, which is no critical node.
-        `held_zero` is the list of held walls of length zero at this moment."""
-        ends = set()
-        for end, height, inner in ((side.v[0], 0, side.v[1]), (side.v[-1], top, side.v[-2])):
-            if end not in self.critical and any(end in e and inner not in e for e in held_zero):
-                ends.add(height)
-        return ends
+    def end_claims(self, c, a, d, top):
+        """Addendum 11, S3: (half unit, side) for every held wall of length zero in the strip's two ends
+        that stays a wall only if that side is kept there. B is the cell behind the wall; keeping
+        side a sends the strip's triangles to the cell across side d, keeping d to the cell across a."""
+        def other(u, v):
+            cells = {self.label[i] for i in (self.directed.get((u, v)), self.directed.get((v, u))) if i is not None} - {c}
+            return next(iter(cells)) if len(cells) == 1 else None
+
+        claims = []
+        for walls, half, k in ((self.ends[0], 0, 0), (self.ends[1], 2 * top - 1, -1)):
+            across_a = other(a.v[k], a.v[k + 1] if k == 0 else a.v[k - 1])
+            across_d = other(d.v[k], d.v[k + 1] if k == 0 else d.v[k - 1])
+            for u, v in walls:
+                e = frozenset((u, v))
+                if not self.wall[e][1]:
+                    continue
+                behind = other(u, v)
+                if behind is None:
+                    continue
+                if across_a == behind and across_d == behind:
+                    self.count["held end walls with their own cell across both sides (S3)"] += 1
+                elif across_a == behind:
+                    claims.append((half, a))
+                elif across_d == behind:
+                    claims.append((half, d))
+        return claims
 
     def spots(self, side, h, floor, whole):
         """The vertices of a side that a cut at whole height h (or inside the unit above h) may
@@ -664,15 +682,12 @@ class Zero:
             if u in held_a and u in held_d:
                 self.count["units held on both sides, the first side kept (R2)"] += 1
             claim[2 * u] = claim[2 * u + 1] = a if u in held_a else d
-        held_zero = [e for e, w in self.wall.items() if w[1] and self.is_zero(e)]
-        for side in (a, d):
-            for end in sorted(self.end_pieces(side, top, held_zero)):
-                half = 0 if end == 0 else 2 * top - 1
-                if half in claim:
-                    self.count["held end pieces not claimed, the half unit was taken (R2)"] += claim[half] is not side
-                else:
-                    claim[half] = side
-                    self.count["half units claimed by a held end piece (R2)"] += 1
+        for half, side in self.end_claims(c, a, d, top):
+            if half in claim:
+                self.count["held end walls not claimed, the half unit was taken (S3)"] += claim[half] is not side
+            else:
+                claim[half] = side
+                self.count["half units claimed for a held end wall (S3)"] += 1
         # (place in half units, side): a claim sits at its half unit's middle, a wish at its whole height
         things = [(h + 0.5, s) for h, s in claim.items()] + [(2.0 * q, a) for q in nodes_a] + [(2.0 * q, d) for q in nodes_d]
         half = []
