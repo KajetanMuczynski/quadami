@@ -23,6 +23,8 @@ Remeshing
 - `planReady` callback and `--wait-after-plan`: a run can stop after planning and go on (#203)
 - Keep-parts retry: an island that lost surface is parameterized again with protected cones, on by
   default (`--keep-parts`, #204, interface 1.19)
+- A keep-parts retry that protects no cone pair stops after the singularity simplifier (same
+  output, less time) (#218)
 - Per-guide report (`--guide-edges`, measured only, output unchanged) (#208)
 
 Benchmarks and CI
