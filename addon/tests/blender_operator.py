@@ -205,6 +205,10 @@ def script():
     waiting = addon._plans._waiting[1]
     line = addon._remesh_line(bpy.context, preview, 1500, preview.plan.quads)
     assert "goes on from the preview" in line, line
+    addon._settings(bpy.context).symmetry_x = True
+    line = addon._remesh_line(bpy.context, preview, 1500, preview.plan.quads)
+    assert "runs from the start" in line and "Symmetry" in line, line
+    addon._settings(bpy.context).symmetry_x = False
     with window_override():
         assert preview_operator("INVOKE_DEFAULT") == {"FINISHED"}
     assert density.current() is None

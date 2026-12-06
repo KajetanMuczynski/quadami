@@ -1234,6 +1234,10 @@ def _remesh_line(context, preview, quads, planned):
                if name != "target_quads" and sent.get(name) != value]
     if changed:
         return "Remesh runs from the start (a setting changed since the preview)"
+    # A symmetric run remeshes the kept side only, so it never continues the
+    # preview's run of the whole mesh (OBJECT_OT_remesh.invoke's run key).
+    if _settings(context).symmetry_axes():
+        return "Remesh runs from the start (Symmetry remeshes one side; the preview shows the whole mesh)"
     if quads != sent.get("target_quads"):
         return "Remesh at %s goes on from the preview; at %s it runs from the start" % (
             format(planned, ","), format(quads, ","))
