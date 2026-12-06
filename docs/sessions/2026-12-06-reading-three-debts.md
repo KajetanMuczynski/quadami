@@ -77,22 +77,32 @@ The three DOIs resolve to these titles, authors and years (Crossref, checked tod
 4. **Stage II.** The published answer to "the greedy second stage is not optimal" is to solve the flow problem,
    not to widen the greedy search. Stays parked; when it is taken up, the choice is between the 2023 method
    re-implemented from the paper and a wider greedy, and the first has a proof.
-5. **Addendum 10, held zero pieces.** Corrected the same day: I first wrote here that a marked edge with number 0
-   must leave the cell borders in any one-to-one map. Our own measured data says otherwise: on the blade 866 held
-   mesh edges lie on T-mesh edges with number 0 and 849 of them are still walls after step Z, as part of a longer
-   stretch (`2026-12-03-results-part-d-step-z.md`, review report lines 168 to 178). The piece loses a length of its
-   own in the layout, not its place on a cell border. So nothing is forced, and Kajetan's decision of 3 December
-   stands (a lost piece is counted and the solve goes on). What the papers add: forbidding zero on every marked
-   piece (Pietroni 2021) would end the losses by construction but would force up 728 of the blade's 4,348 held
-   T-mesh edges, so it is not proposed; an "at least 1" row only on a piece that cannot be kept, followed by a
-   re-solve, is the lazy form Heistermann 2023 names as unexplored (section 4.2.3). It needs the quantizer, so it
-   belongs with stage II.
+5. **Addendum 10, held zero pieces.** Third wording. The first said every marked piece with number 0 must leave the
+   cell borders (false: on the blade 849 of 866 such mesh edges stay walls). The second said nothing is left to
+   decide (overshot, Kajetan's objection: the 17 lost edges are what allowing zero costs). What stands:
+   - The choice between allowing zero on marked pieces (Lyon 2019/2021) and forbidding it (Pietroni 2021, every
+     piece at least 1) is real. Forbidding it everywhere would force up 728 of the blade's 4,348 held T-mesh edges.
+   - [M, reviewer] None of the blade's 17 lost pieces is shown to be inherent to allowing zero. Each is the last
+     piece of a marked line with the trace running on from its free end; 16 are kept by counting a held zero piece
+     at a strip's end as critical, the 17th by the other preference on ties; no single rule kept all 17 (review
+     `REPORT.md`, claim D). So the losses measured so far are the kept-side rule, a matter for addendum 10.
+   - [R, read today] Campen 2015 section 9.1: marked lines are traced first; a marked line with no cone gets
+     virtual nodes at its end points; the numbers are invalid when any point of a marked edge is reached at zero
+     distance from a critical node not on that line. Section 10: forbidding zero on an edge is one condition in
+     their second stage (no step that takes the edge below 1).
+   - [C, source read today] Our check has that rule: `valid()` in `src/AutoRemesher/tmeshquantizer.cpp` (lines 529
+     to 612) rejects numbers when an edge of a critical line the start node is not on runs through the start's
+     point; `tmesh.cpp` makes line ends and corners nodes and seeds a closed line that has none. No gap against
+     the paper was found.
+   - Kajetan, 2026-12-06: Thursday's answer stays for now (a lost piece is counted and the solve goes on). Whether
+     anything is left to decide depends on whether addendum 10 finds one rule that keeps all 17.
 
 ## What would falsify this
 - Any of the "[R]" lines failing against the paper's page.
 
 ## What I did not re-check
 - The formulas of Heistermann 2023 section 3 against the PDF pages.
-- The 2015 and 2019 papers, which Lyon 2021 leans on for feasibility, marked lines and the mesh step.
+- The 2015 paper beyond sections 9 and 10 and the conclusion (read today), and the 2019 paper; Lyon 2021 leans on
+  both for feasibility and the mesh step.
 - Whether our T-mesh meets the assumptions of lemma 1.
 - The licence of the 2023 solver library.

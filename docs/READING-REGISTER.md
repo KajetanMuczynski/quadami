@@ -16,7 +16,7 @@ The texts are in the workspace (`/home/claude/papers`, copies of `/tmp/papers`),
 ## Held as text
 | File | Paper | Read so far (by my records) | Debt: read before |
 |---|---|---|---|
-| `qgp.txt` | Campen, Bommes, Kobbelt 2015, Quantized Global Parametrization | Section 9.1 (2026-12-03). Sections used for part C in earlier sessions; which, my notes do not say | stage 0 |
+| `qgp.txt` | Campen, Bommes, Kobbelt 2015, Quantized Global Parametrization | Section 9.1 (2026-12-03). Sections 9 and 10 and the conclusion in full (2026-12-06). Sections used for part C in earlier sessions; which, my notes do not say | stage 0 |
 | `lyon2019.txt` | Lyon, Campen, Bommes, Kobbelt 2019, Parametrization Quantization with Free Boundaries | Definitions 6.1, 6.2, the three operators, the implementation paragraph, appendix A.3 | addendum 10 (sections 5.2.1 and 6 in full) |
 | `lyon2021.txt` | Lyon, Campen, Kobbelt 2021, Quad Layouts via Constrained T-Mesh Quantization, doi:10.1111/cgf.142634 | All of the text, sections 1 to 8, from the PDF Kajetan attached (2026-12-06; same text as the file). Not read: the reference list, the numbers in tables 1 and 2. Figures not seen | none |
 | `bimdf.txt` | Heistermann, Warnett, Bommes 2023, Min-Deviation-Flow in Bi-directed Graphs for T-Mesh Quantization, doi:10.1145/3592437 | All of the text, sections 1 to 7 and appendix A (2026-12-06). The formulas came out of the text extraction broken, so they were read from the sentences round them. Not read: the reference list, appendix C's tables. Figures not seen | the formulas of section 3 from the PDF pages, before any solver is written from it |
