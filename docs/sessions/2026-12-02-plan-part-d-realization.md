@@ -667,7 +667,7 @@ Who already answers what:
   not important" for partitions that meet its proposition 4. Neither says what a marked line does here. Rule R2
   is ours beyond "the border stays".
 - Critical nodes do not move. [R] Lyon 2019, definition 6.2 and operator 1. Kept.
-- No path between two vertices. [R] Lyon 2019 ("a few edge splits"), Heistermann 2023 appendix A (face splits),
+- No path between two vertices. [R] Lyon 2019 (refinement by splitting a few edges), Heistermann 2023 appendix A (face splits),
   Shen 2019 (Steiner points). Q6 is not ours; unchanged here.
 - Order. [R] Lyon 2019 applies its three operators in any order until none applies, a zero cell after its zero
   arcs. Ours: all zero cells first, then all zero stretches (addendum 7; kept, Kajetan 2026-12-03). [R] Lyon's
