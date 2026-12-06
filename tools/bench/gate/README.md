@@ -52,6 +52,9 @@ Nothing private is here. The blade is run with `--run` and a manifest kept outsi
 sets, written on 2026-12-06 with `--run`; a whole set takes one to two hours. The blade's manifest is kept outside
 the repo. While a whole set runs with `--update`, what is done so far is kept in `<manifest>.partial`.
 
+While the rules of addendum 10 go in one per run, only `expected-fast.json` follows the code. The two whole-set
+manifests are those of commit `80acd186` (before rule R2) and are written again after the last rule.
+
 ## Found on the first runs (2026-12-06) and settled the same day
 Details and numbers: `docs/sessions/2026-12-06-recheck-ledger.md`.
 - The step Z reviewer's reader took the first turn of a layout that fits; a layout with a symmetry fits in several.

@@ -503,6 +503,16 @@ class Zero:
                 nodes.add(side.ht[v])
         return units, nodes
 
+    def end_pieces(self, side, top, held_zero):
+        """Addendum 10, R2: the ends (0, top) of a side at which a held wall of length zero of the
+        strip's end has its plain end, i.e. ends at the side's end vertex, which is no critical node.
+        `held_zero` is the list of held walls of length zero at this moment."""
+        ends = set()
+        for end, height, inner in ((side.v[0], 0, side.v[1]), (side.v[-1], top, side.v[-2])):
+            if end not in self.critical and any(end in e and inner not in e for e in held_zero):
+                ends.add(height)
+        return ends
+
     def spots(self, side, h, floor, whole):
         """The vertices of a side that a cut at whole height h (or inside the unit above h) may
         use, above the last cut; an edge is split if there is none. Returns them and whether they
@@ -542,8 +552,9 @@ class Zero:
         if target is None or target == c:
             raise Stuck("a strip with itself, or nothing, across its long side")
         for e in gone:
-            if self.wall[e][1]:
-                raise Stuck("a held wall on the side that is not kept")
+            if self.wall[e][1]:     # addendum 10, R5: counted, the solve goes on
+                self.count["held walls removed on the side that is not kept (R5)"] += 1
+                self.count["length of held walls removed on the side that is not kept (R5)"] += self.length(*tuple(e))
             self.remove_wall(e)
         for i in piece:
             self.label[i] = target
@@ -562,32 +573,49 @@ class Zero:
         other = {id(a): d, id(d): a}
         held_a, nodes_a = self.held_units(a, top)
         held_d, nodes_d = self.held_units(d, top)
-        if held_a & held_d:
-            raise Stuck("critical on both sides (held walls in one unit)")
         if nodes_a & nodes_d:
             raise Stuck("critical on both sides (two critical nodes at one height)")
-        # Q1: the side kept in every unit: the held one, else that of the nearest critical thing.
-        things = [(2 * u + 1, a) for u in held_a] + [(2 * q, a) for q in nodes_a] + \
-                 [(2 * u + 1, d) for u in held_d] + [(2 * q, d) for q in nodes_d]
-        keep = []
-        for u in range(top):
-            if u in held_a or u in held_d:
-                keep.append(a if u in held_a else d)
+        # Q1 as addendum 10, R2: the side kept in every half unit. Half units 2u and 2u+1 are unit u.
+        claim = {}
+        for u in sorted(held_a | held_d):
+            if u in held_a and u in held_d:
+                self.count["units held on both sides, the first side kept (R2)"] += 1
+            claim[2 * u] = claim[2 * u + 1] = a if u in held_a else d
+        held_zero = [e for e, w in self.wall.items() if w[1] and self.is_zero(e)]
+        for side in (a, d):
+            for end in sorted(self.end_pieces(side, top, held_zero)):
+                half = 0 if end == 0 else 2 * top - 1
+                if half in claim:
+                    self.count["held end pieces not claimed, the half unit was taken (R2)"] += claim[half] is not side
+                else:
+                    claim[half] = side
+                    self.count["half units claimed by a held end piece (R2)"] += 1
+        # (place in half units, side): a claim sits at its half unit's middle, a wish at its whole height
+        things = [(h + 0.5, s) for h, s in claim.items()] + [(2.0 * q, a) for q in nodes_a] + [(2.0 * q, d) for q in nodes_d]
+        half = []
+        for h in range(2 * top):
+            if h in claim:
+                half.append(claim[h])
                 continue
-            da = min([abs(p - 2 * u - 1) for p, s in things if s is a] or [math.inf])
-            dd = min([abs(p - 2 * u - 1) for p, s in things if s is d] or [math.inf])
-            keep.append(a if da <= dd else d)
+            near = min(things, key=lambda th: (abs(th[0] - h - 0.5), th[0]), default=None)
+            half.append(near[1] if near else a)
+        held_units = held_a | held_d
         # Q2: the cuts, from the bottom up. (place on the grid, order, kind, ...)
         events, zone = [], {}
+        for u in range(top):
+            if half[2 * u] is not half[2 * u + 1]:
+                events.append((2 * u + 1, 0.2, "switch", u, half[2 * u]))
+                self.count["switches of the kept side"] += 1
+                self.count["switches inside one unit (R2)"] += 1
         for q in range(1, top):
-            below, above = keep[q - 1], keep[q]
+            below, above = half[2 * q - 1], half[2 * q]
             if below is above:
                 zone[q] = below
-            elif (q - 1) not in (held_a if below is a else held_d):
-                events.append((2 * q - 1, 0, "switch", q - 1, below))
+            elif (q - 1) not in held_units:
+                events.append((2 * q - 1, 0.3, "switch", q - 1, below))
                 zone[q] = above
-            elif q not in (held_a if above is a else held_d):
-                events.append((2 * q + 1, 0, "switch", q, below))
+            elif q not in held_units:
+                events.append((2 * q + 1, 0.1, "switch", q, below))
                 zone[q] = below
             else:
                 events.append((2 * q, 0, "whole switch", q, below))
@@ -602,7 +630,7 @@ class Zero:
                 q = side.ht[v]
                 if q == top:
                     raise Stuck("a node at the top height inside a strip's side")
-                kept = keep[0] if q == 0 else zone[q]
+                kept = half[0] if q == 0 else zone[q]
                 if kept is not None and kept is not side:
                     events.append((2 * q, 1 + i, "cut", v, kept))
         events.sort(key=lambda e: e[:2])
@@ -647,7 +675,7 @@ class Zero:
         rest = self.members(c)
         if len(self.component(rest[0])) != len(rest):
             raise Stuck("a strip left in several parts")
-        self.hand_over(c, rest, other[id(keep[-1])])
+        self.hand_over(c, rest, other[id(half[-1])])
         self.count["zero strips removed"] += 1
 
     # ---- stretches of length zero between nodes (Q5)
