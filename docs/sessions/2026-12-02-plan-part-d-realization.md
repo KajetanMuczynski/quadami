@@ -840,3 +840,38 @@ of zero walls that holds a wall of a T-mesh edge of the cell's side before the l
 that holds a wall of an edge of the side after it. If no wall of those edges is left on the strip's border, the
 run that holds the corner node's vertex (round 1). Stuck as before if either is not exactly one run or both are
 the same run. This is the second and last round for R1; what is stuck after it is a wall.
+
+## Addendum 11, 2026-12-06 17:00, before any code: the four failures that can be fixed, and a test for the fifth
+Asked (Kajetan, 16:53): "Do a test for the last rule, and fix the 4 failures". Grounds: the tests of
+`2026-12-06-why-the-failures.md`. Prior art: as addendum 10 (the same notes and texts; nothing new read). One rule
+per run through the fast gate, then the blade and `closed`; lines, sets and arms as addendum 10; anti-ratchet rules
+as before. Every rule below is written here before its code.
+- S1. A switch at a whole height makes its own pin ([R] Lyon 2019, operator 2: where no node is at the matching
+  place, one is made by splitting the arc). Replaces addendum 9's "both must be pinned, else stuck". On a side
+  that has no vertex pinned at that height, the lowest free vertex of that side between the neighbouring pins and
+  above all earlier cuts is pinned there (layout point, height, place on its edge), the side's edge being split if
+  there is none, exactly as for the end of a cut.
+- S2. Z2 is tested as addendum 8 defines it: "there must be one assignment". The reading's places are tested
+  first. If they fail, cells whose places can be turned so that their corners stay on nodes (by half the border,
+  and by a quarter if the cell is square) are turned one at a time, and a turn is kept if it lowers the number of
+  failures, until nothing fails or no turn helps. What passes satisfies Z2 in full; the search can miss an
+  assignment that exists, and then Z2 is reported as failed. Reported: cells turned. Step T uses the places that
+  passed.
+- S3. The kept side at a strip's ends is decided by cells (replaces R2's claim by the piece's plain end; the rest
+  of R2 stays: half units, held units, wishes, switches, what happens when both sides claim). For every held wall
+  of length zero in a strip's lower end, B is the cell on its far side, and A and D are the cells across the first
+  wall of side a and of side d. Keeping side a sends the strip's triangles there to D, keeping side d to A. If
+  A = B and D is another cell, side a claims half unit 0; if D = B and A is another cell, side d claims it; if
+  neither is B there is no claim; if both are B the wall cannot be kept by this strip and is counted. The same at
+  the upper end with the sides' last walls and half unit 2H-1. Grounds [M]: in twelve forced runs a held wall
+  stayed exactly when the cells on its two sides differed after the handovers.
+- S4. Step T, rule R8 of addendum 10 in its exact form: all inner edges with both ends on one side of the cell are
+  split in one round, each at its midpoint, and every triangle is cut by the midpoints on its edges with those
+  midpoints joined (one, two or three of its edges split: 2, 3 or 4 triangles). No new inner edge then has both
+  ends on the border, so one round ends it. With it R10 (T1's verdict names its three counters) and line T1f as a
+  gate member (`tmesh_floor.py`). R7 (exact border places) is not one of the four failures and stays for later.
+- Test for the fifth failure ("a strip whose end is in two pieces"), a trial and not a rule: the solve is run with
+  its zero cells handled in other orders (reverse order and twenty random orders). If it passes Z1, Z2, T1 and
+  the reviewer's reader under some order, the failure belongs to our order of handling and not to the numbers.
+  A faithful copy of the paper's order (zero arcs before zero cells) would need step Z rewritten and is not
+  attempted.
