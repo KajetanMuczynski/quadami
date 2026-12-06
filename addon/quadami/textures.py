@@ -132,3 +132,73 @@ def needs_normal_map_note(source_mesh, shown_mesh, keep_attributes):
     shared = [material for material in shown_mesh.materials
               if material is not None and material in list(source_mesh.materials)]
     return uses_normal_map(shared)
+
+
+# Shader nodes a Diffuse Color bake reads right: the colour pass takes the
+# base colour of these, through mixes. Anything else (Emission, Glass, a
+# node group, a Holdout) bakes black or a wrong colour.
+BAKEABLE_SHADERS = frozenset(("BSDF_PRINCIPLED", "BSDF_DIFFUSE"))
+SHADER_MIXES = frozenset(("MIX_SHADER", "ADD_SHADER", "REROUTE"))
+
+# Nodes that read a colour attribute (Color Attribute, Attribute).
+PAINT_READERS = frozenset(("VERTEX_COLOR", "ATTRIBUTE"))
+
+
+def _output_node(tree):
+    """The Material Output a render uses: the active one, else the first."""
+    outputs = [node for node in tree.nodes if node.type == "OUTPUT_MATERIAL"]
+    active = [node for node in outputs if getattr(node, "is_active_output", False)]
+    return (active or outputs or [None])[0]
+
+
+def _shader_bakes(socket, depth=0):
+    """Whether every shader reaching this socket is one the colour bake reads."""
+    if not socket.is_linked:
+        # An empty Surface renders black; an empty mix input is no shader.
+        return socket.name != "Surface"
+    if depth > MAX_DEPTH:
+        return False
+    source = socket.links[0].from_node
+    if source.type in BAKEABLE_SHADERS:
+        return True
+    if source.type in SHADER_MIXES:
+        shaders = [s for s in source.inputs if s.type == "SHADER"] if source.type != "REROUTE" else list(source.inputs)
+        return all(_shader_bakes(s, depth + 1) for s in shaders)
+    return False
+
+
+def unbakeable_materials(materials):
+    """Names of the materials whose surface the colour bake cannot read
+    (None entries and materials without nodes render a plain colour and
+    count as fine)."""
+    names = []
+    for material in materials:
+        if material is None or not getattr(material, "use_nodes", True) or material.node_tree is None:
+            continue
+        output = _output_node(material.node_tree)
+        surface = output.inputs.get("Surface") if output is not None else None
+        if surface is None or not _shader_bakes(surface):
+            names.append(material.name)
+    return names
+
+
+def _tree_reads_paint(tree, depth=0):
+    return tree is not None and depth <= MAX_DEPTH and any(
+        node.type in PAINT_READERS or
+        node.type == "GROUP" and _tree_reads_paint(node.node_tree, depth + 1) for node in tree.nodes)
+
+
+def needs_paint_material(materials, has_color_attribute):
+    """Whether a bake from this original needs a material that feeds its
+    painted colour attribute to the colour: it has a colour attribute, and no
+    material reads an image or a colour attribute (a sculpt painted in Sculpt
+    or Vertex Paint Mode, with no material or Blender's plain default one).
+    Without it the bake gives the material's flat colour and loses the paint."""
+    if not has_color_attribute:
+        return False
+    for material in materials:
+        if material is None or not getattr(material, "use_nodes", True) or material.node_tree is None:
+            continue
+        if _tree_has_image(material.node_tree, 0) or _tree_reads_paint(material.node_tree):
+            return False
+    return True

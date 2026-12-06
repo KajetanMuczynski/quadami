@@ -51,6 +51,20 @@ This file is for building and packaging. **Using** the add-on: [docs/USER-GUIDE.
   its UV map (`textures.py`), the panel warns, with the UV Maps tick inline.
   While the copied materials have a Normal Map node fed by an image, it notes
   that the normal map does not fit the result and needs a bake.
+- *Prepare Bake* (`bake.py`, below *Show Original* on a result) sets the
+  result up for a Cycles bake from the source: a new UV map `Quadami Bake`
+  (Smart UV Project 66°, kept UV maps stay), one new material (Principled,
+  colour image to Base Color, 32-bit Non-Color normal image through a
+  tangent Normal Map, both reading that UV map; 1024 px, 2048/4096 in the
+  redo panel) in place of the copied slots, the source shown, selectable and
+  selected with the result active, and Render Properties > Bake set to
+  Diffuse colour only, Selected to Active, extrusion one mean result edge
+  (world space), margin 8 px Extend. A painted source whose materials read
+  no image and no colour attribute gets a `Quadami Paint` material in its
+  slots that feeds the active colour attribute to Base Color. It warns about
+  source materials the colour bake reads as black (anything but Principled
+  and Diffuse BSDFs, through Mix/Add Shader). The user presses Bake;
+  `tests/blender_bake.py` (run by `blender_smoke.py`) does that in Blender.
 - The panel shows the quality report from the worker: status, quads against
   the target, non-quads, holes, handles, non-manifold edges and vertices,
   winding flips, folded faces, input cleanup, empty islands, missing parts,

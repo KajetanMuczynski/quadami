@@ -34,6 +34,7 @@ import bpy
 import numpy as np
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, PointerProperty, StringProperty
 
+from . import bake
 from . import density
 from . import guide_tool
 from . import handles
@@ -1495,6 +1496,7 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
                     layout.operator(OBJECT_OT_toggle_original.bl_idname,
                                     text="Show Original" if hidden else "Hide Original",
                                     icon="HIDE_ON" if hidden else "HIDE_OFF", depress=not hidden)
+                    layout.operator(bake.OBJECT_OT_prepare_bake.bl_idname, icon="TEXTURE")
             warning = None if is_result else _uneven_scale_warning(obj)
             if warning:
                 column = layout.column(align=True)
@@ -1729,6 +1731,8 @@ def register():
         bpy.utils.register_class(cls)
     guide_tool.register()
     guide_tool.source_of = _source
+    bake.register()
+    bake.source_of = _source
     guide_tool.report_of = lambda obj: obj.get(REPORT_PROPERTY)
     density.draw_state = _overlay_state
     bpy.app.handlers.depsgraph_update_post.append(density.geometry_changed)
@@ -1758,6 +1762,8 @@ def unregister():
     delattr(bpy.types.Scene, ID)
     guide_tool.unregister()
     guide_tool.source_of = None
+    bake.unregister()
+    bake.source_of = None
     guide_tool.report_of = None
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

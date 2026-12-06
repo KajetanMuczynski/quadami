@@ -43,6 +43,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blender_bake  # noqa: E402
 import blender_checks  # noqa: E402
 
 def sharp_ring_modifier(obj, z):
@@ -151,6 +152,8 @@ else:
 try:
     shown = addon.MAIN_PARAMETERS + addon.ADVANCED_PARAMETERS
     assert sorted(shown) == sorted(worker.PARAMETER_FLAGS), (shown, worker.PARAMETER_FLAGS)
+    # Prepare Bake and Blender's Bake button after it (needs no remesher).
+    blender_bake.check(addon)
 
     # The source: smooth shaded, in its own collection, parented to a rotated
     # and scaled empty, with a delta transform, so the result's placement is

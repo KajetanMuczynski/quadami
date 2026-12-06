@@ -138,5 +138,64 @@ class NeedsNormalMapNote(unittest.TestCase):
         self.assertFalse(textures.needs_normal_map_note(source, mesh([baked]), True))
 
 
+def shader_socket(name="Shader", source=None):
+    link = None if source is None else NS(from_node=source)
+    return NS(name=name, type="SHADER", is_linked=link is not None, links=[link] if link else [])
+
+
+def shader(kind, *inputs):
+    return NS(type=kind, inputs=Inputs({str(i): s for i, s in enumerate(inputs)}))
+
+
+def output(source, active=True):
+    return NS(type="OUTPUT_MATERIAL", is_active_output=active,
+              inputs=Inputs(Surface=shader_socket("Surface", source)))
+
+
+def named(name, *nodes, use_nodes=True):
+    return NS(name=name, use_nodes=use_nodes, node_tree=NS(nodes=list(nodes)))
+
+
+class UnbakeableMaterials(unittest.TestCase):
+    def test_principled_and_diffuse_bake(self):
+        principled = shader("BSDF_PRINCIPLED")
+        self.assertEqual(textures.unbakeable_materials([named("a", principled, output(principled)), None]), [])
+        diffuse = shader("BSDF_DIFFUSE")
+        mix = shader("MIX_SHADER", NS(name="Fac", type="VALUE", is_linked=False, links=[]),
+                     shader_socket(source=principled), shader_socket(source=diffuse))
+        self.assertEqual(textures.unbakeable_materials([named("b", mix, output(mix))]), [])
+
+    def test_emission_group_or_empty_surface(self):
+        emission = shader("EMISSION")
+        self.assertEqual(textures.unbakeable_materials([named("glow", emission, output(emission))]), ["glow"])
+        mix = shader("MIX_SHADER", shader_socket(source=shader("BSDF_PRINCIPLED")), shader_socket(source=emission))
+        self.assertEqual(textures.unbakeable_materials([named("half", output(mix))]), ["half"])
+        self.assertEqual(textures.unbakeable_materials([named("group", output(shader("GROUP")))]), ["group"])
+        self.assertEqual(textures.unbakeable_materials([named("empty", output(None))]), ["empty"])
+        self.assertEqual(textures.unbakeable_materials([named("no output", shader("BSDF_PRINCIPLED"))]),
+                         ["no output"])
+
+    def test_active_output_wins(self):
+        principled, emission = shader("BSDF_PRINCIPLED"), shader("EMISSION")
+        tree = named("two", output(emission, active=False), output(principled))
+        self.assertEqual(textures.unbakeable_materials([tree]), [])
+
+    def test_nodes_off(self):
+        self.assertEqual(textures.unbakeable_materials([named("old", use_nodes=False)]), [])
+
+
+class NeedsPaintMaterial(unittest.TestCase):
+    def test_cases(self):
+        plain = named("Material", shader("BSDF_PRINCIPLED"))
+        self.assertTrue(textures.needs_paint_material([], True))
+        self.assertTrue(textures.needs_paint_material([plain, None], True))
+        self.assertFalse(textures.needs_paint_material([plain], False))
+        self.assertFalse(textures.needs_paint_material([named("paint", NS(type="VERTEX_COLOR"))], True))
+        self.assertFalse(textures.needs_paint_material([named("attr", NS(type="ATTRIBUTE"))], True))
+        self.assertFalse(textures.needs_paint_material([plain, material(node("TEX_IMAGE"))], True))
+        group = NS(type="GROUP", node_tree=NS(nodes=[NS(type="VERTEX_COLOR")]))
+        self.assertFalse(textures.needs_paint_material([named("grouped", group)], True))
+
+
 if __name__ == "__main__":
     unittest.main()
