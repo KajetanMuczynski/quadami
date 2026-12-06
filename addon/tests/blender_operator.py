@@ -29,7 +29,8 @@ Runs: a UV sphere at 2,000 quads; a thin torus (tube 1/20 of its
 radius) at 300 quads, where quads are wider than the tube and folded or
 twisted quads may come out; Remesh again on that result, which remeshes its
 source; one run cancelled from the panel's Cancel button; and Preview Density
-then Remesh at the planned count, which goes on with the preview's run. Each finished
+then Remesh at the planned count, which goes on with the preview's run; then Bake
+from Original on the sphere's result. Each finished
 run is checked for: status Done, quads within 0.6-1.5x of Target Quads, the
 result in Blender matching the report, and the Copy Report text (Result,
 settings, Blender version, build line naming the commit CI built, the Folded
@@ -219,6 +220,27 @@ def script():
     yield from remesh(addon, sphere_result, sphere, 1500, continues=waiting)
     assert density.current() is None, "the preview still covers the result"
     assert addon._plans.waiting_key() is None
+
+    # Bake from Original on the sphere's result, pressed in the window: the
+    # two bakes run as Blender jobs one after the other (the modal path the
+    # background test cannot take), then the images are packed and the
+    # original is hidden again.
+    make_active(sphere_result)
+    with window_override("UI"):
+        started = getattr(bpy.ops.object, ID + "_bake")("INVOKE_DEFAULT")
+    assert started in ({"RUNNING_MODAL"}, {"FINISHED"}), started
+    start = time.monotonic()
+    material = sphere_result.data.materials[0]
+    images = [material.node_tree.nodes[name].image for name in ("Quadami Color", "Quadami Normal")]
+    while bpy.app.is_job_running("OBJECT_BAKE") or not all(image.packed_file for image in images):
+        if time.monotonic() - start > TIMEOUT:
+            raise RuntimeError("the bake did not finish in %d s" % TIMEOUT)
+        yield 0.25
+    yield 0.5
+    assert not sphere.visible_get() and bpy.context.view_layer.objects.active == sphere_result
+    assert bpy.context.scene.render.engine != "CYCLES" or started == {"FINISHED"}, bpy.context.scene.render.engine
+    print("blender_operator: Bake from Original %s, finished in %.1f s"
+          % ("as jobs" if started == {"RUNNING_MODAL"} else "at once", time.monotonic() - start))
     print("blender_operator: OK, Blender %s" % bpy.app.version_string)
 
 
