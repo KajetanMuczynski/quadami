@@ -741,8 +741,15 @@ class Zero:
                 from_, pinned_low = self.spots(below, what, floor[id(below)], whole)
                 to, pinned_high = self.spots(high, what, floor[id(high)], whole)
                 if whole:
-                    if not (pinned_low and pinned_high):
-                        raise Stuck("no room for a switch (held on both sides, no node between)")
+                    # Addendum 11, S1: a side with no pin at this height gets one, as a cut's end does.
+                    for side, found, pinned in ((below, from_, pinned_low), (high, to, pinned_high)):
+                        if not pinned:
+                            v = found[0]
+                            self.lat[v] = line[what]
+                            side.ht[v] = what
+                            self.place_on_run(side, v, what)
+                            del found[1:]
+                            self.count["pins made for a switch at a whole height (S1)"] += 1
                     from_, to = from_[-1:], to[:1]
                 p = self.search(seed(), lambda: neighbours(below, from_),
                                 lambda: {v: set(x) for v, x in neighbours(high, to).items()})
