@@ -784,3 +784,16 @@ a marked point that is no cone. Steps S, O, X and line F.
 - A lost held wall that R2 cannot keep and that no side could keep (then allowing zero on marked pieces has a
   cost that no rule of step Z removes, and the choice of 2026-12-06 comes back to Kajetan).
 - A wall whose two images differ in the last bit under R7.
+
+### Addendum 10, one change, 2026-12-06 14:50, before any code: one rule per run, and two measurements first
+Asked (Kajetan): the kept-side rule should be tested "before anything happens"; the border places and the floor
+should be tested beforehand. Addendum 10 as written runs all its rules together, so a failure could not be laid
+at one rule. Changed, before any code:
+- First, two measurements on the present results, with no rule of this addendum coded: (a) for R7, on every wall
+  between two nodes, the number of vertices against the number of places a grid of 2^-20 of a cell offers there;
+  (b) for R9, the test of part 1 (T1f) on the present maps.
+- Then the rules one per run, each through the gate with its own diff: R2 with R5 first and alone (fixtures and
+  blade; its first run is reported whatever it shows), then R3, R4, R1, then R7 with R10, then R8. R6 changes
+  nothing. Whole public sets with all three arms are run after the last rule and wherever a rule's diff on the
+  fixtures or the blade is not what the rule is meant to change.
+- Lines, sets, arms and the rules themselves are unchanged.
