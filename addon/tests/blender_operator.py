@@ -217,27 +217,30 @@ def script():
         assert preview_operator("INVOKE_DEFAULT") == {"FINISHED"}
     assert density.current() is preview and addon._plan_job is None, "showing it again planned again"
     print("blender_operator: preview planned in %.1f s" % (time.monotonic() - start))
-    yield from remesh(addon, sphere_result, sphere, 1500, continues=waiting)
+    latest = yield from remesh(addon, sphere_result, sphere, 1500, continues=waiting)
     assert density.current() is None, "the preview still covers the result"
     assert addon._plans.waiting_key() is None
 
-    # Bake from Original on the sphere's result, pressed in the window: the
+    # Bake from Original on the sphere's newest result, pressed in the window: the
     # two bakes run as Blender jobs one after the other (the modal path the
     # background test cannot take), then the images are packed and the
     # original is hidden again.
-    make_active(sphere_result)
+    make_active(latest)
+    assert latest.visible_get() and addon._source(latest) == sphere
     with window_override("UI"):
+        context = bpy.context
+        print("blender_operator: bake on %s, mode %s, active %s" % (latest.name, context.mode, context.active_object))
         started = getattr(bpy.ops.object, ID + "_bake")("INVOKE_DEFAULT")
     assert started in ({"RUNNING_MODAL"}, {"FINISHED"}), started
     start = time.monotonic()
-    material = sphere_result.data.materials[0]
+    material = latest.data.materials[0]
     images = [material.node_tree.nodes[name].image for name in ("Quadami Color", "Quadami Normal")]
     while bpy.app.is_job_running("OBJECT_BAKE") or not all(image.packed_file for image in images):
         if time.monotonic() - start > TIMEOUT:
             raise RuntimeError("the bake did not finish in %d s" % TIMEOUT)
         yield 0.25
     yield 0.5
-    assert not sphere.visible_get() and bpy.context.view_layer.objects.active == sphere_result
+    assert not sphere.visible_get() and bpy.context.view_layer.objects.active == latest
     assert bpy.context.scene.render.engine != "CYCLES" or started == {"FINISHED"}, bpy.context.scene.render.engine
     print("blender_operator: Bake from Original %s, finished in %.1f s"
           % ("as jobs" if started == {"RUNNING_MODAL"} else "at once", time.monotonic() - start))
