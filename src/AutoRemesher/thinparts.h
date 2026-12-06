@@ -56,6 +56,24 @@ ThinParts measureThinParts(const std::vector<Vector3>& vertices,
 // `growth`.  0 when there is none.
 double medianThinGrowth(std::vector<std::pair<double, double>> growth);
 
+// Clusters of surface samples (points with an area each) that lie within
+// `linkDistance` of each other, as an input part a run lost.  `length` is the
+// cluster's geodesic diameter (the longest shortest path through its links,
+// two sweeps), so a curved vine is as long as it is; `area` over `length` is
+// the part's lateral width: a ribbon of width w lost on both sides reads 2w, a
+// tube of radius r reads 2 pi r, its girth.  The width, not the thickness,
+// says whether quads fit on the part (research/target-guidance-2026-10-28.md
+// §3: Spearman -0.6 with the raise a lost part needs; thickness 0).  A cluster
+// of one sample has length 0.
+struct SampleCluster {
+    double area = 0.0;
+    double length = 0.0;
+    size_t samples = 0;
+};
+
+std::vector<SampleCluster> clusterSamples(const std::vector<Vector3>& points,
+    const std::vector<double>& areas, double linkDistance);
+
 }
 
 #endif

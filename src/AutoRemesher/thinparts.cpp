@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <queue>
 #include <unordered_map>
 
 namespace AutoRemesher {
@@ -154,6 +155,121 @@ double medianThinGrowth(std::vector<std::pair<double, double>> growth)
             return g.first;
     }
     return growth.back().first;
+}
+
+std::vector<SampleCluster> clusterSamples(const std::vector<Vector3>& points,
+    const std::vector<double>& areas, double linkDistance)
+{
+    std::vector<SampleCluster> clusters;
+    const size_t count = points.size();
+    if (0 == count || !(linkDistance > 0.0))
+        return clusters;
+
+    // Links: pairs within linkDistance, found on a grid of cells that wide.
+    Vector3 low = points[0];
+    for (const Vector3& p : points)
+        for (size_t i = 0; i < 3; ++i)
+            low[i] = std::min(low[i], p[i]);
+    const auto cellOf = [&](const Vector3& p, int64_t* cell) {
+        for (size_t i = 0; i < 3; ++i)
+            cell[i] = (int64_t)std::floor((p[i] - low[i]) / linkDistance);
+    };
+    const auto keyOf = [](int64_t x, int64_t y, int64_t z) {
+        return ((uint64_t)(x & 0x1FFFFF) << 42) | ((uint64_t)(y & 0x1FFFFF) << 21) | (uint64_t)(z & 0x1FFFFF);
+    };
+    std::unordered_map<uint64_t, std::vector<size_t>> cells;
+    for (size_t v = 0; v < count; ++v) {
+        int64_t cell[3];
+        cellOf(points[v], cell);
+        cells[keyOf(cell[0], cell[1], cell[2])].push_back(v);
+    }
+    const double linkSquared = linkDistance * linkDistance;
+    std::vector<std::vector<std::pair<size_t, double>>> links(count);
+    std::vector<size_t> parent(count);
+    std::iota(parent.begin(), parent.end(), (size_t)0);
+    for (size_t v = 0; v < count; ++v) {
+        int64_t cell[3];
+        cellOf(points[v], cell);
+        for (int64_t dx = -1; dx <= 1; ++dx)
+            for (int64_t dy = -1; dy <= 1; ++dy)
+                for (int64_t dz = -1; dz <= 1; ++dz) {
+                    const auto found = cells.find(keyOf(cell[0] + dx, cell[1] + dy, cell[2] + dz));
+                    if (found == cells.end())
+                        continue;
+                    for (size_t other : found->second) {
+                        if (other <= v)
+                            continue;
+                        const double distanceSquared = (points[other] - points[v]).lengthSquared();
+                        if (distanceSquared > linkSquared)
+                            continue;
+                        const double distance = std::sqrt(distanceSquared);
+                        links[v].push_back({ other, distance });
+                        links[other].push_back({ v, distance });
+                        parent[findRoot(parent, v)] = findRoot(parent, other);
+                    }
+                }
+    }
+
+    // Clusters numbered by their first sample, so the order is fixed.
+    std::vector<size_t> clusterOf(count);
+    std::unordered_map<size_t, size_t> clusterOfRoot;
+    for (size_t v = 0; v < count; ++v) {
+        const size_t root = findRoot(parent, v);
+        auto found = clusterOfRoot.find(root);
+        if (found == clusterOfRoot.end()) {
+            found = clusterOfRoot.insert({ root, clusters.size() }).first;
+            clusters.emplace_back();
+        }
+        clusterOf[v] = found->second;
+        clusters[found->second].area += v < areas.size() ? areas[v] : 0.0;
+        ++clusters[found->second].samples;
+    }
+
+    // Geodesic diameter: the farthest sample from the cluster's first one,
+    // then the farthest from that (exact on a path, close on a ribbon).
+    std::vector<double> distances(count, std::numeric_limits<double>::infinity());
+    std::vector<size_t> touched;
+    const auto farthest = [&](size_t source, double* reach) {
+        for (size_t v : touched)
+            distances[v] = std::numeric_limits<double>::infinity();
+        touched.clear();
+        using Item = std::pair<double, size_t>;
+        std::priority_queue<Item, std::vector<Item>, std::greater<Item>> queue;
+        distances[source] = 0.0;
+        touched.push_back(source);
+        queue.push({ 0.0, source });
+        size_t far = source;
+        while (!queue.empty()) {
+            const Item item = queue.top();
+            queue.pop();
+            if (item.first > distances[item.second])
+                continue;
+            if (item.first > distances[far] || (item.first == distances[far] && item.second < far))
+                far = item.second;
+            for (const auto& link : links[item.second]) {
+                const double distance = item.first + link.second;
+                if (distance < distances[link.first]) {
+                    if (std::isinf(distances[link.first]))
+                        touched.push_back(link.first);
+                    distances[link.first] = distance;
+                    queue.push({ distance, link.first });
+                }
+            }
+        }
+        *reach = distances[far];
+        return far;
+    };
+    std::vector<char> measured(clusters.size(), 0);
+    for (size_t v = 0; v < count; ++v) {
+        if (measured[clusterOf[v]])
+            continue;
+        measured[clusterOf[v]] = 1;
+        double reach = 0.0;
+        const size_t end = farthest(v, &reach);
+        farthest(end, &reach);
+        clusters[clusterOf[v]].length = reach;
+    }
+    return clusters;
 }
 
 }

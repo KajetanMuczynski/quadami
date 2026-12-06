@@ -273,6 +273,7 @@ namespace {
     const double keepPartsRadius = 3.0;
     const double keepPartsGain = 0.75;
     const size_t keepPartsMaximumPoints = 2000;
+    const double keepPartsLinkWidths = 1.0;
     // Output up to filledNearDistance quad widths off the input counts at
     // filledNearWeight in the share, farther output in full: that is the
     // fill of a hole up to about three quads wide in a lace the envelope
@@ -3417,6 +3418,9 @@ bool AutoRemesher::remeshIslands()
     // Quads of input lost by the first result and by the kept one; -1: not measured.
     std::vector<double> keepPartsLostBefore(islandContexes.size(), -1.0), keepPartsLostAfter(islandContexes.size(), -1.0);
     std::atomic<long long> keepPartsUs(0);
+    std::vector<std::array<double, 5>> keepPartsNarrower(islandContexes.size(), std::array<double, 5> { { -1.0, -1.0, -1.0, -1.0, -1.0 } });
+    std::vector<double> keepPartsWidest(islandContexes.size(), -1.0);
+    std::vector<size_t> keepPartsClusters(islandContexes.size(), 0);
     if (m_keepParts) {
         const auto fan = [](const std::vector<std::vector<size_t>>& faces, size_t offset, std::vector<std::vector<size_t>>* out) {
             for (const auto& face : faces)
@@ -3514,6 +3518,30 @@ bool AutoRemesher::remeshIslands()
                     if (lostBefore < keepPartsTriggerQuads) {
                         elapsed();
                         continue;
+                    }
+                    {
+                        std::vector<Vector3> points;
+                        std::vector<double> areas;
+                        points.reserve(lost.size());
+                        areas.reserve(lost.size());
+                        for (const auto& sample : lost) {
+                            points.push_back(sample.position);
+                            areas.push_back(sample.area);
+                        }
+                        const auto clusters = clusterSamples(points, areas, keepPartsLinkWidths * quadWidth);
+                        double narrower[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
+                        double widest = 0.0;
+                        for (const auto& cluster : clusters) {
+                            const double width = cluster.length > 0.0 ? cluster.area / cluster.length / quadWidth : 0.0;
+                            widest = std::max(widest, width);
+                            for (int k = 0; k < 5; ++k)
+                                if (width < (double)(k + 1))
+                                    narrower[k] += cluster.area * quadsPerArea;
+                        }
+                        for (int k = 0; k < 5; ++k)
+                            keepPartsNarrower[i][k] = narrower[k];
+                        keepPartsWidest[i] = widest;
+                        keepPartsClusters[i] = clusters.size();
                     }
                     keepPartsState[i] = 1;
                     bool faithful = false;
@@ -3969,6 +3997,13 @@ bool AutoRemesher::remeshIslands()
                 record.set("keep_parts_lost_quads", keepPartsLostBefore[i]);
             if (0 != keepPartsState[i])
                 record.set("keep_parts_lost_quads_after", keepPartsLostAfter[i]);
+            if (keepPartsWidest[i] >= 0.0) {
+                static const char* names[5] = { "keep_parts_narrower_1", "keep_parts_narrower_2", "keep_parts_narrower_3", "keep_parts_narrower_4", "keep_parts_narrower_5" };
+                for (int k = 0; k < 5; ++k)
+                    record.set(names[k], keepPartsNarrower[i][k]);
+                record.set("keep_parts_widest", keepPartsWidest[i]);
+                record.set("keep_parts_clusters", (double)keepPartsClusters[i]);
+            }
             if (!m_markedEdges.empty()) {
                 record.set("marked_edges", (double)islandContexes[i].inputMarkedEdgeCount);
                 record.set("isotropic_marked_edges", (double)islandContexes[i].isotropicMarkedEdgeCount);
