@@ -410,18 +410,31 @@ class Zero:
     # ---- zero cells (Q1-Q4)
 
     def point_cell(self, c, mine):
+        """Q4 with addendum 10, R4: the cell's triangles go to a cell behind its border, and the walls
+        between the two go. No wall is taken from a critical node if another cell can be chosen."""
         cyc, _ = self.cycle(mine)
-        for a, b in cyc:
-            j = self.directed.get((b, a))
-            if j is not None and self.label[j] != c and not self.wall[frozenset((a, b))][1]:
-                target = self.label[j]
-                break
-        else:
-            raise Stuck("a cell of size zero both ways with no free side")
+        behind = collections.OrderedDict()      # cell behind -> the walls that would go
         for a, b in cyc:
             j, e = self.directed.get((b, a)), frozenset((a, b))
-            if j is not None and self.label[j] == target and e in self.wall and not self.wall[e][1]:
-                self.remove_wall(e)
+            if j is not None and self.label[j] != c and e in self.wall and not self.wall[e][1]:
+                behind.setdefault(self.label[j], []).append(e)
+        if not behind:
+            raise Stuck("a cell of size zero both ways with no free side")
+
+        def at_critical(walls):
+            return collections.Counter(v for e in set(walls) for v in e if v in self.critical)
+
+        target = next((t for t, walls in behind.items() if not at_critical(walls)), None)
+        if target is None:
+            target = next((t for t, walls in behind.items()
+                           if all(self.wdeg[v] - n >= 1 for v, n in at_critical(walls).items())), None)
+            if target is None:
+                raise Stuck("a point cell with walls at critical nodes only")
+            self.count["point cells that took a wall at a critical node, the node kept another (R4)"] += 1
+        elif target != next(iter(behind)):
+            self.count["point cells sent to another cell than the first, for a critical node (R4)"] += 1
+        for e in set(behind[target]):
+            self.remove_wall(e)
         for i in mine:
             self.label[i] = target
         self.count["cells of size zero both ways handed over (Q4)"] += 1
