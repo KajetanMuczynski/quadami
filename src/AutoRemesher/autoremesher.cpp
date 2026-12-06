@@ -285,8 +285,9 @@ namespace {
     // research/target-guidance-2026-10-28.md).  Loss is input farther than
     // a quad of the request from the output, in quads of the request, as
     // the report's uncovered share measures it.  An attempt is kept on the
-    // same rule as keep parts (at most keepPartsGain times the loss, as
-    // faithful, no more bad faces than quads recovered).  The ladder does
+    // rule close to keep parts' (at most keepPartsGain times the loss, as
+    // faithful, and at most islandRaiseBadFacesPerQuad added bad faces per
+    // quad recovered).  The ladder does
     // not stop when an attempt gains nothing: a thin leaf stays a 2-quad
     // pillow up to about 4-6 times its quads and then comes out whole
     // (ext_plant at 3000), so it runs until the island keeps all but a quad,
@@ -304,6 +305,13 @@ namespace {
     const double maximumIslandRaise = 8.0;
     const double maximumRaisedQuadShare = 0.25;
     const double maximumLostIslandShareKept = 0.5;
+    // At most one bad face (folded, non-quad, degenerate) added per this
+    // many quads of input recovered: at one per quad, as keep parts allows,
+    // raised leaves and straps came back folded (ext_plant at 10000: folded
+    // faces 49 -> 84, twisted quads 33 -> 78); at 0.1 the folds stay at the
+    // level without the pass and almost all of the recovery stays
+    // (uncovered 2.9 % -> 0.84 % instead of 0.71 %; single runs).
+    const double islandRaiseBadFacesPerQuad = 0.1;
     const double islandRaiseWork = 2.0;
     // Output up to filledNearDistance quad widths off the input counts at
     // filledNearWeight in the share, farther output in full: that is the
@@ -3748,7 +3756,7 @@ bool AutoRemesher::remeshIslands()
                         const size_t bad = run.remeshedQuads.empty() ? 0 : badFaces(run, &faithful, ctx, nullptr);
                         const bool replace = !run.remeshedQuads.empty() && lost <= keepPartsGain * bestLost
                             && (faithful || !bestFaithful)
-                            && (double)bad - (double)baseBad <= baseLost - lost;
+                            && (double)bad - (double)baseBad <= islandRaiseBadFacesPerQuad * (baseLost - lost);
 
                         keepSupersededRecords(replace ? islandRuns[i] : run, replace ? run : islandRuns[i]);
                         if (replace) {
