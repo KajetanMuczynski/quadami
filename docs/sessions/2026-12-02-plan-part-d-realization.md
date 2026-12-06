@@ -643,3 +643,144 @@ that day) is parked: part D first, stage II before line F. Kajetan's concern, to
 on it: the validity test used in that check is the reviewer's Python transcription of the C++ and may differ from
 the binary. To do then: a hook in the C++ that runs the binary's own `valid()` on given numbers, the search's
 steps re-tested with it, and a fresh disprover.
+
+## Addendum 10, 2026-12-06, before any code: step Z where it fails, and step T's floor and exact borders
+Asked (Kajetan, 2026-12-06 14:36): write it; nothing else needs re-running. It holds the decisions of 2026-12-03
+("Decisions before addendum 10") as exact rules. No code of it exists and none of its rules has been run. Labels:
+[R] read in the paper, [M] measured, [I] inferred, "ours" = not in any paper read.
+
+### Prior art (register rules 2 and 4)
+Notes opened for this addendum: `2026-12-02-lyon-2019-read.md`, addenda 6 to 9 above, `2026-12-03-results-part-d-step-z.md`,
+the step Z review's `REPORT.md`, `2026-12-06-reading-three-debts.md`, `2026-12-06-recheck-ledger.md`, and the notes
+of 2026-12-03 above on Floater 2003 and Shen 2019. Texts read again today for it: Lyon 2019 section 6.1 and
+appendix A.3 (in full); Myles 2014, the passage on zero chains and their collapse (lines 908 to 1012 of the text;
+first notes on it, the register's debt for this addendum); Campen 2015 sections 9 and 10. Shen 2019 was not
+re-read. No web search was run; the register's rows were the search.
+Who already answers what:
+- Where a cut across a zero cell ends. [R] Lyon 2019, operator 2: a T-joint is extended to the node on the
+  opposite side "which has the same quantized distance to either end of the zero-patch", else to a new node made
+  by splitting the arc there (critical if the arc is). [R] Myles 2014 extends the T-joints of a zero chain's quads
+  to the opposite sides in the same way. Rule R1 takes this wording. Addendum 9 read heights from layout points
+  instead: ours, and the cause of 143 stuck solves.
+- Which side of a zero cell stays. [R] Lyon 2019, operator 3: one non-zero arc takes the other's place; if one is
+  on the border the other one moves; nothing more is said. [R] Myles 2014: the choice of the removed vertex "is
+  not important" for partitions that meet its proposition 4. Neither says what a marked line does here. Rule R2
+  is ours beyond "the border stays".
+- Critical nodes do not move. [R] Lyon 2019, definition 6.2 and operator 1. Kept.
+- No path between two vertices. [R] Lyon 2019 ("a few edge splits"), Heistermann 2023 appendix A (face splits),
+  Shen 2019 (Steiner points). Q6 is not ours; unchanged here.
+- Order. [R] Lyon 2019 applies its three operators in any order until none applies, a zero cell after its zero
+  arcs. Ours: all zero cells first, then all zero stretches (addendum 7; kept, Kajetan 2026-12-03). [R] Lyon's
+  proof that the process ends (A.3) is for its operators and does not cover ours.
+- A map triangle that is too thin. [R] Shen 2019: invalid if the area is negative or the symmetric Dirichlet
+  energy is above 1e20; repair by collapse and re-insertion; proven in exact arithmetic only.
+- Zero loops. [R] Myles 2014 warns that collapsing a chain that contains a zero loop can change the topology and
+  calls a chain admissible only without one. Not met by any rule here; see "Not in this addendum".
+
+### Two causes measured today, before the rules [M] (probes on public fixtures; no rule was run)
+- "A critical node on no wall" (1 `closed` solve; fixture `ellipsoid_0.15_0.003/quality-t500/u2`): the node
+  (T-mesh node 49, two T-mesh edges, both of number 0, neither held) lost both its walls in Q4, each to another
+  cell with both sizes zero. My cause of 2026-12-03 (a strip's end) was inferred and is wrong.
+- "A strip side that touches itself" (3 `closed` solves; fixture `ellipsoid_0.15_0.03/quality-t150/u0`): a spur
+  of walls of length zero (T-mesh edges 93 and 94, both 0) hangs from a critical vertex into the strip; the walk
+  round the strip's border runs out along it and back, so the side passes four vertices twice.
+
+### Rules
+- R1. Heights by distance along the side (replaces "heights are read from layout points"; [R] wording).
+  Every pin carries, besides its layout point, its place on a T-mesh edge: (edge, offset), offset a whole number
+  from 0 to that edge's number; a T-mesh node has offset 0 or the edge's number on every edge that ends at it. A
+  side is read from the strip's lower end: the height starts at 0; along a run of walls of one T-mesh edge from
+  one pinned vertex to the next it grows by the difference of their offsets; cut walls add 0; a vertex without a
+  pin has no height. If the side's total is not the strip's height the solve is stuck ("a side whose length is
+  not the strip's"). The strip's list of layout points by height is used only to give a new pin its layout
+  point; one layout point may stand at several heights, and "one layout point at two heights" is no longer a
+  reason to be stuck. A new pin at whole height q on a wall of edge e gets the offset of the nearest pin below
+  it on e plus the difference of the heights (minus, if e runs against the side).
+- R2. The kept side (replaces the rule of "Addendum 9, one change"; ours).
+  Grid: the strip's height H in half units 0 .. 2H-1; half units 2u and 2u+1 are unit u.
+  Claims: a held wall in unit u on a side claims both half units of u for that side. A held wall of length zero
+  in the strip's lower end whose plain end (the end that is no critical node) is the end vertex of a side claims
+  half unit 0 for that side; in the upper end, half unit 2H-1.
+  Both sides claim one half unit: the solve is not stuck (Kajetan, 2026-12-03). Held against held: the first side
+  (a) stays. Held against an end piece: the held side stays. End piece against end piece: side a. What the losing
+  side holds there is removed and counted, by kind and length.
+  Wishes: a critical node pinned at a whole height q, 0 < q < H, wishes its side for half units 2q-1 and 2q.
+  A half unit without a claim takes the side of the nearest claim or wish, counted in half units; on a tie the
+  lower one; side a if there is none.
+  Switches: where the two half units of one unit differ, the cut goes inside that unit (from a vertex inside the
+  one side's edge to one inside the other's, as addendum 9's switch). Where two units differ at a whole height,
+  as "Addendum 9, one change": inside the lower unit if it has no claim, else inside the upper, else at the whole
+  height between pinned vertices, stuck if there is no room. Two critical nodes at one whole height on the two
+  sides stays stuck: the numbers would not be valid.
+- R3. A side is read without its spurs (ours). Where the walk round the strip's border runs out along walls of
+  length zero and back along the same walls, that part is left out of the side. The walls stay and are left to
+  Q5. A side that still passes a vertex twice is stuck as before.
+- R4. Q4 does not take a wall from a critical node (ours; [R] Lyon's critical nodes do not move, and a node that
+  is on no wall cannot be a node). The wall across which a cell with both sizes zero gives up its triangles is
+  the first wall of its border that is not held, has another cell behind it and has no end at a critical node's
+  vertex. If there is none: the first that is not held, has another cell behind it and leaves every critical
+  vertex on it with a wall. If there is none: stuck ("a point cell with walls at critical nodes only").
+- R5. A held wall on the side that is not kept is removed and counted; the solve goes on (Kajetan, 2026-12-03).
+  Today that is the stuck reason "a held wall on the side that is not kept".
+- R6. Q7's wording is corrected to the code, which the review found to differ: a vertex on the mesh border is a
+  node if its number of walls is not 2 or it is a critical node. No change of behaviour.
+- R7. Step T, border places are exact (ours). A node's place is its whole numbers, set as whole numbers. The
+  vertices of a wall between two nodes get P3's even spacing rounded to multiples of 2^-20 of a cell, kept
+  strictly increasing, computed once per wall and carried into both cells by the quarter turn and the whole
+  shift, which are then exact in double precision. A wall with more vertices than such places between its nodes:
+  stuck (counted).
+- R8. Step T, P4 by joined midpoints (decided 2026-12-03). Where P4 splits a dividing edge, the triangles at it
+  are split as in Q6's refinement (the midpoints of one triangle joined), not by a chain of single midpoints.
+  [M, review] the chains were 18 deep with a factor of about 4.6 per level.
+- R9. Step T, the floor and the repair, in two parts so that the larger one is built only if needed.
+  Part 1: a map triangle is invalid if its area is zero or less (exact sign, as now) or the symmetric Dirichlet
+  energy of the map from its surface triangle (lengths in cells) is above 1e20 ([R] Shen 2019's test and value,
+  not tuned). Part 2, only if line T1f below fails on any solve after R7 and R8: in a cell with an invalid
+  triangle, inner edges are collapsed until none is invalid and the vertices put back one at a time with every
+  triangle valid, re-implemented from Shen 2019 (the reference code's licence is not checked and it is not used).
+- R10. T1's verdict includes the three counters the review named (cells where P4 did not end, border vertices
+  placed twice differently, border chains with a step of length 0).
+
+### Lines, named now
+- Z1: as addendum 9, unchanged, held clause included. Expected to fail wherever R2 or R5 removes a held wall; it
+  stays reported as failed there.
+- Z1b (new): Z1 without the clause on held walls. Reported beside it: held walls lost, by count, length and kind
+  of loss, against the held total. No threshold.
+- Z2, Z3, E1: unchanged.
+- T1: as before, with R10.
+- T1f (new): no invalid triangle by R9 part 1.
+- T2 (new): every node at whole numbers exactly; every wall edge's two images the same to the last bit after the
+  quarter turn and the whole shift; every border vertex on its rectangle's border exactly. Measured by the grid
+  map check's counters "to the last bit", which exist.
+- G (new): no solve that holds Z1b's clauses, Z2, Z3 or T1 in the committed manifests fails that line afterwards.
+Sets: blade, `primitives`, `closed`; arms split, snap, mix10; every solve. Second route: the reviewer's reader and
+grid map check as gate members, and after the runs a fresh reviewer whose task is to disprove, on the public sets
+and the meshes with a border as well as the blade, including the author's edits to the reviewer's checkers.
+The gate's manifests change with this; the change is committed as their diff, both versions reported.
+
+### Stated now, before any run
+- R2 will change the kept side on many strips (the review's trial: switches 24 to 129 on the blade), so cuts,
+  carried walls and triangle counts will differ on most solves, not only where a wall was lost.
+- I do not know that R2 keeps all 17 of the blade's lost walls. The trial kept 16 with one variant and the 17th
+  with another; R2's half units are meant to cover both and have not been run.
+- R1 removes one reason to be stuck. I expect the next one behind it on tori: the reading of a cell (Q7, `fit`)
+  where a cell's border passes one layout point twice. If so that is a wall and is reported as one.
+- T1f will fail before R8 on the triangles the review found (areas of 5e-16 to 7e-13 cells). Whether R8 ends
+  that is not known. Shen 2019 gives no guarantee in floating point, so T1f can fail after part 2 as well.
+
+### Rules of the game (anti-ratchet, as before)
+Lines, sets, arms and rules are those above and are not changed after results. At most two fix-and-rerun rounds
+per failing line, only for a defect of the code, each named. A failure of the method is a wall and is reported. No
+new switch, tolerance or exemption after results. Every run is reported once. A reworded line is a new line with
+a new name.
+
+### Not in this addendum
+The cost of Q6 (parked). Stage 0 and the torus hole in the validity rule. Stage II. A proof that step Z ends: none
+exists for our order of operations, and Myles 2014's zero loops are not handled. Z3's blindness to a winding round
+a marked point that is no cone. Steps S, O, X and line F.
+
+### What would falsify the assumptions
+- A solve where the side's total by R1 is not the strip's height although the numbers are valid.
+- A lost held wall that R2 cannot keep and that no side could keep (then allowing zero on marked pieces has a
+  cost that no rule of step Z removes, and the choice of 2026-12-06 comes back to Kajetan).
+- A wall whose two images differ in the last bit under R7.
