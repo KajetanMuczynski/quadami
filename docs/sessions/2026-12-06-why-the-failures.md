@@ -36,3 +36,35 @@ blade's 16 kept cases and contradicts it in the 17th and in the `closed` regress
 - The other 9 held walls that were lost on `closed` before R2, and whether the condition explains each.
 - Why the lower end of the stuck strip is in two runs.
 - Z3 on the torus solve.
+
+## Later the same day: the two open points, and for each failure whether it is in the papers and whether it can be fixed
+Asked (Kajetan, 16:48): establish the two things left open; "prove to me, why the current failures are not
+fixable / not fixed / were not in the papers". Paper statements are from the texts read today (Lyon 2019 section
+6.1 and A.3, Campen 2015 sections 9 and 10) unless a line says otherwise. A trial below is a change put on one
+object in memory (`trial_fixes.py`), not a rule, and nothing in `tmesh_zero.py` was changed.
+
+### Open point 1: why the stuck strip's end is in two pieces [M]
+`ellipsoid_0.4_0.003/fast-t150/u4`, strip of cell 54 (0 x 4). Before it is handled, two other zero strips hand
+their triangles to it (cells 34 and 35; cell 54 is the cell across their side that is not kept). Cell 35 has
+cell 54's end edge (T-mesh edge 99) on its own long side. After the two handovers five walls have cell 54 on both
+sides: edges 52, 98 (twice) and 99 with number 0, and edge 96 with number 1. Edge 99 has one mesh edge; the
+strip's border walk passes it twice, so it lies in two runs, and the rule asks for one. The region is still a disc
+(Euler characteristic 1, one border loop).
+
+### Open point 2: the 9 held walls `closed` lost before rule R2 [M]
+They were in 4 solves (1, 2, 3, 3). With the present kept-side rule none of the 4 loses a wall; the only solve that
+loses any now is the regression. So for all 9 the kept side was the cause. Not done: forcing each of them both
+ways, as was done for the two present cases.
+
+### Per failure
+| Failure | In the papers? | Fixable? | Why not fixed |
+|---|---|---|---|
+| Held walls of number 0 lost (blade 1, `closed` 2) | No. [R] Lyon 2019, operator 1, embeds a zero arc "onto a single point": a marked piece of number 0 is given up there. Campen 2015, 9.1, only keeps a cone off a marked edge. That such a piece's mesh edges stay on a cell border is our own demand (Z1's held clause) | Yes, for every case seen. [M] Forced runs keep both present ones; the present rule keeps the 9 earlier ones | The rule that decides the side tests the wrong thing; the restated one is not written or run |
+| Map triangles of area zero or less in one cell | Yes, as a known limit. Shen 2019 (read 2026-12-03, not re-read today): a Tutte map in doubles has flipped triangles on 80 of 2,718 models, and its repair has no guarantee in floating point. Lyon 2019's guarantee is the exact-arithmetic one | In exact arithmetic it is already right ([M] 0 bad triangles). In doubles no published method guarantees it; it can be made rarer | R8 (no chains of thin triangles) and R9 (floor, repair) are the next rules and are not built |
+| Z2 fails on the torus | Not applicable: the check is ours | Yes. [M] 2 of 4 combinations of turns pass | The check tests the first reading only, though its definition asks for one that exists; not changed yet |
+| Stuck: no room for a switch | Yes. [R] Lyon 2019, operator 2: where no node is at the matching place, one is made by splitting the arc. Requiring a pinned vertex on both sides was addendum 9's own restriction | Yes. [M] Trial `switch`: with one pin made there the solve is not stuck; Z2 holds, 0 triangles not positive, 238 quads as the quantizer's, the reviewer's reader HOLDS. One held wall is lost (both sides held in one unit) | Addendum 9's rule was never restated |
+| Stuck: end in two pieces | The state does not occur there. [R] Lyon 2019 collapses a zero cell only after its zero arcs, and moves arcs, not triangles; a zero cell never takes another zero cell's triangles. Our order (zero cells first, handed into each other, addendum 7) makes it | Not shown. [M] Trial `inner` (remove a wall that has one cell on both sides) took away the end wall of another strip, which is then stuck earlier: a strip that closes on itself has itself on both sides of its end by right | No rule is known yet. [I] Lyon's order would avoid the state; not tested |
+
+## What I did not re-check (added)
+- Lyon 2019 section 6.2 (how the per-cell map is solved there) was not re-read today.
+- Whether Lyon's order of operations removes the last failure.
