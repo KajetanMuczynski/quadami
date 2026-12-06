@@ -636,3 +636,10 @@ by me, no source opened):
 - dr Wojciech Kowalewski: computer graphics, geometric modelling, simulation. My match: none of the doc's four
   questions; for him a different, short note on the pipeline's practical side (the per-cell map without a floor
   in floats, held lines, who works on parametrization). Whether he knows integer-grid maps is not known.
+
+## Stage II is left alone for now (Kajetan, 2026-12-06 10:39)
+The finding of 2026-12-06 (valid improving steps at part C's final numbers on every blade solve; results note of
+that day) is parked: part D first, stage II before line F. Kajetan's concern, to be met before anything is built
+on it: the validity test used in that check is the reviewer's Python transcription of the C++ and may differ from
+the binary. To do then: a hook in the C++ that runs the binary's own `valid()` on given numbers, the search's
+steps re-tested with it, and a fresh disprover.
