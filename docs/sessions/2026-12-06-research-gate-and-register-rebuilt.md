@@ -43,6 +43,11 @@ the repo. Builds on `2026-12-06-reading-three-debts.md`. Labels: [M] measured, [
   copy of the code with fix round 1 of step Z switched off gave RED on three `closed` fixtures (they become stuck).
   The same switch changes nothing on the six primitive fixtures: none of them reaches that branch.
 - Replay on the fixtures: 12 of 12 solves identical to the binary in both stages and all four counters.
+- Blade under the gate (`--run`, manifest kept in the workspace, 15 members, about 14 minutes) [M]: every result
+  logged on 3 and 6 December comes out again. Z1 9 of 20 (17 held walls removed), Z2 20 of 20, T1 20 of 20, Z3 20 of
+  20, the same on all three arms; own reader 20 of 20; grid map check 20 of 20; certificate 0 defects; replay 20
+  of 20; every damage caught on the solves it applies to except the one known not to be a damage; Z3 on stage I
+  numbers 0 of 20.
 
 ## What would falsify this
 - A change to any member script or to step Z that alters a verdict on a fixture while the gate stays green.
@@ -55,5 +60,5 @@ the repo. Builds on `2026-12-06-reading-three-debts.md`. Labels: [M] measured, [
 - The sets `primitives` and `closed` in full under the gate.
 
 ## Next
-Blade under the gate with a manifest kept outside the repo; findings 3 and 4 before addendum 10 relies on the two
+Findings 3 and 4 before addendum 10 relies on the two
 checkers for open meshes; the GitHub workflow after Kajetan decides where the branch lives.
