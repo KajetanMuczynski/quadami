@@ -65,9 +65,9 @@ builds the extension zip with the CLI bundled; see `addon/README.md`.
 
 CI (`.github/workflows/`):
 - `ci.yml` (every PR, push to master or a tag, nightly on master, manual run): all checks in one workflow. Its last job,
-  **CI passed**, is green only if every other job succeeded; it is the one check branch protection
-  is meant to require (TODO 0.9; checked 2026-10-21: the `master` ruleset requires a PR and blocks
-  force pushes and deletion, but requires no status check yet). Branch pushes without a PR get no run (use Actions > ci > Run workflow);
+  **CI passed**, is green only if every other job succeeded; it is the one status check the `master`
+  ruleset requires (TODO 0.9, since 2026-12-03, after #209 merged with a red `site`), next to a PR,
+  branches up to date before merging, no force pushes and no deletion; nobody can bypass it. Branch pushes without a PR get no run (use Actions > ci > Run workflow);
   a PR with merge conflicts gets no run either, so **CI passed** shows as missing.
   A PR that changes only documentation (`docs/`, Markdown at the top level or directly in `addon/`)
   skips the macOS job (`changes` job decides; GitHub's macOS runners can queue for many minutes);
@@ -162,13 +162,13 @@ Running the binary with no args opens the GUI. The core needs `setTargetTriangle
 - A PR stays **draft** until its thread has verified everything: **CI passed** green on the current
   head, no conflicts with master, A/B or regression checks finished, description final. Then mark it
   Ready for review and reply "ready to merge" with the head SHA.
-- macOS drop exception (Kajetan, 2026-10-21): if **CI passed** is red only because the macOS job was
-  dropped (conclusion cancelled, no runner, no steps: it never ran) and every other job of the PR's
-  own run on the current head succeeded, the PR may be marked ready after its one re-run (by
-  `rerun-dropped.yml` or by hand) dropped as well, or after the first drop where no re-run is possible. Say so in the reply ("macOS dropped, not run").
-  A macOS job that ran and failed, timed out or was cancelled with a runner still blocks. Nothing
-  in GitHub enforces this: the `master` ruleset has no required status check (TODO 0.9), so the
-  thread's check is the only gate. Kajetan merges only non-draft PRs;
+- macOS drops (since 2026-12-03 the ruleset requires **CI passed**, so the 2026-10-21 drop exception
+  is gone: GitHub refuses the merge while it is red). If the macOS job was dropped (conclusion
+  cancelled, no runner, no steps) and `rerun-dropped.yml` has used its attempts, re-run the PR's own
+  run's failed jobs by hand (`rerun-failed-jobs`, see the GitHub notes) and mark the PR ready only once
+  **CI passed** is green. In a long runner outage, tell Kajetan the PR is blocked only by the drop
+  (he decides whether to wait or relax the rule); never push or merge master just to restart CI.
+  Kajetan merges only non-draft PRs;
   to push more work to a ready PR, convert it back to draft first.
 - Waiting for CI: after opening or pushing to a PR, subscribe to its activity (`subscribe_pr_activity`).
   When CI results arrive, run the ready check and mark the PR ready in the same turn; never end a turn
