@@ -2462,8 +2462,12 @@ bool AutoRemesher::remeshIslands()
         parameterizer.setSharpEdgeDegrees(ctx.sharpEdgeDegrees);
         parameterizer.setConicalTips(&run.conicalTips);
         parameterizer.setFeatureEdges(&run.isotropicFeatureEdges);
-        if (!ctx.protectedPoints.empty())
+        if (!ctx.protectedPoints.empty()) {
             parameterizer.setProtectedPoints(&ctx.protectedPoints, ctx.protectedRadius);
+            // A keep-parts retry that protects no cone pair would repeat
+            // the first run exactly: stop it after the simplifier.
+            parameterizer.setStopIfUnprotected(true);
+        }
         bool parameterizeSucceeded = true;
         try {
             parameterizeSucceeded = parameterizer.parameterize();
