@@ -77,15 +77,19 @@ The three DOIs resolve to these titles, authors and years (Crossref, checked tod
 4. **Stage II.** The published answer to "the greedy second stage is not optimal" is to solve the flow problem,
    not to widen the greedy search. Stays parked; when it is taken up, the choice is between the 2023 method
    re-implemented from the paper and a wider greedy, and the first has a proof.
-5. **Addendum 10, held zero pieces.** A marked edge with number 0 has positive length on the surface and zero
-   length in the layout, so in any one-to-one map the line must move off it. Two published ways out: forbid it
-   (every marked piece at least 1, Pietroni 2021; always feasible by the 2015 result Lyon 2021 cites, at the cost of
-   more quads near short pieces), or allow it and re-embed the line (Lyon 2019/2021). Z1's clause "no held wall
-   removed" can only hold in general under the first. This is a decision for Kajetan before addendum 10.
+5. **Addendum 10, held zero pieces.** Corrected the same day: I first wrote here that a marked edge with number 0
+   must leave the cell borders in any one-to-one map. Our own measured data says otherwise: on the blade 866 held
+   mesh edges lie on T-mesh edges with number 0 and 849 of them are still walls after step Z, as part of a longer
+   stretch (`2026-12-03-results-part-d-step-z.md`, review report lines 168 to 178). The piece loses a length of its
+   own in the layout, not its place on a cell border. So nothing is forced, and Kajetan's decision of 3 December
+   stands (a lost piece is counted and the solve goes on). What the papers add: forbidding zero on every marked
+   piece (Pietroni 2021) would end the losses by construction but would force up 728 of the blade's 4,348 held
+   T-mesh edges, so it is not proposed; an "at least 1" row only on a piece that cannot be kept, followed by a
+   re-solve, is the lazy form Heistermann 2023 names as unexplored (section 4.2.3). It needs the quantizer, so it
+   belongs with stage II.
 
 ## What would falsify this
 - Any of the "[R]" lines failing against the paper's page.
-- For point 5: a one-to-one map on a solve that keeps every mesh edge of a marked piece whose number is 0.
 
 ## What I did not re-check
 - The formulas of Heistermann 2023 section 3 against the PDF pages.
