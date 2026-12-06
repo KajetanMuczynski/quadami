@@ -797,3 +797,12 @@ at one rule. Changed, before any code:
   nothing. Whole public sets with all three arms are run after the last rule and wherever a rule's diff on the
   fixtures or the blade is not what the rule is meant to change.
 - Lines, sets, arms and the rules themselves are unchanged.
+
+### Addendum 10, R4 in its exact form, 2026-12-06, written with the code and before its first run
+Q4 removes every wall between the cell and the cell that takes its triangles, not one wall, so R4 is applied to
+that whole set. The cells behind the border's walls that are not held are tried in the order they are met round
+the border. Taken is the first for which none of the walls to be removed has an end at a critical node's vertex;
+if there is none, the first for which every critical vertex on those walls keeps at least one wall; if there is
+none, the solve is stuck ("a point cell with walls at critical nodes only"). Kajetan, 2026-12-06 15:47: the one
+blade wall R2 cannot keep is counted and the solve goes on (option 1); forbidding zero on such a piece in the
+quantizer is noted for when stage II is opened.
