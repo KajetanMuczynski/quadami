@@ -202,16 +202,24 @@ def main(argv):
                 classes = [maps.find(3 * i + k) for k in range(3)]
                 if all(c in fixed and pocket in on_side[c] for c in classes):
                     origin[zero.first[i]] += 1
+            far = collections.Counter()
+            for i in maps.members[maps.cfind(next(i for i in range(len(zero.tris)) if zero.label[i] == cell))]:
+                if all(away.get(maps.find(3 * i + k), 99) >= 3 for k in range(3)):
+                    far["all"] += 1
+                    far["zero"] += zero.first[i] is not None and 0 in was[zero.first[i]]
+            total["mesh triangles with every corner 3 or more steps from the other sides"] += far["all"]
+            total["  of them from cells of size 0 before step Z"] += far["zero"]
             made = sum(1 for n in thin for x in local[n] if isinstance(x, int) and x < 0)
             zero_cells = sum(v for c, v in origin.items() if c is not None and 0 in was[c])
             total["mesh triangles with all three corners on that one side"] += sum(origin.values())
-            total["  of them from cells of size 0 before step Z"] += zero_cells
+            total["  of those from cells of size 0 before step Z"] += zero_cells
             total["  of them from the cell itself"] += origin.get(cell, 0)
             total["corners of thin triangles"] += 3 * len(thin)
             total["  of them midpoints made by P4"] += made
             print(f"  origin:  {sum(origin.values())} mesh triangles have all three corners on side {pocket}; they came from cells "
                   f"{ {c: (v, None if c is None else was[c]) for c, v in origin.most_common(6)} } (cell: triangles, size before step Z); "
-                  f"{made} of {3 * len(thin)} corners of thin triangles are P4 midpoints")
+                  f"{made} of {3 * len(thin)} corners of thin triangles are P4 midpoints; "
+                  f"{far['all']} mesh triangles have every corner 3 or more steps from the other sides, {far['zero']} of them from cells of size 0")
             if len(nb) - len(fixed) <= most:
                 exact, _ = why_map.solve_exact(local, fixed)
                 areas = [why_map.area(*(exact[x] for x in t)) for t in local]

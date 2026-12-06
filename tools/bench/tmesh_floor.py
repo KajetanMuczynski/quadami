@@ -11,18 +11,22 @@
     Dirichlet energy of the map from its surface triangle is above 1e20 (Shen et al. 2019, their test and value).
     Surface lengths are brought to cells by one factor per solve, the square root of map area over surface area,
     so that the map is area-preserving on average; the addendum left this factor open and it is fixed here.
+    Also, for line T1: every map triangle under 1e-9 cells has the sign of its area taken exactly from the stored
+    doubles, since an area that small computed in doubles may have the wrong sign.
 Nothing is changed by this script; it reads the result of `tmesh_zero.py`'s step Z and maps.
 """
 import collections
 import json
 import math
 import sys
+from fractions import Fraction
 
 import tmesh_embed as E
 import tmesh_zero as Z
 
 GRID = 2.0 ** -20
 LIMIT = 1e20
+SMALL = 1e-9
 STEPS = (1e3, 1e6, 1e10, 1e15, 1e20)
 
 
@@ -74,6 +78,12 @@ def measure(zero, reading, maps):
             q1, q2 = (q[1][0] - q[0][0], q[1][1] - q[0][1]), (q[2][0] - q[0][0], q[2][1] - q[0][1])
             area = 0.5 * (q1[0] * q2[1] - q1[1] * q2[0])
             rows.append((f, q1, q2))
+            if area < SMALL:
+                # T1 once more for the smallest triangles: the sign of the area of the stored doubles, taken exactly
+                x = [(Fraction(p[0]), Fraction(p[1])) for p in q]
+                exact = (x[1][0] - x[0][0]) * (x[2][1] - x[0][1]) - (x[1][1] - x[0][1]) * (x[2][0] - x[0][0])
+                out["map triangles under %g cells" % SMALL] += 1
+                out["  of them zero or less when the stored doubles are taken exactly"] += exact <= 0
             mapped += area
             if f is not None:
                 surface += 0.5 * (f[0][0] * f[1][1])

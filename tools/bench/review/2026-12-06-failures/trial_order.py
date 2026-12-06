@@ -3,11 +3,12 @@
 # Copyright (C) 2026 Quadami contributors
 """Trial, not a rule: does a stuck solve pass when its zero cells are handled in another order? (research, TODO 5.7)
 
-    trial_order.py RUN_DIR SET NAME [--orders N]
+    trial_order.py RUN_DIR SET NAME [--orders N] [--watch CELL,CELL,...]
 
 Step Z handles zero cells by index. Here the same solve is run with them in reverse order and in N random
 orders (seeds 1..N), and each run is judged by the author's Z1, Z2 and T1 and by the reviewer's own reader. If
-some order passes, the failure belongs to the order of handling and not to the numbers.
+some order passes, the failure belongs to the order of handling and not to the numbers. With --watch, the
+verdicts are also counted by the order in which the watched zero cells are handled.
 """
 import collections
 import json
@@ -45,6 +46,8 @@ def ordered(order):
 def main(argv):
     run_dir, set_name, wanted = argv[1], argv[2], argv[3]
     count = int(argv[argv.index("--orders") + 1]) if "--orders" in argv else 20
+    watch = [int(x) for x in argv[argv.index("--watch") + 1].split(",")] if "--watch" in argv else []
+    by_watch = collections.Counter()
     for name, index, record in E.records(run_dir, set_name):
         if wanted not in name or not record.get("tq_dump"):
             continue
@@ -77,11 +80,16 @@ def main(argv):
                 verdict = "passes Z1, Z2, T1 and the reviewer's reader" if fine else \
                     f"fails: Z1 {dict(bad1)}, Z2 {dict(bad2)}, not positive {maps.count['triangles not positive']}, reviewer {reviewer}"
             table[verdict] += 1
+            if watch:
+                seen = " ".join(str(c) for c in order if c in watch)
+                by_watch[(seen, "passes" if verdict.startswith("passes") else "stuck" if verdict.startswith("stuck") else "fails")] += 1
             if label in ("by index", "reverse"):
                 print(f"  {label}: {verdict}")
         print(f"{name}: {len(orders)} orders")
         for verdict, n in table.most_common():
             print(f"  {n:3d}  {verdict}")
+        for (seen, verdict), n in sorted(by_watch.items()):
+            print(f"  watched cells handled in the order {seen}: {verdict} {n}")
         return
 
 
