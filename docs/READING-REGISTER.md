@@ -11,22 +11,27 @@ not catch that; this register and its three rules are meant to.
    consulted, the search run, and who already answers the question, if anyone. A row that says "abstract only" or
    "not read" for a paper on that topic is a debt: the paper is read first.
 3. Every fresh reviewer is also asked: is this result already in a paper we hold? Name it.
+4. (Added 2026-12-06, after the gate's first run.) A statement of what was read is made from the session notes
+   named in this table, never from memory. The first version of this table was written from memory and was wrong
+   on all eleven rows: it said "no record" or "abstract only" for papers whose reading notes were in
+   `docs/sessions/` all along. Before a "prior art" line is written, the notes of every row on the topic are opened.
 The texts are in the workspace (`/home/claude/papers`, copies of `/tmp/papers`), not in the repo.
 
 ## Held as text
-| File | Paper | Read so far (by my records) | Debt: read before |
+Each row names the session note that records the reading. Figures were not looked at unless the row says so.
+| File | Paper | Read, and the note that records it | Debt: read before |
 |---|---|---|---|
-| `qgp.txt` | Campen, Bommes, Kobbelt 2015, Quantized Global Parametrization | Section 9.1 (2026-12-03). Sections 9 and 10 and the conclusion in full (2026-12-06). Sections used for part C in earlier sessions; which, my notes do not say | stage 0 |
-| `lyon2019.txt` | Lyon, Campen, Bommes, Kobbelt 2019, Parametrization Quantization with Free Boundaries | Definitions 6.1, 6.2, the three operators, the implementation paragraph, appendix A.3 | addendum 10 (sections 5.2.1 and 6 in full) |
-| `lyon2021.txt` | Lyon, Campen, Kobbelt 2021, Quad Layouts via Constrained T-Mesh Quantization, doi:10.1111/cgf.142634 | All of the text, sections 1 to 8, from the PDF Kajetan attached (2026-12-06; same text as the file). Not read: the reference list, the numbers in tables 1 and 2. Figures not seen | none |
-| `bimdf.txt` | Heistermann, Warnett, Bommes 2023, Min-Deviation-Flow in Bi-directed Graphs for T-Mesh Quantization, doi:10.1145/3592437 | All of the text, sections 1 to 7 and appendix A (2026-12-06). The formulas came out of the text extraction broken, so they were read from the sentences round them. Not read: the reference list, appendix C's tables. Figures not seen | the formulas of section 3 from the PDF pages, before any solver is written from it |
-| `quadwild.txt`, `quadwild_flow.txt` | Pietroni, Nuvoli, Alderighi, Cignoni, Tarini 2021, Reliable Feature-Line Driven Quad-Remeshing, doi:10.1145/3450626.3459941 (the two texts are the same paper) | All of the text, sections 1 to 8, from the PDF Kajetan attached (2026-12-06). Not read: the reference list, table 1's numbers. Figures not seen | none |
-| `14fieldtrace.txt` | Myles, Pietroni, Zorin 2014, Robust Field-aligned Global Parametrization | Lines 13 to 104 (abstract, introduction, overview) | addendum 10 (the collapse it describes); part A |
-| `2025-Penner.txt` | Feature-Aligned Parametrization in Penner Coordinates (2025) | Not read | part A |
-| `igm.txt` | Bommes et al. 2013, Integer-Grid Maps for Reliable Quad Meshing | No record | steps S, O |
-| `direct_seamless.txt` | Direct Seamless Parametrization | No record | part A |
-| `motorcycle.txt` | Eppstein et al. 2008, motorcycle graphs | No record | none planned |
-| `qex.txt` | Ebke et al. 2013, QEx | No record | step X |
+| `qgp.txt` | Campen, Bommes, Kobbelt 2015, Quantized Global Parametrization | Full text, 12 pages, from the PDF (2026-12-01, `2026-12-01-qgp-read-and-noise.md`; the weight formula came out garbled). Sections 9 and 10 and the conclusion again on 2026-12-06 | none |
+| `lyon2019.txt` | Lyon, Campen, Bommes, Kobbelt 2019, Parametrization Quantization with Free Boundaries | All text of sections 1 to 8 and appendix A.1 to A.3 from the PDF; pages 5, 6, 8 and 9 also viewed as pages (2026-12-02, `2026-12-02-lyon-2019-read.md`) | none |
+| `lyon2021.txt` | Lyon, Campen, Kobbelt 2021, Quad Layouts via Constrained T-Mesh Quantization, doi:10.1111/cgf.142634 | Sections 1 to 6 in full and the prose of 7 and 8 (2026-12-01, `2026-12-01-four-papers-read.md`). All text again on 2026-12-06 (`2026-12-06-reading-three-debts.md`). The insets that define S_ij, n_i* and alpha_ij not seen | none |
+| `bimdf.txt` | Heistermann, Warnett, Bommes 2023, Min-Deviation-Flow in Bi-directed Graphs for T-Mesh Quantization (Bi-MDF 2023), doi:10.1145/3592437 | Sections 1 to 3.4 in full, 3.5 to 5 and appendix A as prose (2026-12-01, `2026-12-01-four-papers-read.md`). All text again on 2026-12-06. The formulas came out of the text extraction broken both times | the formulas of section 3 from the PDF pages, before any solver is written from it |
+| `quadwild.txt`, `quadwild_flow.txt` | Pietroni, Nuvoli, Alderighi, Cignoni, Tarini 2021, Reliable Feature-Line Driven Quad-Remeshing, doi:10.1145/3450626.3459941 (the two texts are the same paper) | Full text from the PDF (2026-12-01, listed in `2026-12-01-qgp-read-and-noise.md`, no notes on its content). All text again on 2026-12-06 with notes | none |
+| `14fieldtrace.txt` | Myles, Pietroni, Zorin 2014, Robust Field-aligned Global Parametrization | Full text from the PDF (2026-12-01, listed in `2026-12-01-qgp-read-and-noise.md`, no notes on its content) | addendum 10, the collapse it describes: re-read with notes |
+| `2025-Penner.txt` | Feature-Aligned Parametrization in Penner Coordinates (2025; cited in our notes as Capouellez 2025) | Full text from the PDF (2026-12-01, same list, no notes on its content) | part A: re-read with notes |
+| `igm.txt` | Bommes et al. 2013, Integer-Grid Maps for Reliable Quad Meshing | Full text from the PDF (2026-12-01, same list, no notes on its content) | steps S, O: re-read with notes |
+| `direct_seamless.txt` | Direct Seamless Parametrization | Full text from the PDF (2026-12-01, same list, no notes on its content) | part A: re-read with notes |
+| `motorcycle.txt` | Eppstein, Goodrich, Kim, Tamstorf 2008, Motorcycle Graphs | Sections 1 to 10 in full, table 1 (2026-12-01, `2026-12-01-four-papers-read.md`) | none |
+| `qex.txt` | Ebke, Bommes, Campen, Kobbelt 2013, QEx (also written QEx 2013) | Sections 1 to 8 in full, algorithms 1 to 8; algorithm 2's formulas came out garbled (2026-12-01, `2026-12-01-four-papers-read.md`) | step X: algorithm 2 from the PDF page |
 
 ## What the three texts read on 2026-12-06 settle
 Notes: `docs/sessions/2026-12-06-reading-three-debts.md`. In one line each:
@@ -45,9 +50,18 @@ Notes: `docs/sessions/2026-12-06-reading-three-debts.md`. In one line each:
 | Floater 2003, One-to-one piecewise linear mappings over triangulations | All 13 pages (text) | Step T is fold-free in exact arithmetic (theorem 6.1) |
 | Zaslavsky, Signed Graphs and Geometry (lecture notes) | All 32 pages (text, figures not seen) | The system as a signed graph; frame circuits |
 | Shen, Jiang, Zorin, Panozzo 2019, Progressive Embedding | All 13 pages (pages viewed) | No floor in floats; the repair for addendum 10 |
-| Finnendahl et al. 2023, Efficient Embeddings in Exact Arithmetic | All 17 pages (text) | Not usable for step T (three border vertices only) |
+| Finnendahl, Bogiokas, Robles Cervantes, Alexa 2023, Efficient Embeddings in Exact Arithmetic | All 17 pages (text) | Not usable for step T (three border vertices only) |
 | Huh, Kim, Park 2018/2020, On toric ideals arising from signed graphs | All 29 pages (text, figures not seen) | The Graver basis (theorem 3.1) |
 
-## Known from an abstract or a search result only
-Hemmecke, Onn, Weismantel 2007 (polynomial oracle-time algorithm for convex integer minimization); Smith and
-Schaefer 2015; Born, Schmidt, Kobbelt 2021; Capouellez and Zorin 2024 (Penner coordinates).
+## Cited in this branch's notes, not held and not read as full text
+| Paper | How it is known |
+|---|---|
+| Bommes, Zimmer, Kobbelt 2009, Mixed-Integer Quadrangulation (Bommes 2009) | cited by the papers above and in `2026-11-30-cover-lattice-parity.md`; not opened in this branch |
+| Campen et al. 2019, Seamless Parametrization with Arbitrarily Prescribed Cones | a web fetch's summary only (`2026-12-01-qgp-read-and-noise.md`) |
+| Capouellez and Zorin 2024 (also written Capouellez-Zorin 2024), Seamless Parametrization in Penner Coordinates | a web fetch's summary only (same note) |
+| Mandad and Campen 2019, exactly seamless maps (Mandad 2019) | not read at all (`2026-12-01-four-papers-read.md`) |
+| Garanzha et al. 2021, foldover-free maps (Garanzha 2021) | re-implemented as the repo's repair step by another thread; not re-read in this branch |
+| Rabinovich 2017 and Shtengel 2017 (optimisers) | named by Lyon 2019; citations only |
+| Colin de Verdière and Lazarus 2005, system of loops (Verdière 2005) | named by Lyon 2019 and the 2019 cones paper; citation only |
+| Chen 2017 and Kotnyek 2002 (circuits of bi-directed networks, binet matrices) | cited by Heistermann 2023 for the fact that a circuit passes a node at most twice; not opened |
+| Hemmecke, Onn, Weismantel 2007; Smith and Schaefer 2015 (Smith 2015); Born, Schmidt, Kobbelt 2021 | an abstract or a search result only |

@@ -45,6 +45,11 @@ def check(tag, record, g, dump, arm, tiny_rows):
         out["stuck"] += 1
         return out, worst
     reading, bad1 = zero.read()
+    if len(reading) != sum(0 not in s for s in zero.size):
+        # Added with the research gate (2026-12-06): on a solve where not every positive cell could be read there is
+        # no map to check. The blade, the only set of the review, had no such solve; `closed` has one.
+        out["no map: not every positive cell could be read"] += 1
+        return out, worst
     if DAMAGE == "turn":          # control: one cell's places turned by one unit
         c = sorted(reading)[len(reading) // 2]
         cyc, at, places, w, h = reading[c]

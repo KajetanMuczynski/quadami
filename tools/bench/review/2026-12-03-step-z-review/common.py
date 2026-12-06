@@ -9,8 +9,9 @@ sys.path.insert(0, BENCH)
 import tmesh_embed as E   # noqa: E402
 import tmesh_zero as Z    # noqa: E402
 
-RUN = "/home/claude/ar-work/runs/7d1b6062a7c5+e9f4d5ca"
-SET = "axe"
+# The research gate (tools/bench/research_gate.py) points these at its own run folder and set.
+RUN = os.environ.get("GATE_RUN", "/home/claude/ar-work/runs/7d1b6062a7c5+e9f4d5ca")
+SET = os.environ.get("GATE_SET", "axe")
 
 
 def solves(limit=None, only=None):
