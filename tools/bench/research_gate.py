@@ -86,7 +86,7 @@ def register_check():
             if surname not in NO_NAMES and int(year) <= 2025:
                 cited.setdefault((surname, year), name)
     missing = [(s, y, where) for (s, y), where in sorted(cited.items()) if not any(s in row and y in row for row in register)]
-    lines.append(f"files of this branch read: {sum(n.endswith('.md') for n in names)}; papers cited (surname and year): {len(cited)}")
+    print(f"reading register: {sum(n.endswith('.md') for n in names)} files of this branch read, {len(cited)} papers cited (surname and year)")
     for s, y, where in missing:
         lines.append(f"no register row: {s} {y} (first seen in {where})")
     lines.append(f"citations without a register row: {len(missing)}")

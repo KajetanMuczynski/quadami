@@ -413,7 +413,6 @@
 "  {'rows': 148, 'columns': 194, 'pairs of rows joined by several columns': 1, 'components': 10, 'components with an odd-signed closed walk': 4, 'components with a border edge': 3, 'balanced components (half edges counted)': 4, 'rank': 144, 'dimension of the solution space': 50, 'cones': 36, 'critical nodes': 40, 'columns with one entry (border edges)': 8}"
 ],
 "reading register": [
-"files of this branch read: 69; papers cited (surname and year): 35",
 "citations without a register row: 0"
 ]
 }
