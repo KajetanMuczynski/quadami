@@ -252,6 +252,7 @@ def summary_rows(report):
 # (singular, plural) for counted kinds, one word for edge marks.
 KEPT_TEXT = (
     ("materials", ("material", "materials")),
+    ("face_sets", ("face set", "face sets")),
     ("vertex_groups", ("vertex group", "vertex groups")),
     ("colors", ("colour attribute", "colour attributes")),
     ("uv_maps", ("UV map", "UV maps")),
