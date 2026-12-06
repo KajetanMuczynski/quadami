@@ -118,6 +118,20 @@ public:
         m_protectedRadius = radius;
     }
 
+    // With protected points: stop right after the singularity simplifier
+    // when it kept no cone pair from cancelling.  parameterize() then
+    // returns false and stoppedUnprotected() is true: the rest would only
+    // repeat the run made without protected points (the keep-parts retry).
+    void setStopIfUnprotected(bool stop)
+    {
+        m_stopIfUnprotected = stop;
+    }
+
+    bool stoppedUnprotected() const
+    {
+        return m_stoppedUnprotected;
+    }
+
     void setSingularitySimplification(bool simplify)
     {
         m_singularitySimplification = simplify;
@@ -177,6 +191,8 @@ private:
     bool m_singularitySimplification = true;
     const std::vector<Vector3>* m_protectedPoints = nullptr;
     double m_protectedRadius = 0.0;
+    bool m_stopIfUnprotected = false;
+    bool m_stoppedUnprotected = false;
     size_t m_maximumSingularityPairDistance = 6;
     ProgressHandler m_progressHandler;
     std::vector<DiagnosticRecord> m_diagnostics;
