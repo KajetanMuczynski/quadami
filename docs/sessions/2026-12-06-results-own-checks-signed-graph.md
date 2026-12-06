@@ -46,6 +46,12 @@ Blade, a search (closed walks of at most 24 steps, cheapest per start state; not
   outside the kernel; the best step of each kind on every solve is also accepted by the first reviewer's
   certificate (`quadcert.py`, the layout is a quad mesh). Validity of all steps is by the reviewer's Python
   transcription of `Quantizer::valid()`, not by the binary.
+- The transcription against the binary, run on 2026-12-06 after Kajetan asked why it had not been
+  (`review/2026-12-02-part-c/port_quantizer.py`, blade, 143 s) [M]: replaying both stages from the ideal lengths
+  gives the binary's stage I numbers, final numbers and counters (kept, refused as invalid, refused as worse,
+  stage I steps) on 20 of 20 solves. So the transcription decides as the binary does on every state stage II
+  visited; the mixed steps lead to states it did not visit, and for those only the hook into the binary settles
+  it. Neither `valid()` nor its transcription uses floating point [C, grep of both].
 - Why valid improving strips are left [C, read in `tmeshquantizer.cpp` lines 482-520 and 385-445]: stage II tries
   one strip per edge and direction, the cheapest; if that one is refused it tries no other strip through that
   edge, and it stops when no such first candidate is kept.
