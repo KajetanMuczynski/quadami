@@ -35,7 +35,9 @@ This file is for building and packaging. **Using** the add-on: [docs/USER-GUIDE.
   viewport and in renders, and selects the result. The result points to its
   source (object property `quadami_source`, shown as *Source* in the panel):
   Remesh and Repair Folds on a result run on that source and hide the old
-  result. The panel warns when the object's scale is uneven (more than 5 %
+  result. Below *Source*, *Show Original* / *Hide Original* toggles the
+  source's viewport visibility (`hide_set`, and clears "disabled in
+  viewports"); `hide_render` stays on. The panel warns when the object's scale is uneven (more than 5 %
   between axes), since the quads then stretch with it.
 - *Keep from Original* (`transfer.py`) copies from the evaluated source:
   materials (nearest source face per result face), vertex groups and colour
