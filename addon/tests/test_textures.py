@@ -27,7 +27,11 @@ import textures  # noqa: E402
 
 
 class Inputs(dict):
-    """A node's inputs: bpy's collection has get() as a dict does."""
+    """A node's inputs: bpy's collection has get() as a dict does, and
+    iterates over the sockets, not their names."""
+
+    def __iter__(self):
+        return iter(self.values())
 
 
 def socket(name="Vector", link=None):
@@ -84,6 +88,54 @@ class NeedsUvWarning(unittest.TestCase):
         # A result shown: warn until it has a UV map of its own.
         self.assertTrue(textures.needs_uv_warning(textured, mesh([], uv_maps=0), True, False))
         self.assertFalse(textures.needs_uv_warning(textured, mesh([], uv_maps=1), True, False))
+
+
+def feeding(kind, source=None, image=True, tree=None, name="Color"):
+    """A node whose one input (name) is fed by source."""
+    link = None if source is None else NS(from_node=source, from_socket=NS(name="Color"))
+    return NS(type=kind, inputs=Inputs({name: socket(name, link)}), image=object() if image else None,
+              node_tree=tree)
+
+
+def normal_map(source):
+    return feeding("NORMAL_MAP", source)
+
+
+class UsesNormalMap(unittest.TestCase):
+    def test_image_into_normal_map(self):
+        image = feeding("TEX_IMAGE", name="Vector")
+        self.assertTrue(textures.uses_normal_map([material(image, normal_map(image))]))
+
+    def test_through_reroute_and_group(self):
+        image = feeding("TEX_IMAGE", name="Vector")
+        reroute = feeding("REROUTE", image, name="Input")
+        self.assertTrue(textures.uses_normal_map([material(normal_map(reroute))]))
+        group = feeding("GROUP", tree=NS(nodes=[image]), name="Input")
+        self.assertTrue(textures.uses_normal_map([material(normal_map(group))]))
+        inner = NS(nodes=[normal_map(image)])
+        self.assertTrue(textures.uses_normal_map([material(feeding("GROUP", tree=inner))]))
+
+    def test_not_a_normal_map(self):
+        image = feeding("TEX_IMAGE", name="Vector")
+        self.assertFalse(textures.uses_normal_map([material(normal_map(None))]))
+        self.assertFalse(textures.uses_normal_map([material(normal_map(feeding("TEX_IMAGE", image=False)))]))
+        self.assertFalse(textures.uses_normal_map([material(normal_map(feeding("RGB", name="Input")))]))
+        self.assertFalse(textures.uses_normal_map([material(image), None]))
+        self.assertFalse(textures.uses_normal_map([material(normal_map(image), use_nodes=False)]))
+
+
+class NeedsNormalMapNote(unittest.TestCase):
+    def test_cases(self):
+        image = feeding("TEX_IMAGE", name="Vector")
+        bumpy = material(normal_map(image))
+        source = mesh([bumpy, None])
+        self.assertTrue(textures.needs_normal_map_note(source, source, True))
+        self.assertFalse(textures.needs_normal_map_note(source, source, False))
+        # A result: by its own materials, whatever the setting is now.
+        self.assertTrue(textures.needs_normal_map_note(source, mesh([bumpy]), False))
+        self.assertFalse(textures.needs_normal_map_note(source, mesh([]), True))
+        baked = material(normal_map(feeding("TEX_IMAGE", name="Vector")))
+        self.assertFalse(textures.needs_normal_map_note(source, mesh([baked]), True))
 
 
 if __name__ == "__main__":
