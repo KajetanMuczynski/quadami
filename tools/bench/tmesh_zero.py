@@ -1023,7 +1023,39 @@ def certificate_gluing(dump, x):
 
 
 def z2(zero, dump, reading):
-    """Line Z2: (a) every cell's border is its rectangle's, corner for corner; (b) every stretch
+    """Line Z2 as addendum 8 defines it ("there must be one assignment"), addendum 11, S2. The
+    reading's places are tested first. If they fail, cells whose places can be turned with their
+    corners staying on nodes are turned one at a time, a turn being kept if fewer things fail. What
+    passes satisfies Z2 in full; `reading` is changed in place to the places that were tested last."""
+    bad = z2_places(zero, dump, reading)
+    if not bad:
+        return bad
+    options = {}
+    for c, (cyc, at, places, w, h) in reading.items():
+        around = 2 * (w + h)
+        turns = [w + h] + ([w, w + h + w] if w == h else [])
+        options[c] = [s for s in turns if {(q + s) % around for q in (0, w, w + h, 2 * w + h)} <= {(p + s) % around for p in places}]
+    improved = True
+    while bad and improved:
+        improved = False
+        for c in sorted(options):
+            for s in options[c]:
+                cyc, at, places, w, h = reading[c]
+                before = reading[c]
+                reading[c] = (cyc, at, [(p + s) % (2 * (w + h)) for p in places], w, h)
+                trial = z2_places(zero, dump, reading)
+                if sum(trial.values()) < sum(bad.values()):
+                    bad, improved = trial, True
+                    zero.count["cells whose places were turned for Z2 (S2)"] += 1
+                    break
+                reading[c] = before
+            if not bad:
+                break
+    return bad
+
+
+def z2_places(zero, dump, reading):
+    """Z2 for one assignment of places: (a) every cell's border is its rectangle's, corner for corner; (b) every stretch
     between two nodes lies, on each of its sides, on the units the layout glues to the units on
     its other side, unit for unit and in the opposite direction; (c) every critical node is at its
     own vertex and place. The places tested are those of the reading (they are also the places

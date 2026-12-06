@@ -351,7 +351,7 @@
 "  (fewer than three strip pieces to damage): caught on 0 of 4   {'passes': 4}",
 "  one carried wall whose triangles keep their cell: caught on 4 of 4   {'Z1: cells in several parts': 4}",
 "  one wall between two cells forgotten: caught on 4 of 4   {'Z1: cells in several parts': 4}",
-"  the pins of two nodes exchanged: caught on 6 of 6   {'Z1: cells whose nodes do not fit their rectangle': 5, 'Z2: critical nodes not at their place': 1}",
+"  the pins of two nodes exchanged: caught on 5 of 6   {'Z1: cells whose nodes do not fit their rectangle': 5, 'passes': 1}",
 "  one cut sent one unit too high, node or not: caught on 0 of 3   {'passes': 3}",
 "  (no carried wall that moves triangles): caught on 0 of 2   {'passes': 2}",
 "  (no wall between two cells that is not held): caught on 0 of 2   {'passes': 2}",
