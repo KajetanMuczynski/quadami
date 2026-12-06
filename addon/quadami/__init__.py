@@ -1596,19 +1596,26 @@ def _draw_handles_warning(layout, context, settings):
 def _draw_texture_warning(layout, context, settings):
     """Outside Keep from Original (closed by default): the copied materials
     read image textures through a UV map the result will not have. The
-    toggle sits in the line, so one click fixes it."""
+    toggle sits in the line, so one click fixes it. Below it, a note when the
+    copied materials carry a normal map, which only a bake replaces."""
     obj = context.active_object
     if obj is None or obj.type != "MESH":
         return
     source = _source(obj) or obj
-    if source.type != "MESH" or not textures.needs_uv_warning(source.data, obj.data, settings.keep_attributes,
-                                                              settings.keep_uvs):
+    if source.type != "MESH":
+        return
+    uv_warning = textures.needs_uv_warning(source.data, obj.data, settings.keep_attributes, settings.keep_uvs)
+    normal_note = textures.needs_normal_map_note(source.data, obj.data, settings.keep_attributes)
+    if not uv_warning and not normal_note:
         return
     room = _text_room(context)
     column = layout.column(align=True)
     column.enabled = _job is None
-    _wrapped(column, textures.WARNING, "ERROR", room)
-    column.prop(settings, "keep_uvs")
+    if uv_warning:
+        _wrapped(column, textures.WARNING, "ERROR", room)
+        column.prop(settings, "keep_uvs")
+    if normal_note:
+        _wrapped(column, textures.NORMAL_MAP_NOTE, "INFO", room)
 
 
 def _draw_symmetry(layout, context, settings):

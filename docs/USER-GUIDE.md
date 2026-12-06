@@ -566,7 +566,9 @@ compared with the original; 5 runs each, all agreeing):
 - **UV Maps on:** at 10,000 quads the colours matched closely (at most 7 % of the surface clearly off, on the
   model with the most small UV islands); at 2,000 quads up to 13 %.
 - **Normal maps:** the original's normal map, kept on the result, adds almost nothing: it was made for the
-  original's surface, not the new one. Bake a new one.
+  original's surface, not the new one. Bake a new one. The panel notes this below **Keep from Original**
+  while the original's materials have a **Normal Map** node fed by an image; on a result the note goes away
+  once its material slots hold your new (baked) materials instead of the original's.
 - **Baked:** colour as close as UV Maps or closer on most models, and the normal map brings back most of the
   small detail the quads cannot hold. On the painted sculpt at 2,000 quads, 18 % of the surface was clearly off
   with the kept colours and 2 % after baking; at 10,000 quads 4 % and under 1 %.

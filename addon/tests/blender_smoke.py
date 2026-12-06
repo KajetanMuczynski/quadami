@@ -315,6 +315,25 @@ try:
     assert kept["uv_maps"] == 1 and kept["sharp"] == kept["seam"] == kept["crease"] > 0, kept
     result_mesh = obj.data
     assert [m.name for m in result_mesh.materials] == ["Top", "Bottom"]
+
+    # The normal-map note, on real node trees: a Normal Map fed by an image in
+    # a copied material; gone once the result's slot holds a new material.
+    assert not textures.needs_normal_map_note(source.data, source.data, True)
+    assert not textures.needs_normal_map_note(source.data, result_mesh, True)
+    bottom = source.data.materials[1]
+    bottom.use_nodes = True
+    normal_image = bottom.node_tree.nodes.new("ShaderNodeTexImage")
+    normal_image.image = bpy.data.images.new("SmokeNormal", 4, 4)
+    normal_map = bottom.node_tree.nodes.new("ShaderNodeNormalMap")
+    reroute = bottom.node_tree.nodes.new("NodeReroute")
+    bottom.node_tree.links.new(normal_image.outputs["Color"], reroute.inputs[0])
+    bottom.node_tree.links.new(reroute.outputs[0], normal_map.inputs["Color"])
+    assert textures.needs_normal_map_note(source.data, source.data, True)
+    assert not textures.needs_normal_map_note(source.data, source.data, False)
+    assert textures.needs_normal_map_note(source.data, result_mesh, False)
+    result_mesh.materials[1] = bpy.data.materials.new("Baked")
+    assert not textures.needs_normal_map_note(source.data, result_mesh, True)
+    result_mesh.materials[1] = bottom
     group = obj.vertex_groups["Weights"]
     for polygon in result_mesh.polygons:
         if abs(polygon.center.z) > 0.1:

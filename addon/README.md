@@ -49,6 +49,8 @@ This file is for building and packaging. **Using** the add-on: [docs/USER-GUIDE.
   becomes a report warning, never a lost result.
   While UV Maps is off and the source's materials read image textures through
   its UV map (`textures.py`), the panel warns, with the UV Maps tick inline.
+  While the copied materials have a Normal Map node fed by an image, it notes
+  that the normal map does not fit the result and needs a bake.
 - The panel shows the quality report from the worker: status, quads against
   the target, non-quads, holes, handles, non-manifold edges and vertices,
   winding flips, folded faces, input cleanup, empty islands, missing parts,
