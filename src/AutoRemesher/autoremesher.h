@@ -204,6 +204,41 @@ public:
         return m_keepPartsKeptIslandCount;
     }
 
+    // Run a separate island of at most a quarter of the area again at more
+    // quads when it lost a part (a leaf, a leg thinner than a quad), and
+    // keep the better result (autoremesher.cpp, maximumRaisedIslandShare).
+    // On by default.
+    void setRaiseIslands(bool raise)
+    {
+        m_raiseIslands = raise;
+    }
+
+    // Islands run again at more quads for a lost part, those of them whose
+    // raised result was kept, and the quads the kept raises added.
+    size_t islandRaiseTriedIslandCount() const
+    {
+        return m_islandRaiseTriedIslandCount;
+    }
+    size_t islandRaiseKeptIslandCount() const
+    {
+        return m_islandRaiseKeptIslandCount;
+    }
+    size_t islandRaiseAddedQuads() const
+    {
+        return m_islandRaiseAddedQuads;
+    }
+
+    // Islands over a quarter of the area that lost a quad or more of their
+    // input (not raised; a ribbon inside an island), and those quads.
+    size_t lostLargeIslandCount() const
+    {
+        return m_lostLargeIslandCount;
+    }
+    double lostLargeIslandQuads() const
+    {
+        return m_lostLargeIslandQuads;
+    }
+
     // Untangle folded-over input triangles before remeshing (FoldRepair).
     void setRepairInputFolds(bool repair)
     {
@@ -663,6 +698,12 @@ private:
     double m_floorExtraQuadShare = 0.0;
     size_t m_envelopedIslandCount = 0;
     bool m_keepParts = true;
+    bool m_raiseIslands = true;
+    size_t m_islandRaiseTriedIslandCount = 0;
+    size_t m_islandRaiseKeptIslandCount = 0;
+    size_t m_islandRaiseAddedQuads = 0;
+    size_t m_lostLargeIslandCount = 0;
+    double m_lostLargeIslandQuads = 0.0;
     size_t m_keepPartsRetriedIslandCount = 0;
     size_t m_keepPartsKeptIslandCount = 0;
 

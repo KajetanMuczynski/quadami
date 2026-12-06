@@ -273,6 +273,38 @@ namespace {
     const double keepPartsRadius = 3.0;
     const double keepPartsGain = 0.75;
     const size_t keepPartsMaximumPoints = 2000;
+    // Island raise (TODO G18, the small-island half).  A part thinner than a
+    // quad (a leaf, an insect leg, a twig) is lost by any map at its
+    // island's share of the quads, and keep parts above cannot bring it
+    // back.  When the part is a separate island of at most
+    // maximumRaisedIslandShare of the area, the island is run again from its
+    // input at islandRaiseGrowth times its quads per attempt, up to
+    // maximumIslandRaise times; a global raise of Target Quads is the poor
+    // lever there (it relapses or never clears, and costs 1.8-4.4 times the
+    // quads where the island alone needs 1.01-1.41;
+    // research/target-guidance-2026-10-28.md).  Loss is input farther than
+    // a quad of the request from the output, in quads of the request, as
+    // the report's uncovered share measures it.  An attempt is kept on the
+    // same rule as keep parts (at most keepPartsGain times the loss, as
+    // faithful, no more bad faces than quads recovered).  The ladder does
+    // not stop when an attempt gains nothing: a thin leaf stays a 2-quad
+    // pillow up to about 4-6 times its quads and then comes out whole
+    // (ext_plant at 3000), so it runs until the island keeps all but a quad,
+    // reaches its cap, or has used its share of islandRaiseWork times the
+    // request in attempted quads (shared in proportion to the islands'
+    // quads, so a model of many crumbs pays about one more run at most;
+    // every island gets its first attempt).  Over
+    // maximumRaisedQuadShare of the request in added quads, the raises that
+    // bought least per quad go back.
+    // Larger islands that lose a part are only counted for the report:
+    // there the loss is a ribbon inside the island, which a raise of the
+    // whole island buys back at several times its quads, if at all.
+    const double maximumRaisedIslandShare = 0.25;
+    const double islandRaiseGrowth = 1.25;
+    const double maximumIslandRaise = 8.0;
+    const double maximumRaisedQuadShare = 0.25;
+    const double maximumLostIslandShareKept = 0.5;
+    const double islandRaiseWork = 2.0;
     // Output up to filledNearDistance quad widths off the input counts at
     // filledNearWeight in the share, farther output in full: that is the
     // fill of a hole up to about three quads wide in a lace the envelope
@@ -3554,6 +3586,227 @@ bool AutoRemesher::remeshIslands()
                 }
             });
     }
+    // Island raise (maximumRaisedIslandShare above).  Runs after keep parts,
+    // on the results it kept.  0: not raised, 1: raised, first result kept,
+    // 2: a raised result kept.
+    std::vector<char> islandRaiseState(islandContexes.size(), 0);
+    std::vector<double> islandRaiseLostBefore(islandContexes.size(), -1.0), islandRaiseLostAfter(islandContexes.size(), -1.0);
+    std::vector<double> islandRaiseFactor(islandContexes.size(), 1.0);
+    std::atomic<size_t> islandRaiseAttempts(0);
+    std::atomic<long long> islandRaiseUs(0);
+    size_t islandRaiseAddedQuads = 0;
+    size_t lostLargeIslandCount = 0;
+    double lostLargeIslandQuads = 0.0;
+    if (m_raiseIslands) {
+        const auto raiseStart = std::chrono::high_resolution_clock::now();
+        const auto fan = [](const std::vector<std::vector<size_t>>& faces, size_t offset, std::vector<std::vector<size_t>>* out) {
+            for (const auto& face : faces)
+                for (size_t k = 2; k < face.size(); ++k)
+                    out->push_back({ face[0] + offset, face[k - 1] + offset, face[k] + offset });
+        };
+        const auto countQuads = [](const IslandRun& run) {
+            return (size_t)std::count_if(run.remeshedQuads.begin(), run.remeshedQuads.end(),
+                [](const std::vector<size_t>& face) { return 4 == face.size(); });
+        };
+        // The request: every island's share of Target Quads, before the
+        // small-island floor.  Caps and budgets below are parts of it.
+        double totalArea = 0.0;
+        double requestedQuads = 0.0;
+        for (size_t i = 0; i < islandContexes.size(); ++i) {
+            if (islandContexes[i].leftOut)
+                continue;
+            totalArea += islandContexes[i].area;
+            requestedQuads += islandContexes[i].shareQuadCount;
+        }
+        // Loss is measured at the quad width of the request, as the report's
+        // uncovered share is, not at an island's own: a small island the
+        // floor raised has finer quads, and a dent of one of those is not a
+        // lost part.  It counts in quads of the request.
+        const double requestedQuadWidth = requestedQuads > 0.0 ? std::sqrt(totalArea / requestedQuads) : 0.0;
+        // Input next to another island's output is not this island's to
+        // keep; taken once, before any raise, so the result does not depend
+        // on their order.
+        std::vector<Vector3> allVertices;
+        std::vector<std::vector<size_t>> allTriangles;
+        for (const auto& run : islandRuns) {
+            const size_t offset = allVertices.size();
+            allVertices.insert(allVertices.end(), run.remeshedVertices.begin(), run.remeshedVertices.end());
+            fan(run.remeshedQuads, offset, &allTriangles);
+        }
+        std::unique_ptr<SurfaceProjector> everything;
+        if (!allTriangles.empty())
+            everything.reset(new SurfaceProjector(&allVertices, &allTriangles));
+        // Quads of the request in island i's input farther than a quad of
+        // the request from a run's output, on samples spaced at half the
+        // island's own first quad width (`spacing`), so every raise of the
+        // island measures the same samples; samples near another island's
+        // output are left out (collected into `covered` when `collect`,
+        // skipped when listed in it).
+        const auto lostQuads = [&](size_t i, const IslandRun& run, double spacing, std::vector<size_t>* covered, bool collect) {
+            const double quadWidth = requestedQuadWidth;
+            std::vector<std::vector<size_t>> triangles;
+            fan(run.remeshedQuads, 0, &triangles);
+            std::unique_ptr<SurfaceProjector> output;
+            if (!triangles.empty())
+                output.reset(new SurfaceProjector(&run.remeshedVertices, &triangles));
+            // The island's first target: a raised run keeps the samples.
+            const double islandQuads = plannedQuadCounts[i];
+            const size_t maximumSamples = std::max<size_t>(maximumUnfaithfulSamples,
+                (size_t)(unfaithfulSamplesPerQuad * islandQuads));
+            size_t index = 0;
+            double sampledArea = 0.0;
+            double lostArea = 0.0;
+            visitAreaSamples(m_vertices, trianglesIslands[i], 0.5 * spacing, maximumSamples, [&](const Vector3& p, double area) {
+                const size_t current = index++;
+                sampledArea += area;
+                if (output && output->distance(p, quadWidth * 1.0001) < quadWidth)
+                    return;
+                if (collect) {
+                    if (everything && everything->distance(p, quadWidth * 1.0001) < quadWidth) {
+                        covered->push_back(current);
+                        return;
+                    }
+                } else if (std::binary_search(covered->begin(), covered->end(), current)) {
+                    return;
+                }
+                lostArea += area;
+            });
+            // A strided sample stands for all of the island's area.
+            return sampledArea > 0.0 ? islandContexes[i].area * lostArea / sampledArea / (quadWidth * quadWidth) : 0.0;
+        };
+        std::vector<double> quadWidths(islandContexes.size(), 0.0);
+        std::vector<std::vector<size_t>> covered(islandContexes.size());
+        std::vector<char> large(islandContexes.size(), 0);
+        tbb::parallel_for(tbb::blocked_range<size_t>(0, islandContexes.size()),
+            [&](const tbb::blocked_range<size_t>& range) {
+                for (size_t i = range.begin(); i != range.end(); ++i) {
+                    const auto& ctx = islandContexes[i];
+                    if (ctx.leftOut || ctx.enveloped || !(ctx.targetQuadCount > 0.0) || !(ctx.area > 0.0) || !(requestedQuadWidth > 0.0))
+                        continue;
+                    throwIfCancelled();
+                    quadWidths[i] = checkedQuadWidth(i, ctx);
+                    islandRaiseLostBefore[i] = lostQuads(i, islandRuns[i], quadWidths[i], &covered[i], true);
+                    large[i] = ctx.area > maximumRaisedIslandShare * totalArea ? 1 : 0;
+                }
+            });
+        std::vector<size_t> candidates;
+        std::vector<double> triggers(islandContexes.size(), keepPartsTriggerQuads);
+        double candidateQuads = 0.0;
+        for (size_t i = 0; i < islandContexes.size(); ++i) {
+            // A quad of the request, or half the island where the whole
+            // island is smaller (a hair, a crumb lost entirely).
+            triggers[i] = std::min(keepPartsTriggerQuads,
+                maximumLostIslandShareKept * islandContexes[i].area / (requestedQuadWidth * requestedQuadWidth));
+            if (!(islandRaiseLostBefore[i] >= triggers[i]) || !(islandRaiseLostBefore[i] > 0.0))
+                continue;
+            if (large[i]) {
+                ++lostLargeIslandCount;
+                lostLargeIslandQuads += islandRaiseLostBefore[i];
+                continue;
+            }
+            candidates.push_back(i);
+            candidateQuads += islandContexes[i].targetQuadCount;
+        }
+        // The first results of raised islands, for the cap below.
+        std::vector<IslandRun> firstRuns(islandContexes.size());
+        std::vector<IslandContext> firstContexts(islandContexes.size());
+        tbb::parallel_for(tbb::blocked_range<size_t>(0, candidates.size()),
+            [&](const tbb::blocked_range<size_t>& range) {
+                for (size_t k = range.begin(); k != range.end(); ++k) {
+                    const size_t i = candidates[k];
+                    throwIfCancelled();
+                    islandRaiseState[i] = 1;
+                    std::sort(covered[i].begin(), covered[i].end());
+                    const double baseTarget = islandContexes[i].targetQuadCount;
+                    const double baseVoxel = islandContexes[i].voxelSize;
+                    const double baseLost = islandRaiseLostBefore[i];
+                    bool baseFaithful = false;
+                    const size_t baseBad = islandRuns[i].remeshedQuads.empty() ? 0 : badFaces(islandRuns[i], &baseFaithful, islandContexes[i], nullptr);
+                    const double maximumFactor = std::min(maximumIslandRaise,
+                        1.0 + maximumRaisedQuadShare * requestedQuads / baseTarget);
+                    const double work = std::max(islandRaiseGrowth * baseTarget,
+                        candidateQuads > 0.0 ? islandRaiseWork * requestedQuads * baseTarget / candidateQuads : 0.0);
+                    double attempted = 0.0;
+                    double bestLost = baseLost;
+                    bool bestFaithful = baseFaithful;
+                    for (double factor = islandRaiseGrowth; factor <= maximumFactor * (1.0 + 1e-9); factor *= islandRaiseGrowth) {
+                        if (attempted > 0.0 && attempted + factor * baseTarget > work)
+                            break;
+                        attempted += factor * baseTarget;
+                        ++islandRaiseAttempts;
+                        IslandContext ctx;
+                        buildIslandContext(i, ctx);
+                        ctx.voxelSize = baseVoxel / std::sqrt(factor);
+                        ctx.targetQuadCount = baseTarget * factor;
+                        applyMarkedEdgeDensity(ctx);
+                        IslandRun run;
+                        resampleIsland(i, ctx, run, &retryDecimationStats);
+                        parameterizeIsland(i, ctx, run);
+                        const double lost = run.remeshedQuads.empty() ? baseLost
+                                                                      : lostQuads(i, run, quadWidths[i], &covered[i], false);
+                        bool faithful = false;
+                        const size_t bad = run.remeshedQuads.empty() ? 0 : badFaces(run, &faithful, ctx, nullptr);
+                        const bool replace = !run.remeshedQuads.empty() && lost <= keepPartsGain * bestLost
+                            && (faithful || !bestFaithful)
+                            && (double)bad - (double)baseBad <= baseLost - lost;
+
+                        keepSupersededRecords(replace ? islandRuns[i] : run, replace ? run : islandRuns[i]);
+                        if (replace) {
+                            if (2 != islandRaiseState[i]) {
+                                firstRuns[i] = std::move(islandRuns[i]);
+                                firstContexts[i] = std::move(islandContexes[i]);
+                            }
+                            islandContexes[i] = std::move(ctx);
+                            islandRuns[i] = std::move(run);
+                            islandRaiseState[i] = 2;
+                            islandRaiseFactor[i] = factor;
+                            bestLost = lost;
+                            bestFaithful = faithful;
+                        }
+                        if (bestLost < triggers[i])
+                            break;
+                    }
+                    islandRaiseLostAfter[i] = bestLost;
+                }
+            });
+        // The cap on added quads: over it, the raises that bought the least
+        // per quad added go back to their first results, in a fixed order.
+        std::vector<size_t> raised;
+        double added = 0.0;
+        std::vector<double> addedQuads(islandContexes.size(), 0.0);
+        for (const size_t i : candidates) {
+            if (2 != islandRaiseState[i])
+                continue;
+            raised.push_back(i);
+            addedQuads[i] = (double)countQuads(islandRuns[i]) - (double)countQuads(firstRuns[i]);
+            added += std::max(0.0, addedQuads[i]);
+        }
+        std::sort(raised.begin(), raised.end(), [&](size_t a, size_t b) {
+            const double costA = std::max(0.0, addedQuads[a]) * std::max(1e-9, islandRaiseLostBefore[b] - islandRaiseLostAfter[b]);
+            const double costB = std::max(0.0, addedQuads[b]) * std::max(1e-9, islandRaiseLostBefore[a] - islandRaiseLostAfter[a]);
+            return costA != costB ? costA > costB : a < b;
+        });
+        for (size_t k = 0; k < raised.size() && added > maximumRaisedQuadShare * requestedQuads; ++k) {
+            const size_t i = raised[k];
+            added -= std::max(0.0, addedQuads[i]);
+            addedQuads[i] = 0.0;
+            keepSupersededRecords(islandRuns[i], firstRuns[i]);
+            islandRuns[i] = std::move(firstRuns[i]);
+            islandContexes[i] = std::move(firstContexts[i]);
+            islandRaiseState[i] = 1;
+            islandRaiseFactor[i] = 1.0;
+            islandRaiseLostAfter[i] = islandRaiseLostBefore[i];
+        }
+        islandRaiseAddedQuads = (size_t)std::max(0.0, std::round(added));
+        islandRaiseUs = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::high_resolution_clock::now() - raiseStart)
+                            .count();
+    }
+    m_islandRaiseTriedIslandCount = (size_t)std::count_if(islandRaiseState.begin(), islandRaiseState.end(), [](char state) { return 0 != state; });
+    m_islandRaiseKeptIslandCount = (size_t)std::count(islandRaiseState.begin(), islandRaiseState.end(), 2);
+    m_islandRaiseAddedQuads = islandRaiseAddedQuads;
+    m_lostLargeIslandCount = lostLargeIslandCount;
+    m_lostLargeIslandQuads = lostLargeIslandQuads;
     m_keepPartsRetriedIslandCount = (size_t)std::count_if(keepPartsState.begin(), keepPartsState.end(), [](char state) { return 0 != state; });
     m_keepPartsKeptIslandCount = (size_t)std::count(keepPartsState.begin(), keepPartsState.end(), 2);
     m_sharpEdgesDroppedIslandCount = (size_t)std::count(sharpEdgesDropped.begin(), sharpEdgesDropped.end(), 1);
@@ -3901,6 +4154,13 @@ bool AutoRemesher::remeshIslands()
         run.set("envelope_check_runs", (double)envelopeCheckRuns.load());
         run.set("envelope_check_ms", milliseconds(envelopeCheckUs.load()));
         run.set("keep_parts_retried_islands", (double)m_keepPartsRetriedIslandCount);
+        run.set("island_raise_islands", (double)m_islandRaiseTriedIslandCount);
+        run.set("island_raise_kept_islands", (double)m_islandRaiseKeptIslandCount);
+        run.set("island_raise_attempts", (double)islandRaiseAttempts.load());
+        run.set("island_raise_added_quads", (double)m_islandRaiseAddedQuads);
+        run.set("island_raise_ms", milliseconds(islandRaiseUs.load()));
+        run.set("lost_large_islands", (double)m_lostLargeIslandCount);
+        run.set("lost_large_island_quads", m_lostLargeIslandQuads);
         run.set("keep_parts_kept_islands", (double)m_keepPartsKeptIslandCount);
         run.set("keep_parts_ms", milliseconds(keepPartsUs.load()));
         run.set("repaired_islands", (double)islandsRepaired.load());
@@ -3969,6 +4229,16 @@ bool AutoRemesher::remeshIslands()
                 record.set("keep_parts_lost_quads", keepPartsLostBefore[i]);
             if (0 != keepPartsState[i])
                 record.set("keep_parts_lost_quads_after", keepPartsLostAfter[i]);
+            // 0: not raised, 1: raised, first result kept, 2: a raised result
+            // kept (at island_raise_factor times the island's quads); the
+            // quads of input lost before and by the kept result.
+            record.set("island_raise", (double)islandRaiseState[i]);
+            if (islandRaiseLostBefore[i] >= 0.0)
+                record.set("island_raise_lost_quads", islandRaiseLostBefore[i]);
+            if (0 != islandRaiseState[i]) {
+                record.set("island_raise_lost_quads_after", islandRaiseLostAfter[i]);
+                record.set("island_raise_factor", islandRaiseFactor[i]);
+            }
             if (!m_markedEdges.empty()) {
                 record.set("marked_edges", (double)islandContexes[i].inputMarkedEdgeCount);
                 record.set("isotropic_marked_edges", (double)islandContexes[i].isotropicMarkedEdgeCount);
