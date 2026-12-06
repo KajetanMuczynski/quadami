@@ -17,6 +17,7 @@ Blender add-on
   §10 on keeping or baking textures (#202)
 - Follow Marks > Face Sets, experimental, off by default (#216)
 - Marks copied onto the result are the ones sent to the remesher, not a modifier's (#205)
+- With Symmetry on, the preview says Remesh starts over (#219)
 
 Remeshing
 - Symmetric remesh: cut at the plane, remesh one side, mirror back with a closed seam (#201)
