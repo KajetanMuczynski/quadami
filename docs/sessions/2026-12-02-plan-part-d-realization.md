@@ -819,3 +819,24 @@ quantizer is noted for when stage II is opened.
   is whole; its layout point must be the strip's point at that height, else the solve is stuck ("a pin whose
   layout point is not its height's"). Other reasons to be stuck here: a run that starts or ends at a vertex with
   no place on its edge; places not in order along a run; a side whose length is not the strip's.
+
+### Addendum 10, R1, fix round 1 (named), 2026-12-06, written before its run
+First run of R1 [M]: the 11 other fixtures give the same output line for line; the torus fixture and, on `closed`
+(split arm, step Z only), all 143 solves that were stuck on "one layout point at two heights" are now stuck on
+"a strip whose ends cannot be read". R1 changed how heights are read and left the strip's two ends to be found by
+layout points (addendum 9: "the two runs of zero walls that hold its points of height 0 and H"), which fails for
+the same reason. A defect of the rule's coding against its own aim. Round 1: the lower end is the run of zero walls
+that holds the vertex of the T-mesh node at which the strip's long side starts, the upper end the run that holds
+the vertex of the node at which it ends (the cell's own corners; T-mesh nodes do not move while strips are
+handled). Where layout points are told apart this picks the same runs as before. Stuck as before if either is
+not exactly one run or both are the same run.
+
+### Addendum 10, R1, fix round 2 (named, the last), 2026-12-06, written before its run
+Round 1's run [M]: no change; the torus fixture is still stuck on "a strip whose ends cannot be read". Looked at
+[M]: the strip (cell 43 of that solve) is one unit long, both ends are one layout point, and the T-mesh node at
+the end of its long side is a corner of the cell twice, so its vertex lies on both end runs and round 1's test
+finds two runs for the upper end. Round 2: an end is found by its walls, not by a vertex. The lower end is the run
+of zero walls that holds a wall of a T-mesh edge of the cell's side before the long side, the upper end the run
+that holds a wall of an edge of the side after it. If no wall of those edges is left on the strip's border, the
+run that holds the corner node's vertex (round 1). Stuck as before if either is not exactly one run or both are
+the same run. This is the second and last round for R1; what is stuck after it is a wall.

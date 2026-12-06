@@ -67,3 +67,45 @@ Size on the blade: 1 mesh edge of 22,919 held ones, length 0.163 of 4,913.3.
   those before the rule; the fixtures of both sets are green against the new fast manifest).
 - The inference about the last lost wall by any second route.
 - T1f after R2.
+
+## Rules R3, R4 and R1, one per run (later the same day) [M]
+Kajetan, 15:47: the one blade wall R2 cannot keep is counted and the solve goes on. Each rule was run through the
+fast gate by itself; exact forms and R1's two fix rounds are in the plan, written before each run.
+| Rule | Fixtures: what changed | Everything else on the fixtures |
+|---|---|---|
+| R3, sides read without spurs | the solve stuck on "a strip side that touches itself" holds Z1, Z2, T1, Z3 and both reviewer checkers, three arms | identical |
+| R4, point cells take no wall from a critical node | the solve with a critical node on no wall holds the same lines | identical |
+| R1, heights along the side | first run: the torus fixture stuck one step later ("ends cannot be read"); fix round 1 (ends by the corner's vertex): no change; fix round 2 (ends by their walls): it holds the same lines | identical in all three runs |
+
+### Whole sets after R1 to R5
+Blade, under the gate, three arms: stuck 0; Z1 19 of 20 (the one wall); Z2, T1, Z3, replay and both reviewer
+checkers 20 of 20; controls unchanged.
+`closed`, split arm, step Z and maps (not yet under the gate, no other arm, no reviewer checker):
+| | Start of the day | After R2 | After R1 to R5 |
+|---|---|---|---|
+| Stuck | 147 | 147 | 2 |
+| Z1 holds | 270 of 422 | 273 | 419 |
+| Z2 holds | 274 of 274 read | 274 of 274 | 419 of 420 read |
+| T1 holds | 274 of 274 mapped | not run | 419 of 420 mapped |
+`primitives`: not run in full; its six fixtures are unchanged.
+
+### Failures after R1 to R5 on `closed` (reported as failures; R1's two rounds are used up)
+- Line G fails on two solves that held every line before today:
+  - `ellipsoid_0.4_0.01/quality-t500/u2`: Z1, two held walls removed. [M] Cause: R2. The piece (T-mesh edge 91,
+    number 0) lies in a strip's upper end and hangs from the critical vertex that is the end of one long side; its
+    plain end is at neither side's end, so R2 gives it no claim, while an end piece at the strip's lower end
+    claims the other side and with it the whole strip. Before R2 the first side was kept and the piece stayed.
+    [I] R2's claim ("the side at whose end the piece's plain end sits") is the blade's case, not the general
+    one. The general condition is that the triangles next to a held wall must go to another cell than the one
+    behind it.
+  - `ellipsoid_0.4_0.03/quality-t500/u4`: T1, 11 triangles not positive (smallest area -1.4e-18 cells), Z1 and Z2
+    hold. R2 moved a cut (one switch inside a unit) and the per-cell map now fails in floating point. This is the
+    weakness R8 and R9 are for, on a solve where it did not show before.
+- `torus_0.1/quality-t150/u3`, stuck before today, now finishes and fails Z2 (4 stretches not glued as the
+  layout glues them). A wrong result, caught by Z2. Not looked at.
+- Still stuck: `ellipsoid_0.4_0.003/fast-t150/u4` (ends cannot be read; a wall after R1's second round) and
+  `ellipsoid_0.15_0.003/quality-t150/u2` (no room for a switch).
+
+## What I did not re-check (added)
+- `closed` after R1 to R5 on the other two arms, with Z3 and with the reviewer's checkers; `primitives` in full.
+- The 145 solves that are no longer stuck by any second route (the reviewer's checkers have not seen them).

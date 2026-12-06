@@ -60,6 +60,7 @@ class Side:
         self.above = above         # the border vertex after the top one, in the same direction
         self.up = up               # True: the border runs upwards along it (the cell is on its left)
         self.ht = {}               # pinned vertex -> whole height
+        self.run = {}              # wall of the side -> (T-mesh edge, place at the run's start, height there, +1 or -1)
         self.edges = {frozenset(e) for e in zip(vertices[:-1], vertices[1:])}
 
     def over(self, v):
@@ -96,6 +97,12 @@ class Zero:
             if node[0]:
                 self.critical[v] = int(n)
         self.node_vertex = {int(n): node_vertex[int(n)] for n in dump["nodes"]}
+        # Addendum 10, R1: (vertex, T-mesh edge) -> place on that edge (whole, or a half for a switch's end)
+        self.off = {}
+        for k, edge in enumerate(self.edges):
+            if edge[0] != edge[1]:
+                self.off[(self.node_vertex[edge[0]], k)] = 0
+                self.off[(self.node_vertex[edge[1]], k)] = self.x[k]
         paths = C.arc_paths(g, arc_of, node_vertex)
         self.label = [None] * len(self.tris)
         for c, steps in enumerate(g["cells"]):
@@ -443,9 +450,6 @@ class Zero:
         w, h = self.size[c]
         line = [self.find(p) for p in (self.sides[c][1] if w == 0 else self.sides[c][0])]
         top = len(line) - 1
-        if len(set(line)) != len(line):
-            raise Stuck("a strip with one layout point at two heights")
-        height = {p: q for q, p in enumerate(line)}
         cyc, halves = self.cycle(mine)
         if len(cyc) != halves or len(self.component(mine[0])) != len(mine):
             raise Stuck("a zero cell that is no disc")
@@ -465,12 +469,21 @@ class Zero:
             else:
                 i += 1
 
-        def classes(run):
-            vertices = [cyc[k % n][0] for k in range(run[0], run[1] + 1)] + [cyc[run[1] % n][1]]
-            return {self.lat[v] for v in vertices if v in self.lat}
+        def vertices(run):
+            return {cyc[k % n][0] for k in range(run[0], run[1] + 1)} | {cyc[run[1] % n][1]}
 
-        low = [r for r in runs if line[0] in classes(r)]
-        high = [r for r in runs if line[top] in classes(r)]
+        # Addendum 10, R1, fix round 1: the ends are the zero runs at the cell's own corner nodes.
+        long_side = 1 if w == 0 else 0
+        corner_low = self.node_vertex[self.cells[c][long_side][1][0]]
+        corner_high = self.node_vertex[self.cells[c][(long_side + 1) % 4][1][0]]
+        # Fix round 2: by the walls of the cell's two zero sides first, by the corner's vertex if none is left.
+        def kinds(run):
+            return {self.wall[frozenset(cyc[k % n])][0] for k in range(run[0], run[1] + 1)}
+
+        before = set(self.cells[c][(long_side - 1) % 4][0])
+        after = set(self.cells[c][(long_side + 1) % 4][0])
+        low = [r for r in runs if kinds(r) & before] or [r for r in runs if corner_low in vertices(r)]
+        high = [r for r in runs if kinds(r) & after] or [r for r in runs if corner_high in vertices(r)]
         if len(low) != 1 or len(high) != 1 or low[0] == high[0]:
             raise Stuck("a strip whose ends cannot be read")
         low, high = low[0], high[0]
@@ -496,20 +509,61 @@ class Zero:
         for side in (a, d):
             if len(set(side.v)) != len(side.v):
                 raise Stuck("a strip side that touches itself")
-            at = 0
-            for i, v in enumerate(side.v):
-                if i == 0 or i == len(side.v) - 1:
-                    q = 0 if i == 0 else top
-                    if v in self.lat and self.lat[v] != line[q]:
-                        raise Stuck("a strip whose heights cannot be read (an end with another pin)")
-                elif v in self.lat:
-                    q = height.get(self.lat[v])
-                    if q is None or q < at:
-                        raise Stuck("a strip whose heights cannot be read (a pin not on its line)")
-                else:
-                    continue
-                side.ht[v], at = q, q
+            self.read_heights(side, line, top)
         return a, d, line
+
+    def read_heights(self, side, line, top):
+        """Addendum 10, R1: heights are distances along the side, counted in the places of the T-mesh
+        edges its walls belong to. Layout points are only checked against the result."""
+        v, known = side.v, {side.v[0]: 0}
+        i, n = 0, len(side.v)
+        while i < n - 1:
+            k = self.wall[frozenset((v[i], v[i + 1]))][0]
+            if k < 0 or self.x[k] == 0:
+                known[v[i + 1]] = known[v[i]]
+                i += 1
+                continue
+            j = i
+            while j < n - 1 and self.wall[frozenset((v[j], v[j + 1]))][0] == k:
+                j += 1
+            base = self.off.get((v[i], k))
+            if base is None:
+                raise Stuck("a strip whose heights cannot be read (a run that starts at a vertex with no place on its edge)")
+            sign, last = 0, 0
+            for m in range(i + 1, j + 1):
+                o = self.off.get((v[m], k))
+                if o is None:
+                    continue
+                step = o - base
+                if sign == 0 and step != 0:
+                    sign = 1 if step > 0 else -1
+                if step * sign < last:
+                    raise Stuck("a strip whose heights cannot be read (places not in order along a run)")
+                known[v[m]], last = known[v[i]] + abs(step), abs(step)
+            if v[j] not in known:
+                raise Stuck("a strip whose heights cannot be read (a run that ends at a vertex with no place on its edge)")
+            for m in range(i, j):
+                side.run[frozenset((v[m], v[m + 1]))] = (k, base, known[v[i]], sign or 1)
+            i = j
+        if known[v[-1]] != top:
+            raise Stuck("a side whose length is not the strip's")
+        for x in v:
+            q = known.get(x)
+            if q is None or q != int(q) or x not in self.lat:
+                continue
+            if self.lat[x] != line[int(q)]:
+                raise Stuck("a strip whose heights cannot be read (a pin whose layout point is not its height's)")
+            side.ht[x] = int(q)
+
+    def place_on_run(self, side, vertex, height):
+        """Gives a vertex of a side its place on the T-mesh edge of the run it lies in (R1)."""
+        i = side.v.index(vertex)
+        for e in (frozenset((side.v[i - 1], vertex)) if i > 0 else None,
+                  frozenset((vertex, side.v[i + 1])) if i + 1 < len(side.v) else None):
+            if e in side.run:
+                k, base, at, sign = side.run[e]
+                self.off[(vertex, k)] = base + sign * (height - at)
+                return
 
     def held_units(self, side, top):
         """The units (q, q+1) in which the side has a held wall, and the whole heights inside
@@ -556,6 +610,9 @@ class Zero:
             m = self.split_wall(v[lo], v[lo + 1])
             side.edges.discard(frozenset((v[lo], v[lo + 1])))
             side.edges.update((frozenset((v[lo], m)), frozenset((m, v[lo + 1]))))
+            info = side.run.pop(frozenset((v[lo], v[lo + 1])), None)
+            if info is not None:
+                side.run[frozenset((v[lo], m))] = side.run[frozenset((m, v[lo + 1]))] = info
             v.insert(lo + 1, m)
             free = [m]
         return free, False
@@ -677,6 +734,7 @@ class Zero:
                 if not pinned:
                     self.lat[end_low] = line[q]
                     below.ht[end_low] = q
+                    self.place_on_run(below, end_low, q)
                 self.count["cuts from a node to the kept side"] += 1
             else:
                 whole = kind == "whole switch"
@@ -689,6 +747,9 @@ class Zero:
                 p = self.search(seed(), lambda: neighbours(below, from_),
                                 lambda: {v: set(x) for v, x in neighbours(high, to).items()})
                 end_low, end_high = p[0], p[-1]
+                if not whole:           # R1: the ends of a switch get the half place of its unit
+                    self.place_on_run(below, end_low, what + 0.5)
+                    self.place_on_run(high, end_high, what + 0.5)
                 self.count["cuts where the kept side changes" + (" at a whole height" if whole else "")] += 1
             for x, y in zip(p[:-1], p[1:]):
                 self.add_wall((x, y), -1, False)
