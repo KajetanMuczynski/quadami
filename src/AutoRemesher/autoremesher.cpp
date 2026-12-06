@@ -3421,6 +3421,7 @@ bool AutoRemesher::remeshIslands()
     std::vector<std::array<double, 5>> keepPartsNarrower(islandContexes.size(), std::array<double, 5> { { -1.0, -1.0, -1.0, -1.0, -1.0 } });
     std::vector<double> keepPartsWidest(islandContexes.size(), -1.0);
     std::vector<size_t> keepPartsClusters(islandContexes.size(), 0);
+    std::vector<double> keepPartsMaterial(islandContexes.size(), -1.0), keepPartsGap(islandContexes.size(), -1.0);
     if (m_keepParts) {
         const auto fan = [](const std::vector<std::vector<size_t>>& faces, size_t offset, std::vector<std::vector<size_t>>* out) {
             for (const auto& face : faces)
@@ -3542,6 +3543,74 @@ bool AutoRemesher::remeshIslands()
                             keepPartsNarrower[i][k] = narrower[k];
                         keepPartsWidest[i] = widest;
                         keepPartsClusters[i] = clusters.size();
+                        // Probe: thickness at each lost sample, from the island's input vertices.
+                        const auto& tris = trianglesIslands[i];
+                        std::unordered_map<size_t, Vector3> normalOf;
+                        for (const auto& t : tris) {
+                            const Vector3 n = Vector3::crossProduct(m_vertices[t[1]] - m_vertices[t[0]], m_vertices[t[2]] - m_vertices[t[0]]);
+                            for (size_t c : t)
+                                normalOf[c] += n;
+                        }
+                        std::vector<size_t> verts;
+                        for (auto& it : normalOf) {
+                            it.second.normalize();
+                            verts.push_back(it.first);
+                        }
+                        std::sort(verts.begin(), verts.end());
+                        const double cs = quadWidth;
+                        const auto keyOf = [&](const Vector3& v, long long dx, long long dy, long long dz) {
+                            const long long x = (long long)std::floor(v[0] / cs) + dx, y = (long long)std::floor(v[1] / cs) + dy, z = (long long)std::floor(v[2] / cs) + dz;
+                            return ((uint64_t)(x & 0x1FFFFF) << 42) | ((uint64_t)(y & 0x1FFFFF) << 21) | (uint64_t)(z & 0x1FFFFF);
+                        };
+                        std::unordered_map<uint64_t, std::vector<size_t>> grid;
+                        for (size_t v : verts)
+                            grid[keyOf(m_vertices[v], 0, 0, 0)].push_back(v);
+                        double material = 0.0, gap = 0.0;
+                        for (const auto& sample : lost) {
+                            const Vector3& p = sample.position;
+                            size_t nearest = (size_t)-1;
+                            double best = 1e300;
+                            for (long long dx = -1; dx <= 1; ++dx)
+                                for (long long dy = -1; dy <= 1; ++dy)
+                                    for (long long dz = -1; dz <= 1; ++dz) {
+                                        auto f = grid.find(keyOf(p, dx, dy, dz));
+                                        if (f == grid.end())
+                                            continue;
+                                        for (size_t v : f->second) {
+                                            const double d = (m_vertices[v] - p).lengthSquared();
+                                            if (d < best) {
+                                                best = d;
+                                                nearest = v;
+                                            }
+                                        }
+                                    }
+                            if (nearest == (size_t)-1)
+                                continue;
+                            const Vector3 n = normalOf[nearest];
+                            bool isMaterial = false, isGap = false;
+                            for (long long dx = -1; dx <= 1; ++dx)
+                                for (long long dy = -1; dy <= 1; ++dy)
+                                    for (long long dz = -1; dz <= 1; ++dz) {
+                                        auto f = grid.find(keyOf(p, dx, dy, dz));
+                                        if (f == grid.end())
+                                            continue;
+                                        for (size_t v : f->second) {
+                                            const Vector3 d = m_vertices[v] - p;
+                                            if (d.lengthSquared() > cs * cs || Vector3::dotProduct(normalOf[v], n) >= -0.5)
+                                                continue;
+                                            if (Vector3::dotProduct(d, n) < 0.0)
+                                                isMaterial = true;
+                                            else
+                                                isGap = true;
+                                        }
+                                    }
+                            if (isMaterial)
+                                material += sample.area * quadsPerArea;
+                            else if (isGap)
+                                gap += sample.area * quadsPerArea;
+                        }
+                        keepPartsMaterial[i] = material;
+                        keepPartsGap[i] = gap;
                     }
                     keepPartsState[i] = 1;
                     bool faithful = false;
@@ -4003,6 +4072,8 @@ bool AutoRemesher::remeshIslands()
                     record.set(names[k], keepPartsNarrower[i][k]);
                 record.set("keep_parts_widest", keepPartsWidest[i]);
                 record.set("keep_parts_clusters", (double)keepPartsClusters[i]);
+                record.set("keep_parts_thin_material", keepPartsMaterial[i]);
+                record.set("keep_parts_thin_gap", keepPartsGap[i]);
             }
             if (!m_markedEdges.empty()) {
                 record.set("marked_edges", (double)islandContexes[i].inputMarkedEdgeCount);
