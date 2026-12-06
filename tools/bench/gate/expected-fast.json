@@ -14,6 +14,25 @@
 "  input meshes: triangles under 1 degree 4",
 "  snap: largest move ~ mean edge lengths; inserted vertices that stayed, by first reason: {'target on another arc': 495, 'not neighbours': 322, 'triangle turned over or flat': 23, 'two nodes': 110, 'link condition': 4}"
 ],
+"closed: T1f floor of the maps, and places against the grid": [
+"ellipsoid_0.15_0.003/quality-t150/u1#60 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"ellipsoid_0.15_0.003/quality-t150/u2#59 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"ellipsoid_0.15_0.003/quality-t500/u2#58 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"ellipsoid_0.15_0.03/quality-t150/u0#59 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"torus_0.03/fast-t150/u0#59 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"torus_0.03/quality-t150/u5#64 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"<run>/closed, arm split: 6 quantized solves, 6 with a map",
+"  (a) tightest stretch: ~ cells per mesh edge; the grid is ~; room left: a factor of ~",
+"  (b) T1f holds on 6 of 6; highest energy ~",
+"      energy above 1000: 1787",
+"      energy above ~: 65",
+"      energy above ~: 0",
+"      energy above ~: 0",
+"      energy above ~: 0",
+"      map triangles: 30574",
+"      stretches between two nodes: 1292",
+"      stretches with more inner vertices than grid places (R7 would be stuck): 0"
+],
 "closed: Z1 Z2 T1 step Z and map, mix10": [
 "ellipsoid_0.15_0.003/quality-t150/u1#60 mix10: Z1 holds; Z2 holds; T1 holds {'edges split by P4': 37, 'triangles': 7212, 'triangles not positive': 0, 'triangles under ~ cells': 0, 'cells mapped': 23, 'quads': 185} smallest area ~ {'triangles in no cell': 0, 'triangles handed over from zero cells': 1730, 'pieces of strips handed over': 17, 'zero strips removed': 15, 'switches of the kept side': 1, 'half units claimed for a held end wall (S3)': 2, 'regions refined (Q6)': 4, 'inner edges split by Q6': 744, 'cuts where the kept side changes': 1, 'cuts from a node to the kept side': 1, 'walls carried to another node (Q5)': 7, 'triangles that changed cell with them': 44, 'zero stretches contracted': 7, 'triangles added': 1488}",
 "ellipsoid_0.15_0.003/quality-t150/u2#59 mix10: Z1 {'held walls removed': 1, \"held walls' length changed\": 1}; Z2 holds; T1 holds {'triangles': 4560, 'triangles not positive': 0, 'triangles under ~ cells': 0, 'cells mapped': 41, 'quads': 238, 'edges split by P4': 31} smallest area ~ {'triangles in no cell': 0, 'triangles handed over from zero cells': 821, 'pieces of strips handed over': 15, 'zero strips removed': 13, 'switches of the kept side': 1, 'units held on both sides, the first side kept (R2)': 1, 'held end walls not claimed, the half unit was taken (S3)': 0, 'cuts from a node to the kept side': 1, 'pins made for a switch at a whole height (S1)': 1, 'regions refined (Q6)': 2, 'inner edges split by Q6': 137, 'cuts where the kept side changes at a whole height': 1, 'held walls removed on the side that is not kept (R5)': 1, 'length of held walls removed on the side that is not kept (R5)': ~, 'held walls removed': 1, 'walls carried to another node (Q5)': 13, 'triangles that changed cell with them': 46, 'zero stretches contracted': 15, 'length of held walls lost with zero stretches': ~, 'zero stretches that end in nothing, removed': 2, 'triangles added': 274}",
@@ -238,6 +257,25 @@
 "    triangles 29020 -> 29151 (1.00x); inserted vertices left 68; under 1 degree 5, under ~ degree 0; smallest area / mean ~",
 "  input meshes: triangles under 1 degree 0",
 "  snap: largest move ~ mean edge lengths; inserted vertices that stayed, by first reason: {'target on another arc': 51, 'not neighbours': 4, 'two nodes': 12, 'triangle turned over or flat': 1}"
+],
+"primitives: T1f floor of the maps, and places against the grid": [
+"prim_cone/quality-t1000/u0#57 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"prim_cone_open/quality-t1000/u0#57 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"prim_cube/quality-t1000/u0#56 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"prim_cylinder_open/quality-t1000/u0#54 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"prim_icosphere/quality-t1000/u0#60 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"prim_uvsphere/quality-t1000/u0#58 split: T1f holds; highest energy ~; tightest stretch ~ cells per edge",
+"<run>/primitives, arm split: 6 quantized solves, 6 with a map",
+"  (a) tightest stretch: ~ cells per mesh edge; the grid is ~; room left: a factor of ~",
+"  (b) T1f holds on 6 of 6; highest energy ~",
+"      energy above 1000: 193",
+"      energy above ~: 6",
+"      energy above ~: 0",
+"      energy above ~: 0",
+"      energy above ~: 0",
+"      map triangles: 38913",
+"      stretches between two nodes: 316",
+"      stretches with more inner vertices than grid places (R7 would be stuck): 0"
 ],
 "primitives: Z1 Z2 T1 step Z and map, mix10": [
 "prim_cone/quality-t1000/u0#57 mix10: Z1 holds; Z2 holds; T1 holds {'triangles': 7180, 'triangles not positive': 0, 'triangles under ~ cells': 0, 'cells mapped': 15, 'quads': 935, 'edges split by P4': 8} smallest area ~ {'triangles in no cell': 0, 'switches of the kept side': 0, 'triangles handed over from zero cells': 164, 'pieces of strips handed over': 2, 'zero strips removed': 2, 'walls carried to another node (Q5)': 3, 'triangles that changed cell with them': 18, 'zero stretches contracted': 3, 'regions refined (Q6)': 1, 'inner edges split by Q6': 614, 'triangles added': 1228}",

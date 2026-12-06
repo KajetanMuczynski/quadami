@@ -1235,7 +1235,10 @@ def main(argv):
                 mapped.update(maps.count)
                 wanted = record.get("tq_implied_quads")
                 same = wanted is None or int(round(wanted)) == maps.count["quads"]
-                good = maps.count["triangles not positive"] == 0 and maps.count["cells mapped"] == len(reading) and same
+                # addendum 10, R10: the three counters the review named are part of the verdict
+                good = maps.count["triangles not positive"] == 0 and maps.count["cells mapped"] == len(reading) and same \
+                    and not maps.count["cells where P4 did not end"] and not maps.count["border vertices placed twice differently"] \
+                    and not maps.count["border chains with a step of length 0"]
                 t1_good += good
                 t1_tested += 1
                 smallest = min(smallest, maps.smallest)

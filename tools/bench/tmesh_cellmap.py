@@ -175,38 +175,53 @@ class CellMaps:
             for k, c in enumerate(classes):
                 vertex_of[c] = self.tris[i][k]
                 place3[c] = self.pos[self.tris[i][k]]
-        # P4: inner edges with both ends on one side are split until none is left.
-        fresh = -1
-        for _ in range(64):
-            owner = collections.defaultdict(list)
-            for i, t in enumerate(local):
+        # P4 (addendum 11, S4): every inner edge with both ends on one side is split at its midpoint, all in
+        # one round, and each triangle is cut by the midpoints on its edges with those midpoints joined. No
+        # new inner edge then has both ends on the border.
+        def chords_of(triangles):
+            owner = collections.defaultdict(int)
+            for tri in triangles:
                 for k in range(3):
-                    owner[frozenset((t[k], t[(k + 1) % 3]))].append((i, k))
-            chords = [(e, s) for e, s in owner.items() if len(s) == 2 and len(e) == 2
-                      and all(c in fixed for c in e) and set.intersection(*(on_side[c] for c in e))]
-            if not chords:
-                break
-            done = set()
-            for e, ((i, ki), (j, kj)) in chords:
-                if i in done or j in done:
-                    continue
-                done.update((i, j))
-                m = fresh
-                fresh -= 1
+                    owner[frozenset((tri[k], tri[(k + 1) % 3]))] += 1
+            return {e for e, n in owner.items() if n == 2 and len(e) == 2
+                    and all(c in fixed for c in e) and set.intersection(*(on_side[c] for c in e))}
+
+        chords = chords_of(local)
+        if chords:
+            fresh, mid = -1, {}
+            for e in sorted(chords, key=sorted):
                 a, b = tuple(e)
-                place3[m] = tuple((place3[a][n] + place3[b][n]) / 2 for n in range(3))
-                vertex_of[m] = None
-                for index, k in ((i, ki), (j, kj)):
-                    t, r = local[index], reference[index]
-                    p, q, o = t[k], t[(k + 1) % 3], t[(k + 2) % 3]
-                    rp, rq, ro = r[k], r[(k + 1) % 3], r[(k + 2) % 3]
-                    rm = ((rp[0] + rq[0]) / 2, (rp[1] + rq[1]) / 2)
-                    local[index], reference[index] = (p, m, o), [rp, rm, ro]
-                    local.append((m, q, o))
-                    reference.append([rm, rq, ro])
+                mid[e] = fresh
+                place3[fresh] = tuple((place3[a][n] + place3[b][n]) / 2 for n in range(3))
+                vertex_of[fresh] = None
+                fresh -= 1
                 self.count["edges split by P4"] += 1
-        else:
-            self.count["cells where P4 did not end"] += 1
+            cut_local, cut_reference = [], []
+            for tri, ref in zip(local, reference):
+                m = [mid.get(frozenset((tri[k], tri[(k + 1) % 3]))) for k in range(3)]
+                rm = [((ref[k][0] + ref[(k + 1) % 3][0]) / 2, (ref[k][1] + ref[(k + 1) % 3][1]) / 2) for k in range(3)]
+                n = sum(x is not None for x in m)
+                if n == 0:
+                    parts = [(tri, ref)]
+                elif n == 3:
+                    parts = [((tri[0], m[0], m[2]), [ref[0], rm[0], rm[2]]), ((m[0], tri[1], m[1]), [rm[0], ref[1], rm[1]]),
+                             ((m[2], m[1], tri[2]), [rm[2], rm[1], ref[2]]), ((m[0], m[1], m[2]), [rm[0], rm[1], rm[2]])]
+                elif n == 1:
+                    k = next(x for x in range(3) if m[x] is not None)
+                    p_, q_, o_ = k, (k + 1) % 3, (k + 2) % 3
+                    parts = [((tri[p_], m[k], tri[o_]), [ref[p_], rm[k], ref[o_]]), ((m[k], tri[q_], tri[o_]), [rm[k], ref[q_], ref[o_]])]
+                else:
+                    k = next(x for x in range(3) if m[x] is None)       # the edge that is not split
+                    p_, q_, o_ = k, (k + 1) % 3, (k + 2) % 3
+                    m1, m2, r1, r2 = m[q_], m[o_], rm[q_], rm[o_]       # on q-o and on o-p
+                    parts = [((tri[p_], tri[q_], m1), [ref[p_], ref[q_], r1]), ((tri[p_], m1, m2), [ref[p_], r1, r2]),
+                             ((m2, m1, tri[o_]), [r2, r1, ref[o_]])]
+                for a_, b_ in parts:
+                    cut_local.append(tuple(a_))
+                    cut_reference.append(list(b_))
+            local[:], reference[:] = cut_local, cut_reference
+            if chords_of(local):
+                self.count["cells where P4 did not end"] += 1
         # Tutte: every inner class at the mean of its neighbours.
         neighbours = collections.defaultdict(set)
         for t in local:
