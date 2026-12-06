@@ -371,6 +371,10 @@ bool Parameterizer::parameterize()
                 record.set("protected_pairs", (double)simplifier.protectedPairCount());
             m_diagnostics.push_back(std::move(record));
         }
+        if (m_stopIfUnprotected && nullptr != m_protectedPoints && 0 == simplifier.protectedPairCount()) {
+            m_stoppedUnprotected = true;
+            return false;
+        }
     }
 
     std::vector<double> faceScalingU(m_triangles->size(), 1.0);
