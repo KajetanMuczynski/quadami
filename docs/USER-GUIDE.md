@@ -125,7 +125,7 @@ above. Results you already made stay in your files; they are ordinary mesh objec
 
 - **Windows:** [windows-test/quadami-update.ps1](windows-test/quadami-update.ps1), described in the
   [Windows test sheet](windows-test/README.md) §4. Quit Blender, then in PowerShell:
-  `powershell -ExecutionPolicy Bypass -File .\quadami-update.ps1 .\quadami-0.3.0-windows-x64.zip "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"`.
+  `powershell -ExecutionPolicy Bypass -File .\quadami-update.ps1 .\quadami-0.4.0-windows-x64.zip "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"`.
   It only lists what it would do; add `-Apply` to do it. Tried only against a stand-in Blender, not
   on real Windows.
 - **Linux:** `quadami-update.sh`, the same for Linux, comes with the maintainer's test builds (it is not
@@ -145,7 +145,7 @@ Please report what happened either way.
 
 ### Which version do I have? (the build line)
 
-Blender's extension list shows the release version (such as 0.3.0) for every build, so it cannot tell builds apart. Use the
+Blender's extension list shows the release version (such as 0.4.0) for every build, so it cannot tell builds apart. Use the
 **build line** instead: a small grey line at the very bottom of the Quadami panel (and in the add-on's
 preferences), for example `Add-on build 4e9cdc7 2026-10-21`. The first part is the code version (a
 commit), the second its date. Copy that line into every bug report.
@@ -303,7 +303,7 @@ The guides stay on the model in the .blend file, so you can remesh again with ot
 **Guides** shows or hides them; the **X** next to Draw Guide removes them all. In Edit Mode, **Mark Guide** and
 **Clear Guide** turn the selected edges into a guide or take them out of one (Select > Select Shortest Path helps there).
 
-Known limits (0.3 preview):
+Known limits (0.4):
 
 - A loop closes only when no pole (a vertex with 3 or 5 edges) lands on it. On the test meshes about two in five
   guide loops come out fully closed; on a real head sculpt none did yet: the loops follow most of each guide but

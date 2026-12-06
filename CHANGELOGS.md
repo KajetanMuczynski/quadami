@@ -1,5 +1,34 @@
 # Changelog
 
+## Quadami 0.4.0
+
+Feature release (release notes: [docs/releases/0.4.0.md](docs/releases/0.4.0.md)).
+Changes since 0.3.0. With default settings, output differs from 0.3.0 only where the keep-parts
+retry keeps a second result (#204). Interface 1.16 -> 1.20.
+
+Blender add-on
+- Symmetry X/Y/Z, Keep +/-, Check Symmetry, Fit Plane, Use Object's Symmetry (#201, interface 1.17)
+- Remesh continues a waiting Preview Density run; plan quad lines (Grid), optional tint, plans kept
+  per object and mesh content (#203, interface 1.18)
+- Guides row "N of M unbroken" with red dots at breaks (#208, interface 1.20)
+- Use Modifiers toggle and the list of modifiers applied or left out (#207)
+- Target Quads too low for a part's holes and handles: warning with Set N (#212)
+- Textures: UV Maps warning (#211), normal-map note (#214), Show/Hide Original (#215); user guide
+  §10 on keeping or baking textures (#202)
+- Follow Marks > Face Sets, experimental, off by default (#216)
+- Marks copied onto the result are the ones sent to the remesher, not a modifier's (#205)
+
+Remeshing
+- Symmetric remesh: cut at the plane, remesh one side, mirror back with a closed seam (#201)
+- `planReady` callback and `--wait-after-plan`: a run can stop after planning and go on (#203)
+- Keep-parts retry: an island that lost surface is parameterized again with protected cones, on by
+  default (`--keep-parts`, #204, interface 1.19)
+- Per-guide report (`--guide-edges`, measured only, output unchanged) (#208)
+
+Benchmarks and CI
+- `symmetry`, `handles`, `facesets` sets; `ab.py` `{sym_axis}`, `{input_stem}` placeholders
+- **CI passed** is the required status check on master (#213); README workflow section (#209, #210)
+
 ## Quadami 0.3.0
 
 Feature release (release notes: [docs/releases/0.3.0.md](docs/releases/0.3.0.md)).
