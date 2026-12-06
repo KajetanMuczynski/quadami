@@ -463,6 +463,19 @@ class Zero:
         low, high = low[0], high[0]
         up = [cyc[k % n] for k in range(low[1] + 1, high[0] + (n if high[0] <= low[1] else 0))]
         down = [cyc[k % n] for k in range(high[1] + 1, low[0] + (n if low[0] <= high[1] else 0))]
+        # Addendum 10, R3: a side is read without its spurs. Where the walk runs out along walls of
+        # length zero and back along the same walls, that part is left out; the walls stay (Q5).
+        def without_spurs(walk):
+            kept = []
+            for e in walk:
+                if kept and kept[-1] == (e[1], e[0]) and self.is_zero(frozenset(e)):
+                    kept.pop()
+                    self.count["spur walls left out of a side (R3)"] += 1
+                else:
+                    kept.append(e)
+            return kept
+
+        up, down = without_spurs(up), without_spurs(down)
         if not up or not down:
             raise Stuck("a strip whose ends cannot be read")
         a = Side([e[0] for e in up] + [up[-1][1]], cyc[high[0] % n][1], True)
