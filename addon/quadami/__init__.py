@@ -245,11 +245,14 @@ class RemeshSettings(bpy.types.PropertyGroup):
             ("SHARP", "Sharp", "Edges marked Sharp"),
             ("CREASE", "Crease", "Edges with a subdivision crease"),
             ("SEAM", "Seam", "UV seams"),
+            ("FACE_SET", "Face Sets", "Borders between Sculpt Mode face sets (experimental: a part "
+                                     "whose borders fold the quads is remeshed without them)"),
         ),
         options={"ENUM_FLAG"},
         # On (Kajetan, 2026-10-27). An FBX or OBJ import often marks nearly
         # every edge Sharp (93 % of a sculpt's edges checked): such floods are
-        # not sent (_flooded_marks) and the panel shows the counts.
+        # not sent (_flooded_marks) and the panel shows the counts. Face Sets
+        # off: sculptors also use them to mask and hide parts (TODO 5.4).
         default={"SHARP"},
         description="Marked edges the result keeps a row of edges along, whatever their "
                     "angle (Sharp Edge decides only for unmarked edges)")
@@ -332,25 +335,38 @@ ADVANCED_PARAMETERS = ("resolution", "anisotropy", "edge_scaling", "smooth_norma
 KEEP_OPTIONS = ("keep_attributes", "keep_uvs")
 
 
+def _followable(mesh):
+    """{kind: per-edge bools} of the mesh's marks and face-set borders,
+    kinds that mark some edge only. Borders are followed, never copied onto
+    the result as marks (transfer.copied_marks)."""
+    if not len(mesh.edges):
+        return {}
+    edges = {kind: values > 0 for kind, values in transfer.marked_edges(mesh).items()}
+    borders = transfer.face_set_borders(mesh)
+    if borders is not None and borders.any():
+        edges["face_set"] = borders
+    return edges
+
+
 def _marked_pairs(mesh, kinds):
     """Vertex pairs (E, 2) of the mesh's edges that carry any of the marks
     in kinds (follow_marks values)."""
-    marks = transfer.marked_edges(mesh)
+    marks = _followable(mesh)
     wanted = np.zeros(len(mesh.edges), dtype=bool)
     for kind in kinds:
         values = marks.get(kind.lower())
         if values is not None:
-            wanted |= values > 0
+            wanted |= values
     return transfer.edge_vertices(mesh)[wanted]
 
 
-MARK_NAMES = (("sharp", "Sharp"), ("crease", "Crease"), ("seam", "Seam"))
+MARK_NAMES = (("sharp", "Sharp"), ("crease", "Crease"), ("seam", "Seam"), ("face_set", "Face Set borders"))
 
 
 def _mark_counts(mesh):
-    """{kind: number of edges} of mesh's marks, marked kinds only."""
-    marks = transfer.marked_edges(mesh) if len(mesh.edges) else {}
-    return {kind: int(np.count_nonzero(values > 0)) for kind, values in marks.items()}
+    """{kind: number of edges} of mesh's marks and face-set borders, marked
+    kinds only."""
+    return {kind: int(np.count_nonzero(values)) for kind, values in _followable(mesh).items()}
 
 
 def _flooded_marks(mesh, counts, kinds):
@@ -368,27 +384,46 @@ MARK_EDIT_STEPS = {
 }
 
 
+# Sculpt Mode header menu that resets face sets, as Blender 4.2 and 5.2
+# name it (VIEW3D_MT_face_sets, VIEW3D_MT_face_sets_init).
+FACE_SET_RESET_STEP = "Face Sets > Initialize Face Sets > By Loose Parts"
+
+
 def _flood_hint(flooded, from_result=False):
     """How to replace flooded marks by edges the user chooses, with no
     numpad or other shortcut beyond Tab and A (both on every keyboard)."""
-    steps = [MARK_EDIT_STEPS[kind] for kind in flooded]
-    text = "To follow chosen edges instead: "
-    if from_result:
-        text += "show the original (eye icon in the Outliner) and click it, then "
-    text += ("Tab into Edit Mode, A to select all, %s; select the edges to keep, %s; Tab back and Remesh"
-             % (" and ".join(clear for clear, _ in steps), " and ".join(mark for _, mark in steps)))
-    if "SHARP" in flooded:
-        text += ". Clearing Sharp can change how the original is shaded"
-    return text
+    edits = [kind for kind in flooded if kind in MARK_EDIT_STEPS]
+    hints = []
+    if edits:
+        steps = [MARK_EDIT_STEPS[kind] for kind in edits]
+        text = "To follow chosen edges instead: "
+        if from_result:
+            text += "show the original (eye icon in the Outliner) and click it, then "
+        text += ("Tab into Edit Mode, A to select all, %s; select the edges to keep, %s; Tab back and Remesh"
+                 % (" and ".join(clear for clear, _ in steps), " and ".join(mark for _, mark in steps)))
+        if "SHARP" in edits:
+            text += ". Clearing Sharp can change how the original is shaded"
+        hints.append(text)
+    if "FACE_SET" in flooded:
+        hints.append("To follow face sets: in Sculpt Mode, %s gives one face set per part; paint the "
+                     "few you want (Draw Face Sets brush) and Remesh" % FACE_SET_RESET_STEP)
+    return ". ".join(hints)
 
 
 def _flood_warning(flooded):
     if not flooded:
         return None
     labels = dict((kind.upper(), label) for kind, label in MARK_NAMES)
-    return ("Follow Marks left out %s: more than half of the edges carry it, as after an FBX or OBJ "
-            "import, rather than the edges to keep; Keep from Original does not copy it either. %s"
-            % (" and ".join(labels[kind] for kind in flooded), _flood_hint(flooded, from_result=True)))
+    edits = [kind for kind in flooded if kind in MARK_EDIT_STEPS]
+    reasons = []
+    if edits:
+        reasons.append("%s: more than half of the edges carry it, as after an FBX or OBJ import, rather "
+                       "than the edges to keep; Keep from Original does not copy it either"
+                       % " and ".join(labels[kind] for kind in edits))
+    if "FACE_SET" in flooded:
+        reasons.append("Face Set borders: more than half of the edges lie on one, so the face sets are "
+                       "noise rather than parts")
+    return "Follow Marks left out %s. %s" % ("; ".join(reasons), _flood_hint(flooded, from_result=True))
 
 
 def _mark_line(obj, kinds):
@@ -1385,7 +1420,12 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
         column = layout.column(align=True)
         column.enabled = _job is None
         column.label(text="Follow Marks")
-        column.row(align=True).prop(settings, "follow_marks")
+        # Face Sets on a row of its own: a fourth toggle beside the three
+        # edge marks cut the labels off in a narrow sidebar.
+        row = column.row(align=True)
+        for kind in ("SHARP", "CREASE", "SEAM"):
+            row.prop_enum(settings, "follow_marks", kind)
+        column.prop_enum(settings, "follow_marks", "FACE_SET")
         line = _mark_line(context.active_object, settings.follow_marks)
         if line:
             room = _text_room(context)
