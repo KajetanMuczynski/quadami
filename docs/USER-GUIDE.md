@@ -276,6 +276,8 @@ What to know:
   solved.
 - At low Target Quads, a sharp tip that crosses the plane (a nose, a chin) can come out a little blunter
   than without Symmetry.
+- **Preview Density** plans the whole mesh without Symmetry, so with Symmetry on its lines are not mirrored and
+  Remesh starts from the beginning instead of going on from the preview (the panel says so).
 
 ### Guides: edge loops where you want them
 
