@@ -61,6 +61,17 @@ Blade, a search (closed walks of at most 24 steps, cheapest per start state; not
 - `primitives`: the same search did not finish in 9 minutes 20 seconds and printed nothing (my mistake: run
   without per-solve output). Not run on `closed`.
 
+## Not new: the 2023 paper already has this (added 2026-12-06 10:55)
+Heistermann, Warnett, Bommes 2023, "Min-Deviation-Flow in Bi-directed Graphs for T-Mesh Quantization" (text in
+`/tmp/papers/bimdf.txt`; read today: title, abstract, keywords, the first lines of the introduction; NOT the
+method or the results) frames T-mesh quantization as a flow problem on bi-directed graphs (keywords "Bidirected
+graphs, Binet matrices"), solves it exactly by matching in a double cover, and says that greedy heuristics give
+suboptimal quality; its figure 1 compares with the 2015 quantizer and speaks of "greedily chosen separation
+constraints". So checks (a) to (c) re-find, on our data, what that paper is about. I should have made the link on
+2026-12-03, when I cited this paper for "the problem without the validity condition is polynomial". To do before
+any question on this goes to dr Naskręcki: read the paper in full; questions 2 and 3 of the doc are probably
+answered in it. Its code (quadwild-bimdf) is GPL-3.0-only and stays out of the repo (licence policy).
+
 ## What this means for the plan
 - Part C's final numbers are not a local optimum, neither for the full Graver basis nor for stage II's own
   strips. This is about quality only; all 646 remain valid.
