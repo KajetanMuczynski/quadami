@@ -580,6 +580,25 @@ compared with the original; 5 runs each, all agreeing):
 You need the result and the original, both visible. Menu names are checked against Blender 4.5; where a
 step is marked *(from memory, check)*, trust your screen.
 
+**Prepare Bake does steps 1 to 5.** Select the result and press **Prepare Bake** in the Quadami panel (below
+**Show Original**). It makes a fresh UV map (`Quadami Bake`), gives the result one new material with two
+empty images (`<name> color`, `<name> normal`, 1024 × 1024; for 2048 or 4096 open **Adjust Last Operation**
+at the bottom left right after), shows and selects the original with the result active, and sets **Render
+Properties > Bake** (Cycles, Diffuse colour only, Selected to Active, Extrusion one quad edge, Margin 8 px).
+The result's copied material slots are replaced by the new material (the materials stay in the file). Then:
+**Render Properties > Bake > Bake** for the colour, and for the normal map steps 7 to 9 (the normal image
+node is called **Quadami Normal**). **Ctrl Z** undoes Prepare Bake.
+- **Painted sculpt:** when the original has painted colours and no material that reads them (no material,
+  or Blender's plain default one), Prepare Bake puts a `Quadami Paint` material in its slots, which shows
+  the paint, so the bake picks it up. Its own materials stay in the file.
+- **Warning about materials:** the colour bake reads Principled BSDF and Diffuse materials (also mixed).
+  Emission, glass, node groups and other shaders bake black or wrong; Prepare Bake names those materials.
+- The bake uses the **Samples** of **Render Properties > Sampling > Render** (4096 by default): about
+  9 seconds for 1024 × 1024 on a simple model in our test. Our measured bakes used 4 samples (both maps in
+  under 2 seconds there); lower it for the bake if it takes long.
+
+By hand:
+
 1. **Unwrap the result.** Select the result (`<name>_remesh`), **Tab**, **A**, **U > Smart UV Project**, **OK**,
    **Tab**. (With seams copied from the original, **U > Unwrap Angle Based** gives fewer, larger islands;
    Blender 4.2: **U > Unwrap**.)
