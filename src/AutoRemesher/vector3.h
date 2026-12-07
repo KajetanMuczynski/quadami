@@ -24,6 +24,7 @@
 #include <AutoRemesher/Double>
 #include <AutoRemesher/Vector2>
 #include <iostream>
+#include <samemath.h>
 #include <string>
 #include <vector>
 
@@ -180,7 +181,7 @@ public:
         else if (dot >= 1.0)
             return 0;
         else
-            return std::acos(dot);
+            return qm_acos(dot);
     }
 
     inline bool isZero() const

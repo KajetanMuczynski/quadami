@@ -100,7 +100,7 @@ unix:!macx {
 
 win32-msvc* {
 	CONFIG(debug, debug|release) QMAKE_CXXFLAGS += /Od
-	CONFIG(release, debug|release) QMAKE_CXXFLAGS += /O2 /GL /Qpar /fp:fast
+	CONFIG(release, debug|release) QMAKE_CXXFLAGS += /O2 /GL /Qpar /fp:precise
 	CONFIG(release, debug|release) QMAKE_LFLAGS += /LTCG
 	QMAKE_CXXFLAGS += /bigobj
 }
@@ -252,11 +252,22 @@ SOURCES += thirdparty/libQEx/interfaces/c/qex.cc
 SOURCES += thirdparty/libQEx/src/MeshExtractor.cc
 SOURCES += thirdparty/libQEx/src/predicates.c
 # predicates.c uses K&R definitions, which C23 rejects; Shewchuk's predicates
-# need SSE arithmetic, not x87. It is the only C file here.
+# need SSE arithmetic, not x87. The other C files are samemath's (musl).
 !win32 {
     QMAKE_CFLAGS += -std=gnu99 -w
     !macx: QMAKE_CFLAGS += -msse2 -mfpmath=sse
 }
+
+# Same output bits on every platform, as in CMakeLists.txt (docs/TODO.md 2.9b):
+# no fused multiply-add contraction, scalar Eigen, and the math functions from
+# thirdparty/samemath (musl) instead of the platform's libm.
+!win32-msvc* {
+    QMAKE_CFLAGS += -ffp-contract=off
+    QMAKE_CXXFLAGS += -ffp-contract=off
+}
+DEFINES += EIGEN_DONT_VECTORIZE EIGEN_SCALAR_MADD_USE_FMA=0
+INCLUDEPATH += thirdparty/samemath/include
+SOURCES += $$files(thirdparty/samemath/src/*.c)
 
 SOURCES += src/AutoRemesher/parameterizer.cpp
 HEADERS += src/AutoRemesher/parameterizer.h

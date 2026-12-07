@@ -258,21 +258,21 @@ private:
         std::vector<size_t>* sourceTriangles,
         std::set<std::pair<size_t, size_t>>* connections);
     void extractEdges(const std::set<std::pair<size_t, size_t>>& connections,
-        std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap);
+        std::map<size_t, std::set<size_t>>* edgeConnectMap);
     bool collapseShortEdges(std::vector<Vector3>* crossPoints,
-        std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap);
+        std::map<size_t, std::set<size_t>>* edgeConnectMap);
     bool collapseTriangles(std::vector<Vector3>* crossPoints,
-        std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap);
+        std::map<size_t, std::set<size_t>>* edgeConnectMap);
     bool removeSingleEndpoints(std::vector<Vector3>* crossPoints,
-        std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap);
+        std::map<size_t, std::set<size_t>>* edgeConnectMap);
     void collapseEdge(std::vector<Vector3>* crossPoints,
-        std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap,
+        std::map<size_t, std::set<size_t>>* edgeConnectMap,
         const std::pair<size_t, size_t>& edge);
     void extractMesh(std::vector<Vector3>& points,
         const std::vector<size_t>& pointSourceTriangles,
-        std::unordered_map<size_t, std::unordered_set<size_t>>& edgeConnectMap,
+        std::map<size_t, std::set<size_t>>& edgeConnectMap,
         std::vector<std::vector<size_t>>* quads);
-    void simplifyGraph(std::unordered_map<size_t, std::unordered_set<size_t>>& graph);
+    void simplifyGraph(std::map<size_t, std::set<size_t>>& graph);
     void searchBoundaries(const std::set<std::pair<size_t, size_t>>& halfEdges,
         std::vector<std::vector<size_t>>* loops);
     // Closes the hole with quads (and a last triangle on an odd loop) and

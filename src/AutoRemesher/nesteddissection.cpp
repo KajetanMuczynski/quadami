@@ -25,6 +25,7 @@
 #include <iterator>
 #include <queue>
 #include <random>
+#include <samemath.h>
 #include <tbb/parallel_for.h>
 #include <tbb/parallel_invoke.h>
 #include <utility>
@@ -501,7 +502,7 @@ namespace {
             const double y = 1.0 - (i + 0.5) / sphereDirections;
             const double r = std::sqrt(1.0 - y * y);
             const double angle = 2.399963229728653 * i;
-            directions.push_back(Vector3(r * std::cos(angle), y, r * std::sin(angle)));
+            directions.push_back(Vector3(r * qm_cos(angle), y, r * qm_sin(angle)));
         }
         std::vector<std::vector<std::pair<double, int>>> keys(directions.size() + 2);
         for (size_t d = 0; d < directions.size(); ++d) {

@@ -29,6 +29,7 @@
 #include <AutoRemesher/Vector3>
 #include <cmath>
 #include <cstddef>
+#include <samemath.h>
 #include <vector>
 
 namespace AutoRemesher {
@@ -69,7 +70,7 @@ public:
             if (opposite == SurfaceMesh::npos || ++steps > incident.size())
                 return false;
             const Vector3 out = mesh.edgeVector(c), in = -mesh.edgeVector(mesh.previousCorner(c));
-            angle += std::atan2(Vector3::crossProduct(out, in).length(), Vector3::dotProduct(out, in));
+            angle += qm_atan2(Vector3::crossProduct(out, in).length(), Vector3::dotProduct(out, in));
             angle += residual(c);
             c = mesh.nextCorner(opposite);
         } while (c != start);

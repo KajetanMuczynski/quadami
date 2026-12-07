@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <samemath.h>
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 
@@ -68,7 +69,7 @@ namespace {
 
     double tangentAngle(const Vector3& vector, const FacetTangentBasis& basis)
     {
-        return std::atan2(Vector3::dotProduct(vector, basis.perpendicularTangent), Vector3::dotProduct(vector, basis.tangent));
+        return qm_atan2(Vector3::dotProduct(vector, basis.perpendicularTangent), Vector3::dotProduct(vector, basis.tangent));
     }
 
     void accumulateCurvatureTensor(std::array<double, 6>* tensor, const Vector3& edge, double dihedral)
@@ -113,8 +114,8 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
             if (oppositeCornerIndex != SurfaceMesh::npos && !sharpCorners[cornerIndex])
                 continue;
             const double fieldAngle = kSymmetry * tangentAngle(mesh.edgeVector(cornerIndex), facetBases[faceIndex]);
-            periodic[2 * faceIndex] = std::cos(fieldAngle);
-            periodic[2 * faceIndex + 1] = std::sin(fieldAngle);
+            periodic[2 * faceIndex] = qm_cos(fieldAngle);
+            periodic[2 * faceIndex + 1] = qm_sin(fieldAngle);
             locked[faceIndex] = 1;
         }
 
@@ -155,8 +156,8 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
                 const Eigen::Vector3d direction = eig.eigenvectors().col(primaryEigenvectorIndex);
                 const Vector3 principalDirection(direction.x(), direction.y(), direction.z());
                 const double fieldAngle = kSymmetry * tangentAngle(principalDirection, facetBases[faceIndex]);
-                periodic[2 * faceIndex] = std::cos(fieldAngle);
-                periodic[2 * faceIndex + 1] = std::sin(fieldAngle);
+                periodic[2 * faceIndex] = qm_cos(fieldAngle);
+                periodic[2 * faceIndex + 1] = qm_sin(fieldAngle);
                 certainty[faceIndex] = std::fabs(eig.eigenvalues()[primaryEigenvectorIndex] - eig.eigenvalues()[secondaryEigenvectorIndex]);
             }
     });
@@ -201,7 +202,7 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
     const auto normalizePeriodic = [&]() {
         tbb::parallel_for(tbb::blocked_range<size_t>(0, faces), [&](const tbb::blocked_range<size_t>& range) {
             for (size_t faceIndex = range.begin(); faceIndex != range.end(); ++faceIndex) {
-                const double periodicLength = std::hypot(periodic[2 * faceIndex], periodic[2 * faceIndex + 1]);
+                const double periodicLength = qm_hypot(periodic[2 * faceIndex], periodic[2 * faceIndex + 1]);
                 if (periodicLength > 1e-30) {
                     periodic[2 * faceIndex] /= periodicLength;
                     periodic[2 * faceIndex + 1] /= periodicLength;
@@ -225,7 +226,7 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
         if (f < g)
             continue;
         const double transport = -kSymmetry * (tangentAngle(mesh.edgeVector(c), facetBases[g]) - tangentAngle(mesh.edgeVector(c), facetBases[f]));
-        const double co = std::cos(transport), si = std::sin(transport);
+        const double co = qm_cos(transport), si = qm_sin(transport);
         system.addEnergy({ { 2 * f, co }, { 2 * f + 1, si }, { 2 * g, -1.0 } }, 0.0);
         system.addEnergy({ { 2 * f, -si }, { 2 * f + 1, co }, { 2 * g + 1, -1.0 } }, 0.0);
     }
@@ -271,7 +272,7 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
         }
         periodic.swap(solved);
         for (size_t f = 0; f < faces; ++f)
-            if (std::hypot(periodic[2 * f], periodic[2 * f + 1]) <= 1e-30)
+            if (qm_hypot(periodic[2 * f], periodic[2 * f + 1]) <= 1e-30)
                 ++zeroPeriodic;
         normalizePeriodic();
     }
@@ -279,8 +280,8 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
     field->resize(faces);
     tbb::parallel_for(tbb::blocked_range<size_t>(0, faces), [&](const tbb::blocked_range<size_t>& range) {
         for (size_t faceIndex = range.begin(); faceIndex != range.end(); ++faceIndex) {
-            const double fieldAngle = std::atan2(periodic[2 * faceIndex + 1], periodic[2 * faceIndex]) / kSymmetry;
-            (*field)[faceIndex] = std::cos(fieldAngle) * facetBases[faceIndex].tangent + std::sin(fieldAngle) * facetBases[faceIndex].perpendicularTangent;
+            const double fieldAngle = qm_atan2(periodic[2 * faceIndex + 1], periodic[2 * faceIndex]) / kSymmetry;
+            (*field)[faceIndex] = qm_cos(fieldAngle) * facetBases[faceIndex].tangent + qm_sin(fieldAngle) * facetBases[faceIndex].perpendicularTangent;
         }
     });
     return true;

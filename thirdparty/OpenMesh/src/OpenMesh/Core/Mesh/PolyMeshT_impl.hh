@@ -61,6 +61,7 @@
 #include <OpenMesh/Core/Utils/vector_traits.hh>
 #include <OpenMesh/Core/System/omstream.hh>
 #include <vector>
+#include <samemath.h>
 
 
 //== NAMESPACES ===============================================================
@@ -448,7 +449,7 @@ is_estimated_feature_edge(HalfedgeHandle _heh, const double _feature_angle) cons
   Normal fn1 = Kernel::normal(fh1);
 
   // dihedral angle above angle threshold
-  return ( dot(fn0,fn1) < cos(_feature_angle) );
+  return ( dot(fn0,fn1) < qm_cos(_feature_angle) ); // Quadami: thirdparty/samemath (THIRD_PARTY_NOTICES)
 }
 
 

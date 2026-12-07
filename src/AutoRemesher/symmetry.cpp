@@ -277,8 +277,11 @@ std::vector<double> planeSection(const std::vector<double>& positions, const std
     for (size_t t = 0; t + 2 < triangles.size(); t += 3)
         for (int i = 0; i < 3; ++i)
             ++uses[edgeKey(triangles[t + i], triangles[t + (i + 1) % 3])];
+    // In key order: an unordered_map's order differs between standard libraries (TODO 2.9).
+    std::vector<std::pair<uint64_t, int>> ordered(uses.begin(), uses.end());
+    std::sort(ordered.begin(), ordered.end());
     std::vector<double> section;
-    for (const auto& it : uses) {
+    for (const auto& it : ordered) {
         if (1 != it.second)
             continue;
         const uint32_t a = (uint32_t)(it.first >> 32), b = (uint32_t)(it.first & 0xffffffffu);
@@ -312,7 +315,9 @@ SeamCounts mirrorAcross(RemeshMesh* mesh, const SymmetryPlane& plane, const std:
     }
     const double h = uses.empty() ? 1.0 : edgeSum / uses.size();
     std::vector<std::vector<uint32_t>> borderNeighbours(vertexCount);
-    for (const auto& it : uses) {
+    std::vector<std::pair<uint64_t, int>> ordered(uses.begin(), uses.end());
+    std::sort(ordered.begin(), ordered.end());
+    for (const auto& it : ordered) {
         if (1 != it.second)
             continue;
         const uint32_t a = (uint32_t)(it.first >> 32), b = (uint32_t)(it.first & 0xffffffffu);
