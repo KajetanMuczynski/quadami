@@ -23,6 +23,7 @@
 
 #include <AutoRemesher/Remesh>
 #include <AutoRemesher/Symmetry>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -178,6 +179,41 @@ int main()
         check(!section.empty(), "no cross-section");
         for (size_t i = 1; i < section.size(); i += 3)
             check(0.0 == section[i], "cross-section off the plane");
+    }
+    // An inner vertex of the kept half that crossed the plane, or lies on it,
+    // must not end up on it: a Mirror modifier's merge would weld it to its
+    // mirror image (non-manifold edges). Only seam vertices lie on the plane.
+    for (const double crossedX : { -0.3, 0.0, 0.02 }) {
+        AutoRemesher::RemeshMesh half;
+        const uint32_t columns = 11, rows = 5; // x 0..10 (seam at x = 0), y 0..4
+        for (uint32_t j = 0; j < rows; ++j) {
+            for (uint32_t i = 0; i < columns; ++i) {
+                half.positions.push_back(1 == i && 2 == j ? crossedX : (double)i);
+                half.positions.push_back((double)j);
+                half.positions.push_back(0.0);
+            }
+        }
+        for (uint32_t j = 0; j + 1 < rows; ++j) {
+            for (uint32_t i = 0; i + 1 < columns; ++i) {
+                half.faceSizes.push_back(4);
+                for (uint32_t v : { j * columns + i, j * columns + i + 1, (j + 1) * columns + i + 1, (j + 1) * columns + i })
+                    half.faceIndices.push_back(v);
+            }
+        }
+        const AutoRemesher::SymmetryPlane plane { 0, 0.0, 1 };
+        const auto counts = AutoRemesher::mirrorAcross(&half, plane, {});
+        const std::string name = "inner vertex at x = " + std::to_string(crossedX);
+        check(1 == counts.crossedVertexCount, name + ": crossed vertices " + std::to_string(counts.crossedVertexCount));
+        size_t onPlane = 0;
+        double nearest = 1e9;
+        for (size_t v = 0; v < half.positions.size(); v += 3) {
+            if (0.0 == half.positions[v])
+                ++onPlane;
+            else
+                nearest = std::min(nearest, std::fabs(half.positions[v]));
+        }
+        check(rows == onPlane, name + ": vertices on the plane " + std::to_string(onPlane));
+        check(nearest >= 0.05, name + ": an inner vertex " + std::to_string(nearest) + " from the plane");
     }
     if (failures) {
         std::printf("%d failure(s)\n", failures);
