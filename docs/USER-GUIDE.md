@@ -701,8 +701,8 @@ To keep modelling one side with a live **Mirror** modifier, remesh with **Symmet
    and keep **Merge** on.
 4. Check the seam: **Tab**, **Select > Select All by Trait > Non Manifold**. Nothing should be selected.
 
-On a test body this gave all quads in 6 of 6 runs, closed in 5; one run left 2 non-manifold edges on the seam,
-which step 4 shows. Don't use **Bisect** (in Edit Mode or on the Mirror modifier) instead of deleting the half:
+On test bodies and heads this gave all quads and a closed seam. If step 4 selects edges on the seam (seen in
+a few runs of Quadami 0.4, fixed in 0.5), press **M > By Distance** with the seam selected. Don't use **Bisect** (in Edit Mode or on the Mirror modifier) instead of deleting the half:
 on a result made without Symmetry the two sides do not match, so the cut leaves a row of triangles and other
 non-quads along the plane (31 to 34 on the test body), and on a Symmetry result it left a strip of slivers.
 
