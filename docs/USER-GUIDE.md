@@ -171,8 +171,10 @@ viewport header. Press **Ctrl+2** to give it a Subdivision Surface modifier at l
 check)*. Target Quads 2000 is a good first try on it.
 
 1. Stay in **Object Mode** (drop-down at the top left of the 3D Viewport). The Remesh button is grey in
-   Sculpt or Edit Mode, when the selected object is not a mesh, and while a remesh is running.
-2. Click your model so it has an orange outline.
+   Sculpt or Edit Mode, when the selected object is not a mesh, and while a remesh is running; the panel
+   says which under the button (a curve or text object: **Object > Convert > Mesh** first).
+2. Click your model so it has an orange outline. Only this one (the active object) is remeshed; when
+   more objects are selected, the panel says so under the button.
 3. Mouse over the 3D Viewport, press **N** (or **View > Sidebar**). On the sidebar's right edge are
    vertical tabs; click **Quadami** (scroll the tabs if there are many).
 4. Set **Target Quads** (start with 5000, see [§4](#4-the-settings)), click **Remesh**.
@@ -201,7 +203,9 @@ original and 4 s from 1.3 million triangles, plus 3 s and 10 s with **UV Maps**.
 **Remesh again, other settings:** with the result selected, change the settings and press **Remesh**.
 It remeshes your **original** again (the panel's **Source** field under the button names it), never the
 quad result, and the new result replaces the old one (the old one is hidden). To remesh the result
-itself instead, clear **Source** with its **X**. **Show Original** below it shows the hidden original
+itself instead, clear **Source** with its **X**. If you changed the result since its run (sculpted on it,
+applied a modifier, edited it in Edit Mode), the panel says so under **Source**: Remesh would still start from
+the original and hide your changed result. **Show Original** below it shows the hidden original
 (to compare, or to bake from it, [§10](#10-textures-keep-or-bake)); press it again (**Hide Original**) to hide it.
 The original stays out of renders either way.
 

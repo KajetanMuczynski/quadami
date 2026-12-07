@@ -244,6 +244,25 @@ def script():
     assert bpy.context.scene.render.engine != "CYCLES" or started == {"FINISHED"}, bpy.context.scene.render.engine
     print("blender_operator: Bake from Original %s, finished in %.1f s"
           % ("as jobs" if started == {"RUNNING_MODAL"} else "at once", time.monotonic() - start))
+
+    # The panel's notes on the object around it (TODO G16): a result changed
+    # since its run is noticed, and Remesh says why it is greyed.
+    assert not addon._result_edited(latest), "an untouched result counts as changed"
+    latest.data.vertices[0].co.x += 0.01
+    latest.data.update()
+    yield 0.1
+    assert addon._result_edited(latest), "a moved vertex was not noticed"
+    remesh_operator = getattr(bpy.ops.object, ID + "_remesh")
+    with window_override():
+        assert remesh_operator.poll()
+        bpy.ops.object.mode_set(mode="SCULPT")
+        assert not remesh_operator.poll(), "Remesh runs in Sculpt Mode"
+        bpy.ops.object.mode_set(mode="OBJECT")
+    text = bpy.data.objects.new("Label", bpy.data.curves.new("Label", "FONT"))
+    bpy.context.scene.collection.objects.link(text)
+    make_active(text)
+    with window_override():
+        assert not remesh_operator.poll(), "Remesh runs on a text object"
     print("blender_operator: OK, Blender %s" % bpy.app.version_string)
 
 
