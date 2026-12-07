@@ -330,6 +330,14 @@ void IsotropicHalfedgeMesh::breakEdge(IsotropicHalfedgeMesh::Halfedge *halfedge)
 
     breakPointVertex->featured = halfedge->startVertex->featured &&
         halfedge->nextHalfedge->startVertex->featured;
+    // A split of a hard line keeps it smooth where its ends are (a corner
+    // end counts, so that the line stays smooth up to it).
+    {
+        const Vertex *a = halfedge->startVertex;
+        const Vertex *b = halfedge->nextHalfedge->startVertex;
+        breakPointVertex->smoothHardLine = halfedge->hard() && (a->smoothHardLine || b->smoothHardLine) &&
+            (a->smoothHardLine || a->featureCorner) && (b->smoothHardLine || b->featureCorner);
+    }
 
     // Propagate target edge length to the new vertex
     if (halfedge->startVertex->targetEdgeLength > 0 && 
@@ -851,20 +859,33 @@ bool IsotropicHalfedgeMesh::collapseEdge(Halfedge *halfedge, double maxEdgeLengt
         // that this edge does not follow.
         if (!halfedge->feature)
             return false;
-        // The collapse would merge a feature edge of a face next to it.
-        if (halfedge->previousHalfedge->feature || halfedge->nextHalfedge->feature ||
-                opposite->previousHalfedge->feature || opposite->nextHalfedge->feature)
-            return false;
         const bool startFixed = startVertex->featured || startVertex->featureCorner;
         const bool endFixed = endVertex->featured || endVertex->featureCorner;
+        // The collapse would merge a feature edge of a face next to it.  On
+        // a hard line through a smooth surface that is the line's own next
+        // edge (an ear: a staircase of input edges takes two sides of one
+        // triangle at each step), and merging the two is what coarsens the
+        // line.  Refused there, a face set border on an input denser than
+        // the quads kept its input resolution and kinks, and the quads
+        // folded along it (TODO 5.4, research/face-sets-fallback-2026-12-06.md).
+        bool alongLine = halfedge->hard() && (startFixed || startVertex->smoothHardLine) &&
+            (endFixed || endVertex->smoothHardLine) && (startVertex->smoothHardLine || endVertex->smoothHardLine);
+        for (Halfedge *side : { halfedge->previousHalfedge, halfedge->nextHalfedge,
+                 opposite->previousHalfedge, opposite->nextHalfedge }) {
+            if (side->feature && (!side->hard() || side->featureChain != halfedge->featureChain))
+                alongLine = false;
+        }
+        if (!alongLine && (halfedge->previousHalfedge->feature || halfedge->nextHalfedge->feature ||
+                opposite->previousHalfedge->feature || opposite->nextHalfedge->feature))
+            return false;
         if (startFixed && endFixed)
             return false;
         if (startFixed)
-            return collapseEdgeTo(opposite, startVertex->position, maxEdgeLengthSquared);
+            return collapseEdgeTo(opposite, startVertex->position, maxEdgeLengthSquared, alongLine);
         if (endFixed)
-            return collapseEdgeTo(halfedge, endVertex->position, maxEdgeLengthSquared);
+            return collapseEdgeTo(halfedge, endVertex->position, maxEdgeLengthSquared, alongLine);
         return collapseEdgeTo(halfedge, (startVertex->position + endVertex->position) * 0.5,
-            maxEdgeLengthSquared);
+            maxEdgeLengthSquared, alongLine);
     }
     if (startOnFeature)
         return collapseEdgeTo(opposite, startVertex->position, maxEdgeLengthSquared);
@@ -1019,7 +1040,7 @@ bool IsotropicHalfedgeMesh::collapseEdgeTo(Halfedge *halfedge, const Vector3 &co
 
 bool IsotropicHalfedgeMesh::isSmoothHardChainVertex(Vertex *vertex, Vertex **first, Vertex **second)
 {
-    if (vertex->featured || vertex->featureCorner || vertex->pinned)
+    if (!vertex->smoothHardLine || vertex->featured || vertex->featureCorner || vertex->pinned)
         return false;
     std::vector<Vertex *> neighbours;
     bool smooth = true;
@@ -1027,15 +1048,6 @@ bool IsotropicHalfedgeMesh::isSmoothHardChainVertex(Vertex *vertex, Vertex **fir
         if (!halfedge->feature)
             return true;
         if (!halfedge->hard() || nullptr == halfedge->oppositeHalfedge) {
-            smooth = false;
-            return false;
-        }
-        const Vector3 normal = Vector3::normal(halfedge->previousHalfedge->startVertex->position,
-            halfedge->startVertex->position, halfedge->nextHalfedge->startVertex->position);
-        const Halfedge *opposite = halfedge->oppositeHalfedge;
-        const Vector3 oppositeNormal = Vector3::normal(opposite->previousHalfedge->startVertex->position,
-            opposite->startVertex->position, opposite->nextHalfedge->startVertex->position);
-        if (Vector3::dotProduct(normal, oppositeNormal) < kMinSmoothChainNormalDot) {
             smooth = false;
             return false;
         }
@@ -1202,12 +1214,73 @@ std::vector<IsotropicHalfedgeMesh::Vertex *> IsotropicHalfedgeMesh::splitFacesOn
     return added;
 }
 
+void IsotropicHalfedgeMesh::markSmoothHardLines()
+{
+    // Per vertex on exactly two hard edges, both between two faces: the
+    // smallest cosine between the faces across either edge.  A decimated
+    // dense input leaves single steep pairs along a line on a smooth
+    // surface (washington: 10 % above 40 degrees), a crease is steep all
+    // along, so the median over the vertex and up to kSmoothLineWindow line
+    // neighbours each way decides.
+    const int kSmoothLineWindow = 3;
+    std::unordered_map<Vertex *, double> cosines;
+    for (Vertex *vertex = m_firstVertex; nullptr != vertex; vertex = vertex->nextVertex) {
+        vertex->smoothHardLine = false;
+        if (vertex->removed || vertex->featured || vertex->pinned)
+            continue;
+        size_t degree = 0;
+        bool usable = true;
+        double cosine = 1.0;
+        iterateVertexHalfedges(vertex, [&](Halfedge *halfedge) {
+            if (!halfedge->feature)
+                return true;
+            ++degree;
+            if (!halfedge->hard() || nullptr == halfedge->oppositeHalfedge) {
+                usable = false;
+                return false;
+            }
+            const Vector3 normal = Vector3::normal(halfedge->previousHalfedge->startVertex->position,
+                halfedge->startVertex->position, halfedge->nextHalfedge->startVertex->position);
+            const Halfedge *opposite = halfedge->oppositeHalfedge;
+            const Vector3 oppositeNormal = Vector3::normal(opposite->previousHalfedge->startVertex->position,
+                opposite->startVertex->position, opposite->nextHalfedge->startVertex->position);
+            cosine = std::min(cosine, Vector3::dotProduct(normal, oppositeNormal));
+            return true;
+        });
+        if (usable && 2 == degree)
+            cosines[vertex] = cosine;
+    }
+    for (const auto& item : cosines) {
+        std::vector<double> window(1, item.second);
+        Vertex *ends[2] = { nullptr, nullptr };
+        featureDegree(item.first, &ends[0], &ends[1]);
+        for (Vertex *start : ends) {
+            Vertex *previous = item.first;
+            Vertex *current = start;
+            for (int step = 0; step < kSmoothLineWindow && nullptr != current; ++step) {
+                const auto found = cosines.find(current);
+                if (found == cosines.end())
+                    break;
+                window.push_back(found->second);
+                Vertex *next[2] = { nullptr, nullptr };
+                featureDegree(current, &next[0], &next[1]);
+                Vertex *following = next[0] == previous ? next[1] : next[0];
+                previous = current;
+                current = following;
+            }
+        }
+        std::nth_element(window.begin(), window.begin() + window.size() / 2, window.end());
+        item.first->smoothHardLine = window[window.size() / 2] >= kMinSmoothChainNormalDot;
+    }
+}
+
 void IsotropicHalfedgeMesh::featureCorners()
 {
     // A corner where the chain turns by more than this, the design's 45
     // degrees (research/crease-preservation-2026-10-26.md, 5.1): sliding
     // past it would cut the corner off.
     const double maxChainTurnCosine = std::cos(45.0 * M_PI / 180.0);
+    markSmoothHardLines();
     for (Vertex *vertex = m_firstVertex; nullptr != vertex; vertex = vertex->nextVertex) {
         if (vertex->removed)
             continue;

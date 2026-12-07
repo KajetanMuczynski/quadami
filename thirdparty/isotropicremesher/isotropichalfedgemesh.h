@@ -67,6 +67,11 @@ public:
         // vertices on feature edges are chain vertices: they slide along the
         // chain and are projected onto it.
         bool featureCorner = false;
+        // A vertex of a hard line drawn on a smooth surface, decided once on
+        // the remesh's input (featureCorners) and carried by splits, since
+        // the faces along the line can crumple while the remesh coarsens it
+        // and no longer tell a smooth surface from a crease (TODO 5.4).
+        bool smoothHardLine = false;
         double targetEdgeLength = 0.0; // 0 = use global default in split/collapse
         Vertex *_allocLink = nullptr;
     };
@@ -112,10 +117,12 @@ public:
     double averageEdgeLength();
     void breakEdge(Halfedge *halfedge);
     bool collapseEdge(Halfedge *halfedge, double maxEdgeLengthSquared);
-    // On exactly two feature edges, both hard, each between two faces whose
-    // normals are at least kMinSmoothChainNormalDot apart (cosine), and
-    // neither frozen, a corner nor pinned: a point of a hard line drawn on a
-    // smooth surface, such as a guide loop (TODO 5.7). A path of mesh edges
+    // On exactly two feature edges, both hard, marked smoothHardLine (the
+    // faces along the line on the remesh's input are within
+    // kMinSmoothChainNormalDot of each other, judged by the median over a few
+    // vertices of the line, featureCorners), and neither frozen, a corner nor
+    // pinned: a point of a hard line drawn on a smooth surface, such as a
+    // guide loop (TODO 5.7) or a face set border (TODO 5.4). A path of mesh edges
     // zigzags at the input's edge scale; kept as it is, each kink becomes a
     // cone of the cross field on the line, and the edge loop along it does
     // not close. Such a vertex is no corner however far the line turns
@@ -153,6 +160,8 @@ public:
     // Marks the input's feature corners and numbers its chains (the paths
     // of feature edges between corners); call right after markFeatureEdges.
     void featureCorners();
+    // Sets Vertex::smoothHardLine on the mesh as it is (featureCorners).
+    void markSmoothHardLines();
     struct FeatureSegment
     {
         Vector3 first;
