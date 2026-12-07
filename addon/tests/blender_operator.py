@@ -29,7 +29,8 @@ Runs: a UV sphere at 2,000 quads; a thin torus (tube 1/20 of its
 radius) at 300 quads, where quads are wider than the tube and folded or
 twisted quads may come out; Remesh again on that result, which remeshes its
 source; one run cancelled from the panel's Cancel button; and Preview Density
-then Remesh at the planned count, which goes on with the preview's run. Each finished
+then Remesh at the planned count, which goes on with the preview's run; then Bake
+from Original on the sphere's result. Each finished
 run is checked for: status Done, quads within 0.6-1.5x of Target Quads, the
 result in Blender matching the report, and the Copy Report text (Result,
 settings, Blender version, build line naming the commit CI built, the Folded
@@ -216,17 +217,41 @@ def script():
         assert preview_operator("INVOKE_DEFAULT") == {"FINISHED"}
     assert density.current() is preview and addon._plan_job is None, "showing it again planned again"
     print("blender_operator: preview planned in %.1f s" % (time.monotonic() - start))
-    last = yield from remesh(addon, sphere_result, sphere, 1500, continues=waiting)
+    latest = yield from remesh(addon, sphere_result, sphere, 1500, continues=waiting)
     assert density.current() is None, "the preview still covers the result"
     assert addon._plans.waiting_key() is None
 
+    # Bake from Original on the sphere's newest result, pressed in the window: the
+    # two bakes run as Blender jobs one after the other (the modal path the
+    # background test cannot take), then the images are packed and the
+    # original is hidden again.
+    make_active(latest)
+    assert latest.visible_get() and addon._source(latest) == sphere
+    with window_override("UI"):
+        context = bpy.context
+        print("blender_operator: bake on %s, mode %s, active %s" % (latest.name, context.mode, context.active_object))
+        started = getattr(bpy.ops.object, ID + "_bake")("INVOKE_DEFAULT")
+    assert started in ({"RUNNING_MODAL"}, {"FINISHED"}), started
+    start = time.monotonic()
+    material = latest.data.materials[0]
+    images = [material.node_tree.nodes[name].image for name in ("Quadami Color", "Quadami Normal")]
+    while bpy.app.is_job_running("OBJECT_BAKE") or not all(image.packed_file for image in images):
+        if time.monotonic() - start > TIMEOUT:
+            raise RuntimeError("the bake did not finish in %d s" % TIMEOUT)
+        yield 0.25
+    yield 0.5
+    assert not sphere.visible_get() and bpy.context.view_layer.objects.active == latest
+    assert bpy.context.scene.render.engine != "CYCLES" or started == {"FINISHED"}, bpy.context.scene.render.engine
+    print("blender_operator: Bake from Original %s, finished in %.1f s"
+          % ("as jobs" if started == {"RUNNING_MODAL"} else "at once", time.monotonic() - start))
+
     # The panel's notes on the object around it (TODO G16): a result changed
     # since its run is noticed, and Remesh says why it is greyed.
-    assert not addon._result_edited(last), "an untouched result counts as changed"
-    last.data.vertices[0].co.x += 0.01
-    last.data.update()
+    assert not addon._result_edited(latest), "an untouched result counts as changed"
+    latest.data.vertices[0].co.x += 0.01
+    latest.data.update()
     yield 0.1
-    assert addon._result_edited(last), "a moved vertex was not noticed"
+    assert addon._result_edited(latest), "a moved vertex was not noticed"
     remesh_operator = getattr(bpy.ops.object, ID + "_remesh")
     with window_override():
         assert remesh_operator.poll()

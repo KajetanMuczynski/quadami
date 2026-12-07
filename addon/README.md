@@ -65,6 +65,14 @@ This file is for building and packaging. **Using** the add-on: [docs/USER-GUIDE.
   source materials the colour bake reads as black (anything but Principled
   and Diffuse BSDFs, through Mix/Add Shader). The user presses Bake;
   `tests/blender_bake.py` (run by `blender_smoke.py`) does that in Blender.
+- *Bake from Original* (`bake.py`, above *Prepare Bake*) runs Prepare Bake,
+  then both bakes (Diffuse colour, tangent Normal) at 16 samples as Blender
+  bake jobs one after the other (a modal operator waits on
+  `bpy.app.is_job_running("OBJECT_BAKE")`; in background mode the bake ends
+  before `bpy.ops` returns), packs both images, and restores the source's
+  visibility, selectability, its slot materials (paint route), the selection,
+  render engine and samples. `blender_bake.py` covers the background path,
+  `blender_operator.py` presses it in a window.
 - The panel shows the quality report from the worker: status, quads against
   the target, non-quads, holes, handles, non-manifold edges and vertices,
   winding flips, folded faces, input cleanup, empty islands, missing parts,

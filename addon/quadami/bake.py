@@ -177,8 +177,9 @@ def _material(result, size):
 def _paint_material(source):
     """A painted original whose materials do not read its colours: every
     slot (one added if it has none) gets a material that feeds the active
-    colour attribute to Base Color. Returns the colour attribute's name, or
-    None when the original needs no such material."""
+    colour attribute to Base Color. Returns the colour attribute's name and
+    the slots' materials before (empty: a slot was added), or None when the
+    original needs no such material."""
     mesh = source.data
     attributes = mesh.color_attributes
     if not textures.needs_paint_material([slot.material for slot in source.material_slots], len(attributes) > 0):
@@ -196,11 +197,12 @@ def _paint_material(source):
         reader.location = (bsdf.location.x - 300, bsdf.location.y)
         tree.links.new(reader.outputs["Color"], bsdf.inputs["Base Color"])
     material.node_tree.nodes["Quadami Paint"].layer_name = paint.name
+    previous = [slot.material for slot in source.material_slots]
     if not source.material_slots:
         mesh.materials.append(material)
     for slot in source.material_slots:
         slot.material = material
-    return paint.name
+    return paint.name, previous
 
 
 def _bake_settings(context, result):
@@ -232,7 +234,7 @@ def prepare(context, result, source, size):
     original's materials the colour bake cannot read."""
     _unwrap(context, result)
     _material(result, size)
-    paint = _paint_material(source)
+    painted = _paint_material(source)
     unbakeable = textures.unbakeable_materials([slot.material for slot in source.material_slots])
     # Shown for the bake (renders keep leaving it out); "disabled in
     # viewports" and "disable selection" would stop it too.
@@ -241,7 +243,8 @@ def prepare(context, result, source, size):
     source.hide_select = False
     _select_only(context, (source, result), result)
     extrusion = _bake_settings(context, result)
-    return {"extrusion": extrusion, "paint": paint, "unbakeable": unbakeable}
+    return {"extrusion": extrusion, "paint": painted[0] if painted else None,
+            "paint_slots": painted[1] if painted else None, "unbakeable": unbakeable}
 
 
 def problem(context, result, source):
@@ -299,9 +302,145 @@ class OBJECT_OT_prepare_bake(bpy.types.Operator):
         return {"FINISHED"}
 
 
+# Samples for the one-click bake: the colour pass needs only anti-aliasing
+# (the measured bakes used 4), and the render's 4096 made a 1024 px colour
+# bake about 6x slower on the test spheres.
+BAKE_SAMPLES = 16
+# The two bakes, in order: (Bake Type, image node).
+STEPS = (("DIFFUSE", "Quadami Color"), ("NORMAL", "Quadami Normal"))
+
+
+def _remember(context, source):
+    """What the one-click bake changes besides the result, to put back."""
+    scene = context.scene
+    return {"hidden": source.hide_get(), "hide_viewport": source.hide_viewport,
+            "hide_select": source.hide_select, "engine": scene.render.engine, "samples": scene.cycles.samples,
+            "selected": [obj.name for obj in context.view_layer.objects if obj.select_get()],
+            "active": context.view_layer.objects.active.name if context.view_layer.objects.active else None}
+
+
+def _restore(context, source, state, paint_slots):
+    """Puts the original and the scene back as they were before the bake:
+    visibility, selection, render engine and samples, and the original's own
+    materials after the paint route. The bake settings stay (Prepare Bake's)."""
+    scene = context.scene
+    if paint_slots is not None:
+        if not paint_slots:
+            source.data.materials.pop()
+        for slot, material in zip(source.material_slots, paint_slots):
+            slot.material = material
+    scene.render.engine = state["engine"]
+    scene.cycles.samples = state["samples"]
+    objects = context.view_layer.objects
+    for obj in objects:
+        obj.select_set(obj.name in state["selected"])
+    objects.active = objects.get(state["active"]) if state["active"] else None
+    source.hide_select = state["hide_select"]
+    source.hide_viewport = state["hide_viewport"]
+    source.hide_set(state["hidden"])
+
+
+def _activate(material, name):
+    """Makes the image node the one Bake writes to: active and selected
+    (Blender 5 needs both, as a click gives)."""
+    nodes = material.node_tree.nodes
+    for node in nodes:
+        node.select = node.name == name
+    nodes.active = nodes[name]
+    return nodes[name].image
+
+
+class OBJECT_OT_bake_from_original(bpy.types.Operator):
+    """Bake the original's colour and normal map onto this result in one go: Prepare Bake, both bakes with
+    Cycles, the images packed into the .blend, the original hidden again with its own materials. Blender
+    shows the bake's progress at the bottom; Esc stops it"""
+    bl_idname = "object." + ID + "_bake"
+    bl_label = "Bake from Original"
+    bl_options = {"REGISTER", "UNDO"}
+
+    size: EnumProperty(name="Image Size", items=SIZES, default="1024",
+                       description="Width and height of the colour and normal images")
+
+    @classmethod
+    def poll(cls, context):
+        return OBJECT_OT_prepare_bake.poll(context)
+
+    def invoke(self, context, event):
+        return self.execute(context)
+
+    def execute(self, context):
+        result = context.active_object
+        source = source_of(result)
+        why = problem(context, result, source)
+        if why:
+            self.report({"ERROR"}, why)
+            return {"CANCELLED"}
+        self._result, self._source = result, source
+        self._state = _remember(context, source)
+        try:
+            self._notes = prepare(context, result, source, int(self.size))
+        except RuntimeError as error:
+            _restore(context, source, self._state, None)
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        if self._notes["unbakeable"]:
+            self.report({"WARNING"}, "%s: only Principled BSDF and Diffuse materials bake right, these bake "
+                        "black or wrong colours" % ", ".join(self._notes["unbakeable"]))
+        context.scene.cycles.samples = BAKE_SAMPLES
+        self._material = result.data.materials[0]
+        self._step = 0
+        self._timer = None
+        return self._advance(context)
+
+    def _advance(self, context):
+        """Starts the next bake. In the background the bake runs before
+        bpy.ops returns; in the UI it runs as a job, and the timer waits for
+        it to end before the next step."""
+        while self._step < len(STEPS):
+            kind, node = STEPS[self._step]
+            _activate(self._material, node)
+            context.scene.cycles.bake_type = kind
+            self._step += 1
+            outcome = bpy.ops.object.bake("INVOKE_DEFAULT", type=kind)
+            if "CANCELLED" in outcome:
+                return self._finish(context, "The bake did not start (Blender's message is in the status bar)")
+            if bpy.app.is_job_running("OBJECT_BAKE"):
+                if self._timer is None:
+                    self._timer = context.window_manager.event_timer_add(0.25, window=context.window)
+                    context.window_manager.modal_handler_add(self)
+                return {"RUNNING_MODAL"}
+        return self._finish(context, None)
+
+    def modal(self, context, event):
+        if event.type != "TIMER" or bpy.app.is_job_running("OBJECT_BAKE"):
+            return {"PASS_THROUGH"}
+        return self._advance(context)
+
+    def _finish(self, context, error):
+        if self._timer is not None:
+            context.window_manager.event_timer_remove(self._timer)
+            self._timer = None
+        nodes = self._material.node_tree.nodes
+        images = [nodes[name].image for _kind, name in STEPS]
+        if error is None:
+            for image in images:
+                image.pack()
+        _activate(self._material, STEPS[0][1])
+        _restore(context, self._source, self._state, self._notes["paint_slots"])
+        for area in context.screen.areas if context.screen else ():
+            area.tag_redraw()
+        if error:
+            self.report({"ERROR"}, error)
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Baked %s and %s, packed into the .blend" % tuple(image.name for image in images))
+        return {"FINISHED"}
+
+
 def register():
     bpy.utils.register_class(OBJECT_OT_prepare_bake)
+    bpy.utils.register_class(OBJECT_OT_bake_from_original)
 
 
 def unregister():
+    bpy.utils.unregister_class(OBJECT_OT_bake_from_original)
     bpy.utils.unregister_class(OBJECT_OT_prepare_bake)
