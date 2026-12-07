@@ -38,7 +38,9 @@ for arm in ARMS:
                     [r"'triangles not positive': [1-9]", r"quads differ from the quantizer's\": [1-9]"]))
     MEMBERS.append((f"Z3 paths, {arm}", ["tmesh_zero_paths.py", "{run}", "{set}", "--arm", arm, "--runs"], []))
 MEMBERS += [
-    ("T1f floor of the maps, and places against the grid", ["tmesh_floor.py", "{run}", "{set}", "--runs"], []),
+    # Addendum 12: the floor's line is T1s (Shen 2019's reference); T1f (against the surface triangle) is reported.
+    ("T1f floor of the maps, and places against the grid", ["tmesh_floor.py", "{run}", "{set}", "--runs"],
+     [r"T1s: triangles that fail[^:]*: [1-9]"]),
     ("replay of the quantizer against the binary", [f"{PART_C}/port_quantizer.py", "{run}", "{set}", "1000000", "1000000"], [r"DIFFERS"]),
     ("certificate of the numbers (first reviewer)", [f"{PART_C}/quadcert.py", "{run}", "{set}"], []),
     ("signed graph of the system", ["tmesh_signed.py", "{run}", "{set}"], []),
