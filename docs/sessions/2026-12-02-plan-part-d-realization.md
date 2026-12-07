@@ -875,3 +875,73 @@ as before. Every rule below is written here before its code.
   the reviewer's reader under some order, the failure belongs to our order of handling and not to the numbers.
   A faithful copy of the paper's order (zero arcs before zero cells) would need step Z rewritten and is not
   attempted.
+
+## Addendum 12, 2026-12-07 08:30, before any code: step Z rewritten in the paper's order, and the floor's reference
+Asked (Kajetan, 08:07): "Do the rewrite. About the floor reference, if it doesnt make a significant difference,
+stick to ours, if it can result in some unexpected consequences later on, do the paper version instead."
+Grounds: `2026-12-06-why-fourth-and-fifth-reread.md`. Prior art: Lyon 2019 section 6.1 read again today from the
+text of 1 Dec (the three operators, "Operator Implementation", proposition 6.1); Shen 2019 section 3.1 as read
+yesterday; nothing else opened. What follows is the paper's order and its shortest paths in our formulation
+(triangles and walls, addendum 7); where a rule is ours and not the paper's it says so.
+
+Rules.
+- N1, order ([R] Lyon 2019: a zero cell is collapsed only once its zero arcs are). Step Z runs: (0) cells of size
+  zero both ways, by rule R4 as now; (1) every stretch of length zero between two nodes is contracted (Q5, as
+  coded); (2) the zero strips, by index, each followed by the contraction of the zero stretches it made (its
+  cuts). No strip is read while a wall of length zero that is not held lies on its border; if one does, the
+  solve is stuck with that reason.
+- N2, a zero arc is a point ([R] the end state of 6.1). When a node is moved onto another, the moved node's
+  place on every T-mesh edge it had goes to the node it was moved onto, and its pin is dropped. The walls of a
+  contracted stretch that are not held take the T-mesh edge of the wall that took the stretch over. A run of
+  zero walls that are not held and that meets a positive wall at a vertex that is no node (a cut or switch after
+  its pieces are handed over) takes that wall's T-mesh edge, and the run's far end gets the near end's place.
+  Held walls of length zero keep their kind and stay walls (Kajetan's decision on marked pieces stands).
+- N3, shortest paths ([R] "Operator Implementation", for operators 1 and 2; for operator 3 it is ours). A chain
+  is a path of walls of one T-mesh edge between two anchors; an anchor is a node or a vertex where walls of two
+  T-mesh edges meet. After the contractions that follow step 0, step 1 and each strip, every chain that holds a
+  wall an operator made, moved or relabelled, or that bounds triangles an operator handed to another cell, and
+  that has no held wall and does not lie on the mesh's border, is replaced by the shortest path over mesh edges
+  between its two anchors through its two cells (their inner edges and the chain's own walls; touching no other
+  wall; leaving and reaching its anchors next to the chain's own wall). The triangles between the old and the
+  new path change cell. A chain with one cell on both sides is replaced only if one of its ends is free. Places
+  and pins of vertices that leave the chain are dropped. Chains no operator touched keep their traced path.
+- N4, a strip with point ends (ours; the paper needs no reader). The strip's lower end is the one vertex of its
+  border whose pin is the layout point of height 0, its upper end the one whose pin is that of the top height;
+  if either is not exactly one vertex the solve is stuck ("a strip whose ends are not two points"). Side a is
+  the border from the lower to the upper end, side d the rest, read downwards. Heights, held units, wishes, half
+  units, switches, cuts and handovers are as coded (Q1 to Q3, R1, R2, S1). Removed: the reading of ends by their
+  zero walls (R1's two fix rounds), spurs (R3), end claims (S3).
+- N5, held walls of length zero at an end (ours; replaces S3). A held wall of length zero that lies on a side at
+  height 0 claims the first half unit for its side, at the top height the last half unit. If the other side
+  claims the same half unit, the first side is kept and it is counted, as R2 does for held units.
+- N6, what is not changed: R4 (point cells), R5 (a held wall on the side that is not kept is counted, not
+  stuck), S2 (Z2 over turns), step T with S4, the three arms of step E.
+
+Lines. Z1, Z2, Z3, T1, T1f and G as before, G against the per-solve results of commit `5cd10a1d` (split arm:
+the logs of 6 Dec; blade: its gate manifest). New:
+- Z4. After step Z no wall of layout length zero is left that is not held. Counted per solve.
+- T1s. Shen 2019's test: a map triangle fails if its area, taken exactly from the stored doubles, is zero or
+  less, or if its symmetric Dirichlet energy against an equilateral triangle of area (cell area / triangles of
+  the cell) is above 1e20.
+
+The floor's reference, decided now. T1f (against the surface triangle) and T1s are both computed for every map
+triangle of the three sets, before the rewrite (commit `5cd10a1d`) and after. If there is a triangle that fails
+T1s and passes T1f on any set at either commit, ours can pass a triangle that is too thin for floats, and the
+gate's line becomes T1s, with T1f still reported as a measure of distortion. If every triangle that fails T1s
+also fails T1f, the line stays T1f and T1s is reported. Nothing else decides it.
+
+Arms and sets. Development: the twelve fixtures of the fast gate only. Test: the blade under the whole gate
+(three arms), `primitives` and `closed` on the split arm, every solve, once, at the commit that freezes the
+code; then the whole gate on the two public sets if the machine allows it within the day (said plainly if not).
+One comparison arm, declared now and reported whatever it gives, not the rule: `--reembed all`, N3 applied at the
+end to every chain without a held wall (yesterday's trial on top of the rewrite).
+
+Anti-ratchet, as before: nothing above is changed after a test run; a failure of the method is reported as a
+wall; a code defect found by the test run may be fixed in at most two named rounds per failing line; no switch,
+tolerance or exemption is added after results; every test run is reported once.
+
+What may go wrong, said before running: (a) step 1 may be stuck where the old order was not (a node that cannot
+move, no path, a stretch from a node to itself); (b) N3's scope is neither of yesterday's two trials (all chains:
+645 of 645; only chains with a zero wall: `prim_cone` fails), so the floor's count is not known in advance;
+(c) chains with a held wall keep their path, so a marked line that folds back can still squeeze a piece;
+(d) the reviewer's reader and the damage controls were written for the old order and may need their own fix.
