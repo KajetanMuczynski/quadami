@@ -696,55 +696,107 @@ RemeshResult remeshSymmetric(const RemeshRequest& request, const RemeshCallbacks
     // A plan of the cut half is no preview of this run (RemeshCallbacks::planReady).
     RemeshCallbacks halfCallbacks = callbacks;
     halfCallbacks.planReady = nullptr;
-    RemeshResult result = remeshWithPreview(half, halfCallbacks, nullptr);
-    result.parameters = parameters;
-    QualityReport& report = result.report;
-    report.inputVertexCount = request.positions.size() / 3;
-    report.inputTriangleCount = request.triangles.size() / 3;
-    report.inputFeatureEdgeCount = request.featureEdges.size() / 2;
-    report.symmetryAxes = parameters.symmetryAxes;
-    for (const CutCounts& cut : cuts) {
-        report.symmetryInPlaneTriangleCount += cut.inPlaneTriangleCount;
-        report.symmetryDroppedFeatureEdgeCount += cut.droppedFeatureEdgeCount;
+    // Remeshes the half at halfTarget quads and mirrors it back; on success the
+    // counts are of the whole result.
+    const auto remeshAndMirror = [&](uint32_t halfTarget) {
+        half.parameters.targetQuadCount = halfTarget;
+        RemeshResult result = remeshWithPreview(half, halfCallbacks, nullptr);
+        result.parameters = parameters;
+        QualityReport& report = result.report;
+        report.inputVertexCount = request.positions.size() / 3;
+        report.inputTriangleCount = request.triangles.size() / 3;
+        report.inputFeatureEdgeCount = request.featureEdges.size() / 2;
+        report.symmetryAxes = parameters.symmetryAxes;
+        for (const CutCounts& cut : cuts) {
+            report.symmetryInPlaneTriangleCount += cut.inPlaneTriangleCount;
+            report.symmetryDroppedFeatureEdgeCount += cut.droppedFeatureEdgeCount;
+        }
+        if (RemeshStatus::Ok != result.status)
+            return result;
+
+        // Mirror back, last plane first; the cross-sections of the planes not
+        // yet mirrored get their mirror images too.
+        std::vector<std::vector<double>> mirroredSections = sections;
+        for (size_t k = planes.size(); k-- > 0;) {
+            const SeamCounts seam = mirrorAcross(&result.mesh, planes[k], mirroredSections[k]);
+            for (size_t j = 0; j < k; ++j) {
+                std::vector<double>& other = mirroredSections[j];
+                const size_t count = other.size();
+                for (size_t i = 0; i < count; i += 3) {
+                    other.push_back(other[i]);
+                    other.push_back(other[i + 1]);
+                    other.push_back(other[i + 2]);
+                    double& x = other[other.size() - 3 + planes[k].axis];
+                    x = 2.0 * planes[k].center - x;
+                }
+            }
+            report.symmetrySeamVertexCount += seam.seamVertexCount;
+            report.symmetryNotchCount += seam.notchCount;
+            report.symmetryNotchDepthMax = std::max(report.symmetryNotchDepthMax, seam.notchDepthMax);
+            report.symmetryCrossedVertexCount += seam.crossedVertexCount;
+            report.symmetryFlatFaceCount += seam.flatFaceCount;
+            report.symmetryPinnedCornerCount += seam.pinnedCornerCount;
+            report.symmetryStraightenedVertexCount += seam.straightenedVertexCount;
+            report.symmetryOpenSeamEdgeCount += seam.openSeamEdgeCount;
+        }
+
+        // The mesh counts of the whole result.
+        report.vertexCount = report.faceCount = report.quadCount = report.nonQuadCount = 0;
+        report.nonManifoldEdgeCount = report.boundaryEdgeCount = report.orientationFlipCount = 0;
+        report.foldedFaceCount = report.degenerateFaceCount = report.twistedQuadCount = 0;
+        report.foldedOrTwistedFaceCount = report.creaseDiagonalQuadCount = 0;
+        report.componentCount = report.boundaryLoopCount = report.nonManifoldVertexCount = 0;
+        measureMesh(result.mesh, &report);
+        discountCreaseDiagonalQuads(request.positions, request.triangles, result.mesh, &report);
+        return result;
+    };
+
+    const uint32_t halfTarget = half.parameters.targetQuadCount;
+    RemeshResult result = remeshAndMirror(halfTarget);
+    // The half's extraction can leave a small hole that touches its border
+    // (the extractor's hole fill refuses it; isHealthyIslandResult does not
+    // hold an open island to its border).  It is no notch, so it stays open
+    // and its mirror image joins it: a hole across the plane (MakeHuman 1500,
+    // 2344, 3500: 13 of 18 runs; LPS 1500: 1 of 6).  A run at 5 % more quads
+    // has closed every such case so far, so the half is run again at 5, 10,
+    // then 15 % more, and the first result with no more boundary loops than
+    // the input and no more non-manifold edges than the first is kept (MakeHuman
+    // 2344 at 5 % more swapped the hole for a non-manifold edge); if none
+    // qualifies, the first result stays.
+    size_t inputBoundaryLoops = 0;
+    if (RemeshStatus::Ok == result.status && result.report.boundaryLoopCount > 0) {
+        RemeshMesh input;
+        input.positions = request.positions;
+        input.faceIndices = request.triangles;
+        input.faceSizes.assign(request.triangles.size() / 3, 3);
+        QualityReport inputReport;
+        measureMesh(input, &inputReport);
+        inputBoundaryLoops = inputReport.boundaryLoopCount;
     }
+    const uint32_t maximumHoleRetries = 3;
+    for (uint32_t retry = 1; RemeshStatus::Ok == result.status && retry <= maximumHoleRetries
+        && result.report.boundaryLoopCount > inputBoundaryLoops;
+        ++retry) {
+        const uint32_t raised = std::max<uint32_t>(halfTarget + retry,
+            (uint32_t)(((uint64_t)halfTarget * (100 + 5 * retry) + 50) / 100));
+        RemeshResult again = remeshAndMirror(raised);
+        if (RemeshStatus::Cancelled == again.status) {
+            result = std::move(again);
+            break;
+        }
+        result.report.symmetryHoleRetryCount = retry;
+        if (RemeshStatus::Ok == again.status && again.report.boundaryLoopCount <= inputBoundaryLoops
+            && again.report.nonManifoldEdgeCount <= result.report.nonManifoldEdgeCount) {
+            again.report.symmetryHoleRetryCount = retry;
+            again.report.symmetryHoleRetryTargetQuadCount = raised * divisor;
+            result = std::move(again);
+        }
+    }
+    QualityReport& report = result.report;
     if (RemeshStatus::Ok != result.status) {
         report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         return result;
     }
-
-    // Mirror back, last plane first; the cross-sections of the planes not
-    // yet mirrored get their mirror images too.
-    for (size_t k = planes.size(); k-- > 0;) {
-        const SeamCounts seam = mirrorAcross(&result.mesh, planes[k], sections[k]);
-        for (size_t j = 0; j < k; ++j) {
-            std::vector<double>& other = sections[j];
-            const size_t count = other.size();
-            for (size_t i = 0; i < count; i += 3) {
-                other.push_back(other[i]);
-                other.push_back(other[i + 1]);
-                other.push_back(other[i + 2]);
-                double& x = other[other.size() - 3 + planes[k].axis];
-                x = 2.0 * planes[k].center - x;
-            }
-        }
-        report.symmetrySeamVertexCount += seam.seamVertexCount;
-        report.symmetryNotchCount += seam.notchCount;
-        report.symmetryNotchDepthMax = std::max(report.symmetryNotchDepthMax, seam.notchDepthMax);
-        report.symmetryCrossedVertexCount += seam.crossedVertexCount;
-        report.symmetryFlatFaceCount += seam.flatFaceCount;
-        report.symmetryPinnedCornerCount += seam.pinnedCornerCount;
-        report.symmetryStraightenedVertexCount += seam.straightenedVertexCount;
-        report.symmetryOpenSeamEdgeCount += seam.openSeamEdgeCount;
-    }
-
-    // The mesh counts of the whole result.
-    report.vertexCount = report.faceCount = report.quadCount = report.nonQuadCount = 0;
-    report.nonManifoldEdgeCount = report.boundaryEdgeCount = report.orientationFlipCount = 0;
-    report.foldedFaceCount = report.degenerateFaceCount = report.twistedQuadCount = 0;
-    report.foldedOrTwistedFaceCount = report.creaseDiagonalQuadCount = 0;
-    report.componentCount = report.boundaryLoopCount = report.nonManifoldVertexCount = 0;
-    measureMesh(result.mesh, &report);
-    discountCreaseDiagonalQuads(request.positions, request.triangles, result.mesh, &report);
     if (!request.guideEdges.empty())
         report.guides = measureGuides(request.positions, request.guideEdges, result.mesh);
     if (report.symmetryOpenSeamEdgeCount > 0) {
@@ -752,6 +804,12 @@ RemeshResult remeshSymmetric(const RemeshRequest& request, const RemeshCallbacks
             + std::to_string(report.symmetryOpenSeamEdgeCount)
             + (1 == report.symmetryOpenSeamEdgeCount ? " open edge" : " open edges")
             + " on the mirror plane. A different Target Quads usually closes it");
+    } else if (report.boundaryLoopCount > inputBoundaryLoops) {
+        const size_t holes = report.boundaryLoopCount - inputBoundaryLoops;
+        report.warnings.push_back("The result has " + std::to_string(holes)
+            + (1 == holes ? " hole" : " holes") + " the input does not have, also after "
+            + std::to_string(maximumHoleRetries) + " runs at slightly more quads. A different Target Quads usually closes "
+            + (1 == holes ? "it" : "them"));
     }
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     return result;

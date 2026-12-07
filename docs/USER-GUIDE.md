@@ -281,6 +281,10 @@ What to know:
   solved.
 - At low Target Quads, a sharp tip that crosses the plane (a nose, a chin) can come out a little blunter
   than without Symmetry.
+- Now and then the remeshed side comes out with a small hole next to the plane (on a test body: by the mouth or
+  nose at some Target Quads). Mirrored, that would be a hole across the middle, so Remesh then runs the side
+  again at 5 % more quads, up to three times, and keeps the first result without it. The report's Symmetry row
+  says when that happened; the result then has a few percent more quads.
 - **Preview Density** plans the whole mesh without Symmetry, so with Symmetry on its lines are not mirrored and
   Remesh starts from the beginning instead of going on from the preview (the panel says so).
 
