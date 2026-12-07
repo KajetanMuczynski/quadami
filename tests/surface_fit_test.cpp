@@ -119,10 +119,46 @@ double inputToOutputP99(const AutoRemesher::RemeshRequest& request, const AutoRe
     return distances[(size_t)(0.99 * (distances.size() - 1))];
 }
 
+// An output far smaller than its input (one tiny patch over a large plane,
+// as a collapsed part can leave): the fit must bound its samples by the
+// output's faces, not ask for area / edge^2 of them (that took 11 GB on
+// a multi-part mesh).
+void tinyOutputOverLargeInput()
+{
+    std::vector<Vector3> input;
+    std::vector<std::vector<size_t>> triangles;
+    const size_t n = 20;
+    for (size_t j = 0; j <= n; ++j)
+        for (size_t i = 0; i <= n; ++i)
+            input.push_back(Vector3((double)i, (double)j, 0.0));
+    for (size_t j = 0; j < n; ++j)
+        for (size_t i = 0; i < n; ++i) {
+            const size_t a = j * (n + 1) + i;
+            triangles.push_back({ a, a + 1, a + n + 2 });
+            triangles.push_back({ a, a + n + 2, a + n + 1 });
+        }
+    const AutoRemesher::SurfaceProjector projector(&input, &triangles);
+    // 3 x 3 quads of edge 1e-3 over an area of 400: 1.2e10 samples unbounded.
+    std::vector<Vector3> points;
+    std::vector<std::vector<size_t>> quads;
+    for (size_t j = 0; j <= 3; ++j)
+        for (size_t i = 0; i <= 3; ++i)
+            points.push_back(Vector3(5.0 + 1e-3 * (double)i, 5.0 + 1e-3 * (double)j, 0.0));
+    for (size_t j = 0; j < 3; ++j)
+        for (size_t i = 0; i < 3; ++i) {
+            const size_t a = j * 4 + i;
+            quads.push_back({ a, a + 1, a + 5, a + 4 });
+        }
+    const auto result = projector.fit(&points, quads, 3);
+    std::printf("tiny output: %zu samples for %zu quads\n", result.samples, quads.size());
+    check(result.samples <= 200 * quads.size(), "samples bounded by the output's faces");
+}
+
 }
 
 int main()
 {
+    tinyOutputOverLargeInput();
     double plainSum = 0.0, fittedSum = 0.0;
     AutoRemesher::RemeshResult fitted;
     for (const uint32_t target : { 400u, 500u, 600u }) {

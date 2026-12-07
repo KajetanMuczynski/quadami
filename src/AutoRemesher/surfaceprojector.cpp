@@ -295,6 +295,11 @@ namespace {
     // squared), how far a sample may be matched, in mean edges, and the
     // spring between neighbouring offsets relative to the samples per vertex.
     const double fitSamplesPerQuad = 30.0;
+    // At most this many samples per output face in all: an island whose
+    // output came out far smaller than its input (a few collapsed quads with
+    // a tiny mean edge) would otherwise ask for area / edge^2 samples,
+    // hundreds of millions on some multi-part meshes.
+    const double fitMaxSamplesPerFace = 4.0 * fitSamplesPerQuad;
     const double fitMatchInEdges = 1.0;
     const double fitSpring = 0.05;
     // The share of the input's thickness behind a vertex its offset may take.
@@ -579,7 +584,13 @@ SurfaceProjector::FitResult SurfaceProjector::fit(std::vector<Vector3>* points,
     std::vector<Vector3> sampleNormals;
     {
         const auto& input = *m_vertices;
-        const double sampleArea = h * h / fitSamplesPerQuad;
+        double inputArea = 0.0;
+        for (const auto& triangle : *m_triangles)
+            inputArea += 0.5
+                * Vector3::crossProduct(input[triangle[1]] - input[triangle[0]], input[triangle[2]] - input[triangle[0]])
+                      .length();
+        const double sampleArea
+            = std::max(h * h / fitSamplesPerQuad, inputArea / (fitMaxSamplesPerFace * (double)faces.size()));
         const double a1 = 0.75487766624669276, a2 = 0.56984029099805327;
         double carry = 0.0;
         size_t sequence = 0;
