@@ -52,25 +52,22 @@ def contract_to_point(zero, stretch):
 
 
 def ordered(order, arcs_first=False):
+    """Step Z with its zero cells handled in another order. Since addendum 12 the run itself contracts the zero
+    stretches first, so `arcs_first` no longer changes anything; the order is that of the strips."""
     def prepare(zero):
         def run():
             try:
-                if arcs_first:      # the paper's order: zero arcs are collapsed before zero cells
-                    for _ in range(len(zero.wall) + 1):
-                        stretch = zero.zero_stretch()
-                        if stretch is None:
-                            break
-                        contract_to_point(zero, stretch)
-                        zero.count["trial: zero stretches contracted before the zero cells"] += 1
                 for c in order:
-                    if 0 in zero.size[c]:
+                    if zero.size[c] == (0, 0):
                         zero.strip(c)
-                for _ in range(len(zero.wall) + 1):
-                    stretch = zero.zero_stretch()
-                    if stretch is None:
-                        return None
-                    zero.contract(stretch)
-                raise Z.Stuck("zero stretches that do not end")
+                zero.settle()
+                for c in order:
+                    if 0 in zero.size[c] and zero.size[c] != (0, 0):
+                        zero.strip(c)
+                        zero.settle()
+                zero.count["walls of length zero left that are not held (Z4)"] += sum(
+                    1 for e, w in zero.wall.items() if zero.is_zero(e) and not w[1])
+                return None
             except Z.Stuck as reason:
                 return str(reason)
         zero.run = run

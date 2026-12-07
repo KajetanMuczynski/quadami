@@ -149,6 +149,11 @@ class Zero:
         elif not isinstance(have, tuple) and not isinstance(place, tuple) and have != place:
             self.off[(v, k)] = (min(have, place), max(have, place))
 
+    def place_class(self, k, place):
+        """The layout point of a place on T-mesh edge k."""
+        edge = self.edges[k]
+        return self.find(("n", edge[0]) if place == 0 else ("n", edge[1]) if place == self.x[k] else ("e", k, place))
+
     def add_wall(self, e, kind, held):
         self.wall[frozenset(e)] = [kind, held]
         for v in e:
@@ -529,34 +534,43 @@ class Zero:
                 at[i + 1] = at[i]
                 i += 1
                 continue
+            # A run of one T-mesh edge. Fix round 1 of addendum 12 (F2): a vertex that holds both ends of the
+            # edge (an edge that closes on itself) ends the run, and such a run is read in the one way that
+            # keeps the places in order; if two ways do, in the way whose ends are layout points of the strip.
             j = i
             while j < n - 1 and self.wall[frozenset((v[j], v[j + 1]))][0] == k:
                 j += 1
-            base = self.off.get((v[i], k))
-            if base is None:
+                if isinstance(self.off.get((v[j], k)), tuple):
+                    break
+            first, final = self.off.get((v[i], k)), self.off.get((v[j], k))
+            if first is None:
                 raise Stuck("a strip whose heights cannot be read (a run that starts at a vertex with no place on its edge)")
-            if isinstance(base, tuple) or isinstance(self.off.get((v[j], k)), tuple):
-                # Both ends of this T-mesh edge are at one vertex. The run is read only if it is the whole edge.
-                if v[i] != v[j] or not isinstance(base, tuple) or any((v[m], k) in self.off for m in range(i + 1, j)):
-                    raise Stuck("a strip whose heights cannot be read (a T-mesh edge with both ends at one vertex, and a pin on it)")
-                at[j] = at[i] + base[1] - base[0]
-                for m in range(i, j):
-                    side.run[frozenset((v[m], v[m + 1]))] = (k, base[0], at[i], 1)
-                i = j
-                continue
-            sign, last = 0, 0
-            for m in range(i + 1, j + 1):
-                o = self.off.get((v[m], k))
-                if o is None:
-                    continue
-                step = o - base
-                if sign == 0 and step != 0:
-                    sign = 1 if step > 0 else -1
-                if step * sign < last:
-                    raise Stuck("a strip whose heights cannot be read (places not in order along a run)")
-                at[m], last = at[i] + abs(step), abs(step)
-            if at[j] is None:
+            if final is None:
                 raise Stuck("a strip whose heights cannot be read (a run that ends at a vertex with no place on its edge)")
+            inner = [(m, self.off[(v[m], k)]) for m in range(i + 1, j) if (v[m], k) in self.off]
+            options = []
+            for s in (first if isinstance(first, tuple) else (first,)):
+                for e in (final if isinstance(final, tuple) else (final,)):
+                    if v[i] == v[j] and s == e:
+                        continue        # from a vertex back to itself along an edge: the whole edge
+                    steps = [o - s for _, o in inner] + [e - s]
+                    sign = next((1 if x > 0 else -1 for x in steps if x != 0), 0)
+                    if all(x * sign >= 0 for x in steps) and all(abs(y) >= abs(x) for x, y in zip(steps[:-1], steps[1:])):
+                        options.append((s, e, sign))
+            if not options:
+                raise Stuck("a strip whose heights cannot be read (places not in order along a run)")
+            if len(options) > 1:
+                def fits(s, e):
+                    q = at[i] + abs(e - s)
+                    return (q == int(q) and 0 <= q <= top and self.place_class(k, e) == line[int(q)]
+                            and (at[i] != int(at[i]) or self.place_class(k, s) == line[int(at[i])]))
+                options = [o for o in options if fits(o[0], o[1])]
+                if len({abs(e - s) for s, e, _ in options}) != 1:
+                    raise Stuck("a strip whose heights cannot be read (an edge with both ends at one vertex, read two ways)")
+            base, final, sign = options[0]
+            for m, o in inner:
+                at[m] = at[i] + abs(o - base)
+            at[j] = at[i] + abs(final - base)
             for m in range(i, j):
                 side.run[frozenset((v[m], v[m + 1]))] = (k, base, at[i], sign or 1)
             i = j
@@ -623,7 +637,9 @@ class Zero:
                 return at, True
         lo = max([i for i, x in enumerate(v) if x in ht and (ht[x] < h if whole else ht[x] <= h)] + [f])
         hi = min(i for i, x in enumerate(v) if x in ht and ht[x] > h and i > lo)
-        free = [v[i] for i in range(lo + 1, hi) if v[i] not in ht]
+        # Fix round 1 of addendum 12 (F1): a vertex whose height is known (the end of a wall of length zero,
+        # a vertex with a place on its edge) is not free, pinned or not.
+        free = [v[i] for i in range(lo + 1, hi) if v[i] not in ht and side.h[i] is None]
         if not free:
             m = self.split_wall(v[lo], v[lo + 1])
             side.edges.discard(frozenset((v[lo], v[lo + 1])))
@@ -632,6 +648,7 @@ class Zero:
             if info is not None:
                 side.run[frozenset((v[lo], m))] = side.run[frozenset((m, v[lo + 1]))] = info
             v.insert(lo + 1, m)
+            side.h.insert(lo + 1, None)
             free = [m]
         return free, False
 
