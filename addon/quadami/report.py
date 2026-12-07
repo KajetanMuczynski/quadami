@@ -156,13 +156,17 @@ def summary_rows(report):
             rows.append(("Holes", "%d (%d open edges)" % (holes, islands.get("hole_edges", 0))
                          if holes else "0", holes > 0))
         # Mirror symmetry (interface 1.19): the planes and whether the halves
-        # joined everywhere on them.
+        # joined everywhere on them; since 1.22 also the count the side was
+        # run again at because the first run left a hole by the plane.
         mirror = report.get("symmetry")
         if mirror:
             planes = ", ".join(part.upper() for part in mirror.get("planes", "").split(",") if part)
             gaps = mirror.get("open_seam_edges", 0)
-            rows.append(("Symmetry", "%s, %d open seam edges" % (planes, gaps) if gaps else planes + ", welded",
-                         gaps > 0))
+            text = "%s, %d open seam edges" % (planes, gaps) if gaps else planes + ", welded"
+            retried = mirror.get("hole_retry_target_quads", 0)
+            if retried:
+                text += ", run again at %d quads to close a hole" % retried
+            rows.append(("Symmetry", text, gaps > 0))
         # Handles (tunnels) against the input, per island; reports from cores
         # before interface 1.7 don't have them.
         if "handles_lost" in islands:

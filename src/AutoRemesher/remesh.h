@@ -37,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 21;
+const int InterfaceVersionMinor = 22;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -436,6 +436,12 @@ struct QualityReport {
     size_t symmetryPinnedCornerCount = 0;
     size_t symmetryStraightenedVertexCount = 0;
     size_t symmetryOpenSeamEdgeCount = 0;
+    // Since 1.22.  Runs of the half again at slightly more quads because the
+    // mirrored result had more boundary loops than the input (a hole by the
+    // half's border), and the Target Quads of the run that was kept, 0 if
+    // the first was.
+    size_t symmetryHoleRetryCount = 0;
+    uint32_t symmetryHoleRetryTargetQuadCount = 0;
     // Wall time of the whole call.
     double seconds = 0.0;
     // Per-step times summed over the islands, in pipeline order.

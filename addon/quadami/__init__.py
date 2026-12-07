@@ -39,6 +39,7 @@ from . import density
 from . import guide_tool
 from . import handles
 from . import input_cache
+from . import panel_context
 from . import plan_store
 from . import transfer
 from . import worker
@@ -54,6 +55,9 @@ REPORT_PROPERTY = ID + "_report"
 SOURCE_PROPERTY = ID + "_source"
 # On a source object: its runs, for the Raise Target Quads hint (raise_hint.py).
 HISTORY_PROPERTY = ID + "_history"
+# On a result: panel_context.fingerprint() of its mesh as the run built it, so
+# the panel can say when the result was changed since (TODO G16 c).
+BUILT_PROPERTY = ID + "_built"
 # Above this ratio of the largest to the smallest scale axis the panel and the
 # report warn that the quads come out stretched (the core works in object space).
 UNEVEN_SCALE_RATIO = 1.05
@@ -541,6 +545,57 @@ def _source_problem(context, source):
     return None
 
 
+def _mesh_fingerprint(mesh):
+    positions = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", positions)
+    sizes = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    return panel_context.fingerprint(positions, sizes)
+
+
+# (object name, mesh pointer) -> whether that result's mesh differs from its
+# BUILT_PROPERTY; emptied on any geometry change, undo or file load, so the
+# panel hashes a mesh once per change and not on every redraw.
+_edited_cache = {}
+
+
+def _result_edited(obj, cached=True):
+    """Whether the result obj's mesh changed since its run built it. False
+    outside Object Mode (Edit and Sculpt Mode keep the changes elsewhere
+    until they are left) and for results made before 0.5."""
+    built = obj.get(BUILT_PROPERTY)
+    if not built or obj.mode != "OBJECT":
+        return False
+    key = (obj.name, obj.data.as_pointer())
+    edited = _edited_cache.get(key) if cached else None
+    if edited is None:
+        edited = _mesh_fingerprint(obj.data) != built
+        _edited_cache[key] = edited
+    return edited
+
+
+@bpy.app.handlers.persistent
+def _forget_edits(*_args):
+    """depsgraph_update_post (on a geometry change), undo, redo and file load."""
+    updates = getattr(_args[1], "updates", None) if len(_args) > 1 else None
+    if updates is not None and not any(update.is_updated_geometry for update in updates):
+        return
+    _edited_cache.clear()
+
+
+def _poll_blocked(cls, context):
+    """Remesh and Preview Density: True when they can run; else the reason
+    becomes the greyed button's tooltip (TODO G16 a)."""
+    if _job is not None or _plan_job is not None:
+        cls.poll_message_set("A remesh or density preview is running")
+        return False
+    obj = context.active_object
+    reason = panel_context.blocker(obj.name if obj else None, obj.type if obj else None, context.mode)
+    if reason:
+        cls.poll_message_set(reason)
+    return reason is None
+
+
 def _scale_ratio(obj):
     """Largest over smallest stretch of the object's world matrix (singular
     values, so shear from a rotated parent counts too); 0 if degenerate."""
@@ -719,9 +774,7 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        obj = context.active_object
-        return (_job is None and _plan_job is None and obj is not None and obj.type == "MESH"
-                and context.mode == "OBJECT")
+        return _poll_blocked(cls, context)
 
     def invoke(self, context, event):
         # A stray extra zero in Target Quads can exhaust the machine's memory.
@@ -754,6 +807,9 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
                             "Source in the %s panel to remesh this result itself" % (problem, NAME))
                 return {"CANCELLED"}
             self._replaced = obj.name
+            if _result_edited(obj, cached=False):
+                self.report({"WARNING"}, "\"%s\" was changed since its remesh: Remesh runs on the original "
+                            "and hides it (your changes stay in it). Clear Source to remesh it itself" % obj.name)
             obj = source
         elif self.repair_folds:
             self.report({"ERROR"}, "The original object is gone; select it and remesh again")
@@ -868,6 +924,7 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
                                               self._addon_settings, len(self._guide_edges), self._modifiers)
         _last_run["result"] = new_obj.name
         _keep(context, source, new_obj, _last_report, _settings(context), self._addon_settings["use_modifiers"])
+        new_obj[BUILT_PROPERTY] = _mesh_fingerprint(new_obj.data)
         _track(source, self._history_key, new_obj, _last_report)
         _show_result(context, new_obj, (source, bpy.data.objects.get(self._replaced) if self._replaced else None))
         output = outcome.report.get("output", {})
@@ -1003,9 +1060,7 @@ class OBJECT_OT_density_preview(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        obj = context.active_object
-        return (_job is None and _plan_job is None and obj is not None and obj.type == "MESH"
-                and context.mode == "OBJECT")
+        return _poll_blocked(cls, context)
 
     def execute(self, context):
         global _plan_job, _cancel_plan_from_panel
@@ -1480,6 +1535,7 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
                     column.label(text=part, icon="INFO" if 0 == i else "BLANK1")
         else:
             layout.operator(OBJECT_OT_remesh_quads.bl_idname, icon="MOD_REMESH")
+            _draw_remesh_context(layout, context)
 
         room = _text_room(context)
         obj = context.active_object
@@ -1496,7 +1552,10 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
                     layout.operator(OBJECT_OT_toggle_original.bl_idname,
                                     text="Show Original" if hidden else "Hide Original",
                                     icon="HIDE_ON" if hidden else "HIDE_OFF", depress=not hidden)
+                    layout.operator(bake.OBJECT_OT_bake_from_original.bl_idname, icon="RENDER_STILL")
                     layout.operator(bake.OBJECT_OT_prepare_bake.bl_idname, icon="TEXTURE")
+                    if _result_edited(obj):
+                        _wrapped(layout.column(align=True), panel_context.edited_note(source.name), "INFO", room)
             warning = None if is_result else _uneven_scale_warning(obj)
             if warning:
                 column = layout.column(align=True)
@@ -1536,6 +1595,17 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
 
         preferences = _preferences(context)
         _draw_build(layout, worker.find_executable(bpy.path.abspath(preferences.executable) if preferences else ""))
+
+
+def _draw_remesh_context(layout, context):
+    """Under an idle Remesh button: why it is greyed, or that only the
+    active object is remeshed when more are selected (TODO G16 a, b)."""
+    obj = context.active_object
+    reason = panel_context.blocker(obj.name if obj else None, obj.type if obj else None, context.mode)
+    others = 0 if reason or obj is None else sum(1 for other in context.selected_objects if other != obj)
+    note = reason or panel_context.others_note(obj.name, others)
+    if note:
+        _wrapped(layout.column(align=True), note, "INFO", _text_room(context))
 
 
 def _wrapped(column, text, icon, room):
@@ -1737,6 +1807,9 @@ def register():
     density.draw_state = _overlay_state
     bpy.app.handlers.depsgraph_update_post.append(density.geometry_changed)
     bpy.app.handlers.load_post.append(_file_loaded)
+    for handlers in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.undo_post,
+                     bpy.app.handlers.redo_post, bpy.app.handlers.load_post):
+        handlers.append(_forget_edits)
     setattr(bpy.types.Scene, ID, PointerProperty(type=RemeshSettings))
     setattr(bpy.types.Object, SOURCE_PROPERTY, PointerProperty(
         type=bpy.types.Object, name="Source",
@@ -1755,7 +1828,11 @@ def unregister():
         bpy.app.timers.unregister(_expire_waiting)
     density.draw_state = None
     for handlers, function in ((bpy.app.handlers.depsgraph_update_post, density.geometry_changed),
-                               (bpy.app.handlers.load_post, _file_loaded)):
+                               (bpy.app.handlers.load_post, _file_loaded),
+                               (bpy.app.handlers.depsgraph_update_post, _forget_edits),
+                               (bpy.app.handlers.undo_post, _forget_edits),
+                               (bpy.app.handlers.redo_post, _forget_edits),
+                               (bpy.app.handlers.load_post, _forget_edits)):
         if function in handlers:
             handlers.remove(function)
     delattr(bpy.types.Object, SOURCE_PROPERTY)

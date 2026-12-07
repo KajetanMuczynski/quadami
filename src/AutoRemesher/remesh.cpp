@@ -1717,6 +1717,8 @@ std::string toJson(const RemeshResult& result)
             << ",\n               \"pinned_corners\": " << jsonCount(report.symmetryPinnedCornerCount)
             << ",\n               \"straightened_vertices\": " << jsonCount(report.symmetryStraightenedVertexCount)
             << ", \"open_seam_edges\": " << jsonCount(report.symmetryOpenSeamEdgeCount)
+            << ",\n               \"hole_retries\": " << jsonCount(report.symmetryHoleRetryCount)
+            << ", \"hole_retry_target_quads\": " << jsonCount(report.symmetryHoleRetryTargetQuadCount)
             << "},\n";
     }
     out << "  \"lost_parts\": {"

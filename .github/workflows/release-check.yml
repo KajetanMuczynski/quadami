@@ -31,6 +31,7 @@ on:
       - tools/bench/gates.py
       - tools/bench/metrics.py
       - tools/bench/release_gate.py
+      - tools/bench/time_check.py
       - tools/bench/requirements.txt
       - tools/bench/requirements-meshes.txt
   workflow_dispatch:
@@ -83,6 +84,10 @@ jobs:
           python -m pip install -q --require-hashes --no-deps -r tools/bench/requirements-meshes.txt
           tools/bench/fetch_meshes.sh build/meshes
           python tools/bench/make_synthetic.py --downloads build/meshes/downloads --out build/meshes/synthetic
+          # One mesh of the external set for the wall-time step (the 0.4 keep-parts slowdown: ×1.7-2.1).
+          python tools/bench/fetch_external.py --manifest tools/bench/external.json --out build/meshes/external \
+            --only ext_barramundi
+          rm -rf build/meshes/external/raw
 
       - name: Platforms
         id: matrix
@@ -126,6 +131,11 @@ jobs:
       # Smoke on a PR: ab.py --only per set.
       ONLY_CORPUS: ${{ github.event_name == 'pull_request' && '--only=spot,thin_leaf --targets=2000' || '' }}
       ONLY_CLOSED: ${{ github.event_name == 'pull_request' && '--only=torus_0.4 --targets=500' || '' }}
+      # Public cases for the wall-time step (v0.4.0 against v0.3.0, the keep-parts retry: human_neutral
+      # 2k ×1.6, ext_barramundi 3k/10k ×2.1/×1.7); spot is a control. A PR times small cases only (its
+      # baseline is its base commit).
+      TIME_ONLY: ${{ github.event_name == 'pull_request' && '--only=spot,human_neutral --targets=2000 --resolutions=quality' || '--only=spot,human_neutral,sword --resolutions=quality' }}
+      TIME_TARGETS_EXT: ${{ github.event_name == 'pull_request' && '--targets=3000' || '' }}
       HARD: ${{ inputs.hard && '--hard' || '' }}
       JOBS: ${{ matrix.jobs }}
       PYTHONUTF8: '1'  # the tables print ± and ≤; Windows' console code page has no ≤
@@ -207,6 +217,24 @@ jobs:
                   if line.strip():
                       out.write("runs/" + os.path.basename(line.strip().rstrip("/\\")) + "\n")
           EOF
+          exit $status
+
+      # Wall time (docs/RELEASING.md): the quality runs above share the cores with each other and with
+      # metrics.py, so their times only show large effects. time_check.py times a few public cases one
+      # run at a time, candidate and baseline alternating, with the builds above. Kajetan's sculpts
+      # are timed by hand (time_check.py with AR_CORPUS); the 0.4 keep-parts slowdown showed on both.
+      - name: Wall time
+        if: ${{ !cancelled() && env.BASELINE != '' }}
+        env:
+          AR_WORK: ${{ runner.temp }}/ar-work
+        run: |
+          status=0
+          python tools/bench/time_check.py run "$REF" "$BASELINE" --set corpus $TIME_ONLY --repeats 3 \
+            --build-jobs "$JOBS" --cmake-arg=-DAUTOREMESHER_BUNDLED_TBB=ON $CMAKE \
+            --json build/records/timing-corpus.json --summary "$GITHUB_STEP_SUMMARY" || status=$?
+          python tools/bench/time_check.py run "$REF" "$BASELINE" --set external --only ext_barramundi \
+            $TIME_TARGETS_EXT --repeats 3 --build-jobs "$JOBS" --cmake-arg=-DAUTOREMESHER_BUNDLED_TBB=ON $CMAKE \
+            --json build/records/timing-external.json --summary "$GITHUB_STEP_SUMMARY" || status=$?
           exit $status
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
