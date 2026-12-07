@@ -327,6 +327,9 @@ SeamCounts mirrorAcross(RemeshMesh* mesh, const SymmetryPlane& plane, const std:
     const double notchDepth = 6.0 * h;
     const double cornerDepthMin = 0.25;
     const double cornerDepthMax = 3.0;
+    // How far an inner (non-seam) vertex is kept from the plane, in mean
+    // edge lengths.
+    const double crossedOffset = 0.1;
     std::vector<char> seam(vertexCount, 0);
     for (size_t v = 0; v < vertexCount; ++v)
         if (!borderNeighbours[v].empty() && std::fabs(sideOf(p, v, plane)) <= onTolerance)
@@ -410,9 +413,12 @@ SeamCounts mirrorAcross(RemeshMesh* mesh, const SymmetryPlane& plane, const std:
         if (seam[v]) {
             p[3 * v + plane.axis] = plane.center;
             ++counts.seamVertexCount;
-        } else if (sideOf(p, v, plane) < 0.0) {
-            // An inner vertex across the plane would overlap its mirror image.
-            p[3 * v + plane.axis] = plane.center;
+        } else if (sideOf(p, v, plane) < crossedOffset * h) {
+            // An inner vertex across the plane would overlap its mirror image,
+            // and one on the plane would touch it: a Mirror modifier's merge
+            // (Blender's default distance 0.001) then welds the two into a
+            // pinch with non-manifold edges. It stays a little on its side.
+            p[3 * v + plane.axis] = plane.center + plane.side * crossedOffset * h;
             ++counts.crossedVertexCount;
         }
     }
