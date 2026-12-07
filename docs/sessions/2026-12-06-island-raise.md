@@ -18,9 +18,9 @@
   the pass measures at the request's quad width.
 - Also found: keep parts' bad-face rule (one per recovered quad) let raised leaves come back folded
   (ext_plant 10k folded 49 -> 84 in single runs); the raise allows one per 10 quads recovered.
-- Measured (ab.py, 6 replicates, master 8af4e21 vs a7142c9): `external` uncovered x0.85 (8 better,
-  0 worse), islands dropped 1843 -> 911, folded 703 -> 690; `corpus` uncovered x0.74 (4 better,
-  0 worse); `closed`, `plates`, `cad`, `brush` byte-identical, `sculpt` 1 run better. Disprover
-  (own coverage code): gain in every changed replicate; more sharp dihedral folds in recovered
-  mosquito/plant parts; mosquito's recovered islands are smaller than a quad.
-- Next: PR review. Not run: `usage`, `marked`, `suzanne`, `primitives` (need Blender to generate), the private set.
+- Measured (ab.py, 6 replicates, master 8af4e21 vs 5094cf4): uncovered `external` x0.90 (7 better,
+  0 worse), `usage` x0.27, `corpus` x0.74; folds flat or lower; 7 sets byte-identical, no topology
+  change. A first version also raised islands smaller than a quad; the disprover (own coverage code)
+  found those came back as about one face with sharp folds (mosquito), and the Blender panel test's
+  speck came back too, so they are left out.
+- Next: PR review. Not run: the private set, `usage`'s 4 glTF-import meshes. Blender sets made with pip `bpy` 5.2.5 (download.blender.org is blocked from the cloud).
