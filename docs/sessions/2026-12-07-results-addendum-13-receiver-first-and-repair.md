@@ -158,3 +158,34 @@ A fresh worker with its own scripts (`/home/claude/ar-work/review_v1w/`, workspa
 - The stress arm's repaired cells by the second route, except the two cells above.
 - Lemma A.11 of Shen 2019 (existence of a valid place): taken from the paper, not verified.
 - Whether a narrow pass (2.4e19 against 1e20) is enough for steps S, O and X, which are not built.
+
+## After the report (Kajetan, 16:26): two probes, no rule changed
+Asked: whether the repair's working limit can be chosen by the algorithm itself, and whether a held paper
+fixes the border places.
+
+Probe `review/2026-12-07-papers/repair_ladder.py` (the pipeline is not changed; the two cells are in `closed`,
+so this is a look at test data and any rule made from it needs its own addendum and test). Every cell has a
+floor of its own: the highest energy the border alone forces on a triangle with two or three border vertices.
+Three ways to end the repair, highest T1s energy after [M]:
+| Cell | Tutte | Own floor | Once at 1e20 (addendum 13) | Then smoothed to rest | Ladder down to the floor, then smoothed |
+|---|---|---|---|---|---|
+| `closed` u4, cell 36 (145 triangles) | 1.6e24 | 4.6e4 | 2.4e19 | 3.7e18 | 4.9e4 (limit 1e6; 2.9 s) |
+| `closed` u5, cell 42 (143 triangles) | 6.4e24 | 1.0e4 | 5.6e17 | 2.4e15 | 1.0e4 (limit 1e4; 2.7 s) |
+| nested 30 (181 triangles) | inf | 183 | 3.6e17 | 1.4e4 | 444 (limit 1e4; 20 s) |
+| nested 60 (361 triangles) | inf | 363 | 1.9e17 | 4.4e14 | 1.1e3 (limit 1e4; 50 s) |
+| nested 120 (721 triangles) | inf | 723 | 7.5e16 | 1.7e15 | 2.5e3 (limit 1e4; 126 s) |
+The ladder repairs from Tutte's map at 1e20, 1e18, ... and keeps the lowest limit at which the repair ends. On
+the two real cells it ends at the cell's own floor (within 7 % and 0 %). Smoothing alone after one repair does
+not get there. One replicate each: unconfirmed as a general statement.
+
+Border places. Ebke 2013 (QEx), read again today from the text: section 3.1, algorithms 1 and 2. It is the
+published fix for exactly this: coordinates are truncated to a common precision so that the quarter turn and
+the whole shift across an edge are exact in doubles, and singular points are put on the whole-number fixed
+point of the transition round them. Our rule R7 of 3 Dec (places on a grid of 2^-20 of a cell, nodes set as
+whole numbers) is the same idea, written as "ours" and never built; the register's row for QEx says it was
+read in full on 1 Dec, so the source was held and not credited. The vendored extractor has it
+(`thirdparty/libQEx/src/MeshExtractorT.cc`, `consistent_truncation`; found by search, the function not read).
+What QEx does not cover: step T's own premise. A node one ulp outside its rectangle makes the border polygon
+not convex (the reviewer: 6 such cells in one solve), and Floater 2003's theorem asks for a convex border.
+That part is the first sentence of R7 and is ours to do in step T (cause: `tmesh_zero.py`, `ZeroMaps.run`,
+a running total divided by `sum(steps3)`).
