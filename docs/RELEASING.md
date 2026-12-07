@@ -70,6 +70,21 @@ Copy into the release PR's description and tick each line there.
          dropped macOS job must be re-run.The
          job summary has the tables and `ab.py compare`; the artifact `release-check-<platform>` the
          run records. A macOS job dropped for want of a runner: re-run it from the run page.
+   - [ ] **Wall time** against the baseline. Each platform's job also times a few public cases
+         (`tools/bench/time_check.py`, step **Wall time**: one run at a time, candidate and baseline
+         alternating, 3 repeats); a case at least ×1.3 and 0.3 s slower with separated repeats, or a set
+         geo-mean of at least ×1.15, fails the job. Then time Kajetan's private sculpts in the cloud
+         (they never go to CI), with the default thresholds:
+
+             AR_CORPUS=/mnt/project-files/autoremesher/private-sculpts/corpus.json \
+               python tools/bench/time_check.py run <candidate> <baseline> --set realsword \
+               --only sword,sword_vines --targets 6000,12000 --cmake-arg=-DAUTOREMESHER_BUNDLED_TBB=ON
+             # and --set realsculpt --only head,cube --targets 3000,6000
+
+         (a few minutes each with both builds cached; private results stay out of the repo).
+         A slowdown is a finding, not a veto: if it buys quality, Kajetan decides, and the release
+         notes name it with its size. The column "extra passes" counts the core's island reruns
+         (retries, keep-parts, island raise); a slower case with more passes names its cause.
    - [ ] The changes this release promises are merged. For 0.1.0 (Kajetan, 2026-10-22): the
          thin-parts (vines) fix and its panel warnings. For 0.2.0 (Kajetan, 2026-10-28): source
          data, sanitizer, sharp-edge tolerance, hang and crash guards, opt-in smoothing, the
@@ -106,6 +121,11 @@ Copy into the release PR's description and tick each line there.
   shipped binary (the same on Windows and macOS; on Linux the zip's CLI comes from AlmaLinux 8, so
   only the source is checked there); H7 (determinism); the sculpt and brush sets and Kajetan's
   private sculpts (Linux, by hand in the cloud); anything inside Blender (step 2).
+- **What the wall-time check cannot see**: slowdowns on meshes it does not time (CI times spot,
+  human_neutral, sword and ext_barramundi; the private sculpts only when someone runs them), effects under its
+  thresholds (a 20 % slowdown of one case, 10 % over a set), slowdowns that need 1-ulp replicates to
+  show, memory, and time spent in Blender (export, import, the add-on). CI runners are shared
+  machines: a single slower case there is checked on a quiet machine before it is believed.
 - **Baseline of the 0.1.0 check: `877891d`** (merge of #82), not the 2026-10-22 test build `0e9bec8`.
   #82 keeps thin parts the cleanup used to delete, which adds about 5 % folded quads and 4 % flipped
   faces on those parts while fewer runs miss the quad count; accepted as a trade by Kajetan on
