@@ -945,3 +945,51 @@ move, no path, a stretch from a node to itself); (b) N3's scope is neither of ye
 645 of 645; only chains with a zero wall: `prim_cone` fails), so the floor's count is not known in advance;
 (c) chains with a held wall keep their path, so a marked line that folds back can still squeeze a piece;
 (d) the reviewer's reader and the damage controls were written for the old order and may need their own fix.
+
+## Addendum 13, 2026-12-07 15:00, before any code: receiver first (step Z), Shen's repair (step T)
+Asked (Kajetan, 13:37): "Do it, those are the only ways." Grounds: `2026-12-07-results-addendum-12-rewrite.md`.
+Prior art, from today's re-reading (texts of the PDFs; what was opened is in the results note): Myles 2014,
+section 7.2, puts vertices of extended valence below 3 outside proposition 4 and resolves what cannot be
+collapsed by inserting cones; no held paper gives a procedure for a zero cell merged into the cell that
+surrounds it, so V1 is ours. Shen 2019, section 3.2 and algorithms 1 and 2, is the source of W1 to W3. QEx
+(Ebke 2013) sanitizes and uses exact predicates, so the extractor needs less than our floor; the line is not
+changed for that.
+
+Rules.
+- V1, receiver first (ours). Before a zero strip is handled, every zero strip not yet handled that lies across
+  both of its sides (behind a wall of side a and behind a wall of side d) is handled first, lowest index first,
+  each by this same rule. A strip that is already being waited for is not waited for again (counted). The
+  order is otherwise by index, and everything else of addendum 12 stands.
+- W1, when (R9 part 2 of addendum 10). After a cell's map is solved (P4, S4, Tutte's map), if any of its
+  triangles fails T1s, the cell is repaired by W2 and W3. The repaired map replaces Tutte's only if every
+  triangle of the cell then passes T1s; otherwise Tutte's map stays and the cell is counted as not repaired.
+- W2, simplification ([R] Shen 2019, algorithm 1). The failing triangles are tagged. Inner edges of tagged
+  triangles are collapsed (an inner vertex onto the edge's other end, which may be on the border) wherever the
+  link condition holds and every triangle that changes passes T1s afterwards. If failing triangles remain, the
+  triangles next to tagged ones are tagged too, and so on, until none fails or one inner vertex is left, which
+  is then put at the mean of the border vertices. Border vertices never move.
+- W3, insertion ([R] algorithm 2; the smoothing is ours and simpler). The collapses are undone in reverse order.
+  A vertex put back starts at the vertex it was collapsed onto and is moved toward each vertex of its ring and
+  each midpoint of its ring's edges by a backtracking line search (factor 0.8, at most 75 steps) until the
+  triangles round both vertices pass T1s; of the positions found, the one with the lowest highest energy is
+  taken. Then 10 rounds of smoothing over the two vertices and their rings; if no position is found, 50 rounds
+  and one more try, and if that fails the repair of the cell has failed. Smoothing (ours, not Shen's Newton
+  step): a vertex is moved toward the mean of its ring by the same line search, and the move is kept only if
+  its triangles pass T1s and their highest energy does not rise.
+- Not changed: T1s as the floor's line, T1 (areas taken exactly), every rule of step Z.
+
+Lines. Stuck, Z1, Z2, Z4, T1, T1s, T1f and G as in addendum 12; G against the per-solve files of `fac87186`.
+Reported, not gated: cells repaired, cells not repaired, vertices collapsed and put back; critical nodes with two
+walls or fewer.
+
+Arms and sets. Development: the twelve fixtures; for W, since no fixture cell fails T1s at 1e20, also the
+fixtures with the limit set to 1e10 (`--floor 1e10`, trigger and test alike). Test, once, at the commit that
+freezes the code: the blade, `primitives` and `closed`, every solve, split arm, with `tmesh_runs.py`; and the
+blade under the whole gate. One stress arm declared now and reported whatever it gives: the three sets with
+`--floor 1e10`, to run W on many more cells than fail at 1e20.
+
+Anti-ratchet as before. What may go wrong, said before running: (a) V1 rests on one solve and may wait in a
+circle or change other solves' results; (b) W's smoothing is not Shen's and may not lift a corner of 15 degrees
+far enough; (c) W is slow in Python, so it runs only on failing cells; (d) a repaired map is valid by the same
+test that judges it, so a fresh check of the repaired cells with separate code is owed (the reviewer's grid
+map check reads the same maps and is run).
