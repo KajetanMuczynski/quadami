@@ -16,5 +16,11 @@
   stop on attempts without gain [M, single runs, *unconfirmed*]. Losses measured at an island's own
   (floor-raised) quad width triggered on dents that the report's uncovered share does not count;
   the pass measures at the request's quad width.
-- Measured: see the PR (ab.py, 6 replicates).
-- Next: PR review; the thin-loss test (G18a) can skip hopeless raises once it lands.
+- Also found: keep parts' bad-face rule (one per recovered quad) let raised leaves come back folded
+  (ext_plant 10k folded 49 -> 84 in single runs); the raise allows one per 10 quads recovered.
+- Measured (ab.py, 6 replicates, master 8af4e21 vs a7142c9): `external` uncovered x0.85 (8 better,
+  0 worse), islands dropped 1843 -> 911, folded 703 -> 690; `corpus` uncovered x0.74 (4 better,
+  0 worse); `closed`, `plates`, `cad`, `brush` byte-identical, `sculpt` 1 run better. Disprover
+  (own coverage code): gain in every changed replicate; more sharp dihedral folds in recovered
+  mosquito/plant parts; mosquito's recovered islands are smaller than a quad.
+- Next: PR review. Not run: `usage`, `marked`, `suzanne`, `primitives` (need Blender to generate), the private set.
