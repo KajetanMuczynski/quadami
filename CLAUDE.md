@@ -67,7 +67,10 @@ CI (`.github/workflows/`):
 - `ci.yml` (every PR, push to master or a tag, nightly on master, manual run): all checks in one workflow. Its last job,
   **CI passed**, is green only if every other job succeeded; it is the one status check the `master`
   ruleset requires (TODO 0.9, since 2026-12-03, after #209 merged with a red `site`), next to a PR,
-  branches up to date before merging, no force pushes and no deletion; nobody can bypass it. Branch pushes without a PR get no run (use Actions > ci > Run workflow);
+  no force pushes and no deletion; nobody can bypass it. Branches need not be up to date (Kajetan, 2026-12-07:
+  a merge no longer forces a new CI run on every other open PR; a merge queue needs an org-owned repo), so two PRs
+  green alone can still break master together: master's push run (Linux, Windows) and the nightly macOS run catch it,
+  and a red master run gets a fix PR at once. Branch pushes without a PR get no run (use Actions > ci > Run workflow);
   a PR with merge conflicts gets no run either, so **CI passed** shows as missing.
   A PR that changes only documentation (`docs/`, Markdown at the top level or directly in `addon/`)
   skips the macOS job (`changes` job decides; GitHub's macOS runners can queue for many minutes);
