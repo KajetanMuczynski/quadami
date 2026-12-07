@@ -41,21 +41,17 @@ def verdict(zero, dump, reason, turn=None, numbers=None, swap=False):
 
 
 def run_until(zero, left):
-    """Step Z with the last `left` zero stretches not contracted."""
-    try:
-        for c in range(len(zero.cells)):
-            if 0 in zero.size[c]:
-                zero.strip(c)
-        todo = []
-        while True:
-            stretch = zero.zero_stretch()
-            if stretch is None:
-                break
-            todo.append(1)
-            zero.contract(stretch)
-        return len(todo)
-    except Z.Stuck as reason:
-        return str(reason)
+    """The number of zero stretches step Z contracts on this solve, or the reason it is stuck.
+    Changed with addendum 12 (2026-12-07): the stretches are now contracted between the other steps, so they
+    are counted inside the run itself instead of in a copy of the old order."""
+    contract, done = zero.contract, [0]
+
+    def counting(stretch):
+        done[0] += 1
+        contract(stretch)
+    zero.contract = counting
+    reason = zero.run()
+    return reason if reason else done[0]
 
 
 def main(argv):

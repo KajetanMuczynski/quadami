@@ -47,9 +47,9 @@ def main(argv):
             return a, d, line
 
         def hu(side, top):
-            units, nodes = held_units(side, top)
+            units, nodes, *rest = held_units(side, top)     # addendum 12 added a third value (N5)
             current["units"].append((set(units), set(nodes)))
-            return units, nodes
+            return (units, nodes, *rest)
 
         def st(c):
             current.clear()

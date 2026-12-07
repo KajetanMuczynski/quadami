@@ -72,29 +72,41 @@ def measure(zero, reading, maps):
             out["stretches with more inner vertices than grid places (R7 would be stuck)"] += edges - 1 > length / GRID - 1
     rows, surface, mapped = [], 0.0, 0.0
     for cell, uv, local, reference, vertex_of, place3, fixed, on_side in maps.out:
+        # T1s (addendum 12): Shen 2019's reference, one equilateral triangle of the cell's average triangle area
+        w, h = reading[cell][3], reading[cell][4]
+        edge = math.sqrt(4.0 * (w * h / len(local)) / math.sqrt(3.0))
         for t in local:
             f = flat(*(place3[x] for x in t))
             q = [uv[x] for x in t]
             q1, q2 = (q[1][0] - q[0][0], q[1][1] - q[0][1]), (q[2][0] - q[0][0], q[2][1] - q[0][1])
             area = 0.5 * (q1[0] * q2[1] - q1[1] * q2[0])
-            rows.append((f, q1, q2))
+            exact = 1
             if area < SMALL:
                 # T1 once more for the smallest triangles: the sign of the area of the stored doubles, taken exactly
                 x = [(Fraction(p[0]), Fraction(p[1])) for p in q]
                 exact = (x[1][0] - x[0][0]) * (x[2][1] - x[0][1]) - (x[1][1] - x[0][1]) * (x[2][0] - x[0][0])
                 out["map triangles under %g cells" % SMALL] += 1
                 out["  of them zero or less when the stored doubles are taken exactly"] += exact <= 0
+            rows.append((f, q1, q2, edge, exact <= 0))
             mapped += area
             if f is not None:
                 surface += 0.5 * (f[0][0] * f[1][1])
     scale = math.sqrt(mapped / surface) if surface > 0 and mapped > 0 else 1.0
     worst = 0.0
-    for f, q1, q2 in rows:
+    for f, q1, q2, edge, flipped in rows:
         out["map triangles"] += 1
+        shen = energy((edge, 0.0), (edge / 2, edge * math.sqrt(3.0) / 2), q1, q2)
+        fails_s = flipped or shen > LIMIT
+        out["T1s: triangles that fail (area zero or less exactly, or energy above %g against the equilateral reference)" % LIMIT] += fails_s
         if f is None or f[0][0] * f[1][1] <= 0.0:
             out["surface triangles of no area (not judged)"] += 1
+            out["triangles that fail T1s where T1f does not judge"] += fails_s
             continue
         e = energy((f[0][0] * scale, 0.0), (f[1][0] * scale, f[1][1] * scale), q1, q2)
+        fails_f = e == math.inf or e > LIMIT
+        out["triangles that fail T1s and pass T1f"] += fails_s and not fails_f
+        out["triangles that fail T1f and pass T1s"] += fails_f and not fails_s
+        out["triangles that fail both"] += fails_f and fails_s
         if e == math.inf:
             out["map triangles of area zero or less (in floating point)"] += 1
             continue
@@ -102,6 +114,7 @@ def measure(zero, reading, maps):
         for s in STEPS:
             out["energy above %g" % s] += e > s
     out["T1f fails"] = int(out["energy above %g" % LIMIT] + out["map triangles of area zero or less (in floating point)"] > 0)
+    out["T1s fails"] = int(out["T1s: triangles that fail (area zero or less exactly, or energy above %g against the equilateral reference)" % LIMIT] > 0)
     return out, tightest, worst
 
 
@@ -116,6 +129,7 @@ def main(argv):
         solves += 1
         g, dump = E.parse(record["tgeom"]), json.loads(record["tq_dump"])
         zero = Z.Zero(g, *Z.embeddings(g, arm), dump)
+        zero.reembed_all = "--reembed" in argv     # the comparison arm of addendum 12
         line = f"{name}#{index} {arm}: "
         if zero.run():
             print(line + "stuck, no map", flush=True) if "--runs" in argv else None
@@ -132,14 +146,15 @@ def main(argv):
         tightest, worst = min(tightest, tight), max(worst, bad)
         failing += out["T1f fails"]
         if "--runs" in argv:
-            print(line + f"T1f {'holds' if not out['T1f fails'] else 'FAILS'}; highest energy {bad:.3g}; "
+            print(line + f"T1f {'holds' if not out['T1f fails'] else 'FAILS'}; T1s {'holds' if not out['T1s fails'] else 'FAILS'}; highest energy {bad:.3g}; "
                   f"tightest stretch {tight:.3g} cells per edge", flush=True)
     print(f"\n{run_dir}/{set_name}, arm {arm}: {solves} quantized solves, {mapped} with a map")
     print(f"  (a) tightest stretch: {tightest:.3g} cells per mesh edge; the grid is {GRID:.3g}; "
           f"room left: a factor of {tightest / GRID:.3g}")
     print(f"  (b) T1f holds on {mapped - failing} of {mapped}; highest energy {worst:.3g}")
+    print(f"      T1s holds on {mapped - total['T1s fails']} of {mapped}")
     for k in sorted(total):
-        if k != "T1f fails":
+        if k not in ("T1f fails", "T1s fails"):
             print(f"      {k}: {total[k]}")
 
 

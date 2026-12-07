@@ -3,13 +3,18 @@
 # Copyright (C) 2026 Quadami contributors
 """Step Z of part D, as a reference in Python (research, TODO 5.7).
 
-    tmesh_zero.py RUN_DIR SET [--arm split|snap|mix10] [--map] [--runs] [--limit N] [--only NAME]
+    tmesh_zero.py RUN_DIR SET [--arm split|snap|mix10] [--map] [--runs] [--limit N] [--only NAME] [--reembed all]
 
 The quantizer's final numbers give some cells a size of zero and some edges a length of zero. Step Z
 hands every triangle of the embedded mesh (tmesh_embed.py) to a cell of positive size, so that the
 cells' borders on the mesh are the layout the numbers define. Rules Q1-Q7 and lines Z1, Z2 are in
-docs/sessions/2026-12-02-plan-part-d-realization.md (addenda 7 to 9); nothing here is repaired, a
+docs/sessions/2026-12-02-plan-part-d-realization.md (addenda 7 to 12); nothing here is repaired, a
 solve that cannot be done is counted as stuck with its reason.
+
+Order (addendum 12, after Lyon 2019, section 6.1): cells of size zero both ways; then every stretch of
+length zero between two nodes is contracted, so that a zero strip's ends are points; then the strips,
+each followed by the contraction of its cuts. A wall of length zero that is not held never stays (N2),
+and every chain of walls an operator touched is laid again as a shortest path (N3).
 
 State (addendum 9): the walls (mesh edges that are cell borders; each with the T-mesh edge it came
 from, or -1 for a cut, and whether it is held), the cell of every triangle, and pins (vertex ->
@@ -61,6 +66,7 @@ class Side:
         self.up = up               # True: the border runs upwards along it (the cell is on its left)
         self.ht = {}               # pinned vertex -> whole height
         self.run = {}              # wall of the side -> (T-mesh edge, place at the run's start, height there, +1 or -1)
+        self.h = []                # by position along the side: the height (whole or not), None if not known
         self.edges = {frozenset(e) for e in zip(vertices[:-1], vertices[1:])}
 
     def over(self, v):
@@ -81,6 +87,8 @@ class Zero:
             for k in range(3):
                 self.directed[(t[k], t[(k + 1) % 3])] = i
         self.wall, self.wdeg = {}, collections.Counter()
+        self.touched = set()       # walls an operator made, moved, relabelled or left beside handed-over triangles (N3)
+        self.reembed_all = False   # the comparison arm of addendum 12: N3 for every chain at the end
         self.halved = {}           # a mesh edge that was split -> its midpoint (for line Z3's paths)
         for e, arc in arc_of.items():
             self.add_wall(tuple(e), dump["arcs"][arc], bool(g["arcs"][arc][2]))
@@ -132,6 +140,15 @@ class Zero:
     def length(self, a, b):
         return E.norm(E.v3(self.pos[a], self.pos[b]))
 
+    def give_place(self, v, k, place):
+        """Vertex v stands at `place` on T-mesh edge k. If it already has another place there, both ends of
+        the edge are at this vertex (an edge that closes on itself) and it keeps the two."""
+        have = self.off.get((v, k))
+        if have is None:
+            self.off[(v, k)] = place
+        elif not isinstance(have, tuple) and not isinstance(place, tuple) and have != place:
+            self.off[(v, k)] = (min(have, place), max(have, place))
+
     def add_wall(self, e, kind, held):
         self.wall[frozenset(e)] = [kind, held]
         for v in e:
@@ -141,6 +158,7 @@ class Zero:
         if self.wall[e][1]:
             self.count["held walls removed"] += 1
         del self.wall[e]
+        self.touched.discard(e)
         for v in e:
             self.wdeg[v] -= 1
 
@@ -320,6 +338,9 @@ class Zero:
         kind, held = self.wall.pop(frozenset((a, b)))
         self.wall[frozenset((a, m))] = [kind, held]
         self.wall[frozenset((m, b))] = [kind, held]
+        if frozenset((a, b)) in self.touched:
+            self.touched.discard(frozenset((a, b)))
+            self.touched.update((frozenset((a, m)), frozenset((m, b))))
         self.wdeg[m] = 2
         self.count["wall edges split to make a vertex"] += 1
         return m
@@ -447,81 +468,65 @@ class Zero:
         self.count["cells of size zero both ways handed over (Q4)"] += 1
 
     def read_strip(self, c, mine):
+        """Addendum 12, N4: a strip whose two ends are points. Its lower end is the one vertex of its border
+        pinned at the layout point of height 0, its upper end the one pinned at the top height; side a is
+        the border from the lower to the upper end, side d the rest."""
         w, h = self.size[c]
         line = [self.find(p) for p in (self.sides[c][1] if w == 0 else self.sides[c][0])]
         top = len(line) - 1
         cyc, halves = self.cycle(mine)
         if len(cyc) != halves or len(self.component(mine[0])) != len(mine):
             raise Stuck("a zero cell that is no disc")
+        if any(self.is_zero(frozenset(e)) and not self.wall[frozenset(e)][1] for e in cyc):
+            raise Stuck("a strip with a wall of length zero on its border that is not held")
         n = len(cyc)
-        zero = [self.is_zero(frozenset(e)) for e in cyc]
-        if all(zero) or not any(zero):
-            raise Stuck("a strip whose ends cannot be read")
-        first = next(i for i in range(n) if zero[i] and not zero[i - 1])
-        runs, i = [], first
-        while i < first + n:
-            if zero[i % n]:
-                j = i
-                while zero[(j + 1) % n] and j + 1 < first + n:
-                    j += 1
-                runs.append((i, j))
-                i = j + 1
-            else:
-                i += 1
+        nodes = self.nodes()
 
-        def vertices(run):
-            return {cyc[k % n][0] for k in range(run[0], run[1] + 1)} | {cyc[run[1] % n][1]}
+        def ends(point, wanted):
+            """The border's passages through vertices pinned at one layout point. Where a held wall of
+            length zero leaves a second pinned vertex beside the end, the end is the node."""
+            found = [i for i, (p, _) in enumerate(cyc) if self.lat.get(p) == point]
+            at_nodes = [i for i in found if cyc[i][0] in nodes]
+            return at_nodes if len(found) > wanted and len(at_nodes) == wanted else found
 
-        # Addendum 10, R1, fix round 1: the ends are the zero runs at the cell's own corner nodes.
-        long_side = 1 if w == 0 else 0
-        corner_low = self.node_vertex[self.cells[c][long_side][1][0]]
-        corner_high = self.node_vertex[self.cells[c][(long_side + 1) % 4][1][0]]
-        # Fix round 2: by the walls of the cell's two zero sides first, by the corner's vertex if none is left.
-        def kinds(run):
-            return {self.wall[frozenset(cyc[k % n])][0] for k in range(run[0], run[1] + 1)}
-
-        before = set(self.cells[c][(long_side - 1) % 4][0])
-        after = set(self.cells[c][(long_side + 1) % 4][0])
-        low = [r for r in runs if kinds(r) & before] or [r for r in runs if corner_low in vertices(r)]
-        high = [r for r in runs if kinds(r) & after] or [r for r in runs if corner_high in vertices(r)]
-        if len(low) != 1 or len(high) != 1 or low[0] == high[0]:
-            raise Stuck("a strip whose ends cannot be read")
-        low, high = low[0], high[0]
-        up = [cyc[k % n] for k in range(low[1] + 1, high[0] + (n if high[0] <= low[1] else 0))]
-        down = [cyc[k % n] for k in range(high[1] + 1, low[0] + (n if low[0] <= high[1] else 0))]
-        # Addendum 10, R3: a side is read without its spurs. Where the walk runs out along walls of
-        # length zero and back along the same walls, that part is left out; the walls stay (Q5).
-        def without_spurs(walk):
-            kept = []
-            for e in walk:
-                if kept and kept[-1] == (e[1], e[0]) and self.is_zero(frozenset(e)):
-                    kept.pop()
-                    self.count["spur walls left out of a side (R3)"] += 1
-                else:
-                    kept.append(e)
-            return kept
-
-        up, down = without_spurs(up), without_spurs(down)
-        if not up or not down:
-            raise Stuck("a strip whose ends cannot be read")
-        a = Side([e[0] for e in up] + [up[-1][1]], cyc[high[0] % n][1], True)
-        d = Side(([e[0] for e in down] + [down[-1][1]])[::-1], cyc[high[1] % n][0], False)
-        for side in (a, d):
-            if len(set(side.v)) != len(side.v):
-                raise Stuck("a strip side that touches itself")
-            self.read_heights(side, line, top)
-        self.ends = ([cyc[k % n] for k in range(low[0], low[1] + 1)], [cyc[k % n] for k in range(high[0], high[1] + 1)])
-        return a, d, line
+        low = ends(line[0], 2 if line[0] == line[top] else 1)
+        high = ends(line[top], 2 if line[0] == line[top] else 1)
+        if line[0] == line[top]:
+            # The two ends are one layout point (a strip that closes on itself, such as a ring one unit
+            # long): the border passes that vertex twice, and the two passages are the two ends.
+            if len(low) != 2:
+                raise Stuck("a strip whose ends are not two points")
+            choices = [(low[0], low[1]), (low[1], low[0])]
+        elif len(low) != 1 or len(high) != 1:
+            raise Stuck("a strip whose ends are not two points")
+        else:
+            choices = [(low[0], high[0])]
+        for low, high in choices:
+            up = [cyc[k % n] for k in range(low, high + (n if high < low else 0))]
+            down = [cyc[k % n] for k in range(high, low + (n if low < high else 0))]
+            a = Side([e[0] for e in up] + [up[-1][1]], down[0][1], True)
+            d = Side(([e[0] for e in down] + [down[-1][1]])[::-1], up[-1][0], False)
+            try:
+                for side in (a, d):
+                    if len(set(side.v)) != len(side.v) - (side.v[0] == side.v[-1]):
+                        raise Stuck("a strip side that touches itself")
+                    self.read_heights(side, line, top)
+                return a, d, line
+            except Stuck as why:
+                reason = why
+        raise reason
 
     def read_heights(self, side, line, top):
         """Addendum 10, R1: heights are distances along the side, counted in the places of the T-mesh
-        edges its walls belong to. Layout points are only checked against the result."""
-        v, known = side.v, {side.v[0]: 0}
-        i, n = 0, len(side.v)
+        edges its walls belong to. Layout points are only checked against the result. Heights are kept
+        by position along the side, because a strip that closes on itself has one vertex at both ends."""
+        v, n = side.v, len(side.v)
+        at = [None] * n
+        at[0], i = 0, 0
         while i < n - 1:
             k = self.wall[frozenset((v[i], v[i + 1]))][0]
             if k < 0 or self.x[k] == 0:
-                known[v[i + 1]] = known[v[i]]
+                at[i + 1] = at[i]
                 i += 1
                 continue
             j = i
@@ -530,6 +535,15 @@ class Zero:
             base = self.off.get((v[i], k))
             if base is None:
                 raise Stuck("a strip whose heights cannot be read (a run that starts at a vertex with no place on its edge)")
+            if isinstance(base, tuple) or isinstance(self.off.get((v[j], k)), tuple):
+                # Both ends of this T-mesh edge are at one vertex. The run is read only if it is the whole edge.
+                if v[i] != v[j] or not isinstance(base, tuple) or any((v[m], k) in self.off for m in range(i + 1, j)):
+                    raise Stuck("a strip whose heights cannot be read (a T-mesh edge with both ends at one vertex, and a pin on it)")
+                at[j] = at[i] + base[1] - base[0]
+                for m in range(i, j):
+                    side.run[frozenset((v[m], v[m + 1]))] = (k, base[0], at[i], 1)
+                i = j
+                continue
             sign, last = 0, 0
             for m in range(i + 1, j + 1):
                 o = self.off.get((v[m], k))
@@ -540,21 +554,21 @@ class Zero:
                     sign = 1 if step > 0 else -1
                 if step * sign < last:
                     raise Stuck("a strip whose heights cannot be read (places not in order along a run)")
-                known[v[m]], last = known[v[i]] + abs(step), abs(step)
-            if v[j] not in known:
+                at[m], last = at[i] + abs(step), abs(step)
+            if at[j] is None:
                 raise Stuck("a strip whose heights cannot be read (a run that ends at a vertex with no place on its edge)")
             for m in range(i, j):
-                side.run[frozenset((v[m], v[m + 1]))] = (k, base, known[v[i]], sign or 1)
+                side.run[frozenset((v[m], v[m + 1]))] = (k, base, at[i], sign or 1)
             i = j
-        if known[v[-1]] != top:
+        if at[-1] != top:
             raise Stuck("a side whose length is not the strip's")
-        for x in v:
-            q = known.get(x)
+        for x, q in zip(v, at):
             if q is None or q != int(q) or x not in self.lat:
                 continue
             if self.lat[x] != line[int(q)]:
                 raise Stuck("a strip whose heights cannot be read (a pin whose layout point is not its height's)")
             side.ht[x] = int(q)
+        side.h = at
 
     def place_on_run(self, side, vertex, height):
         """Gives a vertex of a side its place on the T-mesh edge of the run it lies in (R1)."""
@@ -567,49 +581,35 @@ class Zero:
                 return
 
     def held_units(self, side, top):
-        """The units (q, q+1) in which the side has a held wall, and the whole heights inside
-        the side where it has a critical node."""
-        units, nodes, pins = set(), set(), [(i, side.ht[v]) for i, v in enumerate(side.v) if v in side.ht]
+        """The units (q, q+1) in which the side has a held wall, the whole heights inside the side where it
+        has a critical node or a held wall of length zero, and the half units at the two ends that a held
+        wall of length zero claims (addendum 12, N5)."""
+        units, nodes, ends = set(), set(), set()
+        pins = [(i, int(side.h[i])) for i, v in enumerate(side.v) if v in side.ht and side.h[i] == int(side.h[i])]
         for i in range(len(side.v) - 1):
-            if self.wall[frozenset((side.v[i], side.v[i + 1]))][1]:
-                lo = max(q for j, q in pins if j <= i)
-                hi = min(q for j, q in pins if j >= i + 1)
-                units.update(range(lo, hi))
-                if lo == hi and 0 < lo < top:
-                    nodes.add(lo)      # a held wall of length zero: critical at its whole height
+            e = frozenset((side.v[i], side.v[i + 1]))
+            if not self.wall[e][1]:
+                continue
+            if self.is_zero(e):
+                q = side.h[i]
+                if q == 0:
+                    ends.add(0)
+                elif q == top:
+                    ends.add(2 * top - 1)
+                elif q == int(q):
+                    nodes.add(int(q))      # critical at its whole height
+                else:
+                    units.add(int(q))
+                continue
+            lo = max(q for j, q in pins if j <= i)
+            hi = min(q for j, q in pins if j >= i + 1)
+            units.update(range(lo, hi))
         for v in side.v[1:-1]:
             if v in self.critical:
                 if v not in side.ht:
                     raise Stuck("a strip whose heights cannot be read (a critical node without a pin)")
                 nodes.add(side.ht[v])
-        return units, nodes
-
-    def end_claims(self, c, a, d, top):
-        """Addendum 11, S3: (half unit, side) for every held wall of length zero in the strip's two ends
-        that stays a wall only if that side is kept there. B is the cell behind the wall; keeping
-        side a sends the strip's triangles to the cell across side d, keeping d to the cell across a."""
-        def other(u, v):
-            cells = {self.label[i] for i in (self.directed.get((u, v)), self.directed.get((v, u))) if i is not None} - {c}
-            return next(iter(cells)) if len(cells) == 1 else None
-
-        claims = []
-        for walls, half, k in ((self.ends[0], 0, 0), (self.ends[1], 2 * top - 1, -1)):
-            across_a = other(a.v[k], a.v[k + 1] if k == 0 else a.v[k - 1])
-            across_d = other(d.v[k], d.v[k + 1] if k == 0 else d.v[k - 1])
-            for u, v in walls:
-                e = frozenset((u, v))
-                if not self.wall[e][1]:
-                    continue
-                behind = other(u, v)
-                if behind is None:
-                    continue
-                if across_a == behind and across_d == behind:
-                    self.count["held end walls with their own cell across both sides (S3)"] += 1
-                elif across_a == behind:
-                    claims.append((half, a))
-                elif across_d == behind:
-                    claims.append((half, d))
-        return claims
+        return units, nodes, ends
 
     def spots(self, side, h, floor, whole):
         """The vertices of a side that a cut at whole height h (or inside the unit above h) may
@@ -659,6 +659,11 @@ class Zero:
             self.remove_wall(e)
         for i in piece:
             self.label[i] = target
+            t = self.tris[i]
+            for k in range(3):      # N3: the walls left beside the handed-over triangles
+                e = frozenset((t[k], t[(k + 1) % 3]))
+                if e in self.wall:
+                    self.touched.add(e)
         self.count["triangles handed over from zero cells"] += len(piece)
         self.count["pieces of strips handed over"] += 1
 
@@ -677,8 +682,8 @@ class Zero:
         a, d, line = self.read_strip(c, mine)
         top = len(line) - 1
         other = {id(a): d, id(d): a}
-        held_a, nodes_a = self.held_units(a, top)
-        held_d, nodes_d = self.held_units(d, top)
+        held_a, nodes_a, ends_a = self.held_units(a, top)
+        held_d, nodes_d, ends_d = self.held_units(d, top)
         if nodes_a & nodes_d:
             raise Stuck("critical on both sides (two critical nodes at one height)")
         # Q1 as addendum 10, R2: the side kept in every half unit. Half units 2u and 2u+1 are unit u.
@@ -687,12 +692,13 @@ class Zero:
             if u in held_a and u in held_d:
                 self.count["units held on both sides, the first side kept (R2)"] += 1
             claim[2 * u] = claim[2 * u + 1] = a if u in held_a else d
-        for half, side in self.end_claims(c, a, d, top):
-            if half in claim:
-                self.count["held end walls not claimed, the half unit was taken (S3)"] += claim[half] is not side
-            else:
-                claim[half] = side
-                self.count["half units claimed for a held end wall (S3)"] += 1
+        for side, ends in ((a, ends_a), (d, ends_d)):      # addendum 12, N5
+            for half_unit in sorted(ends):
+                if half_unit in claim:
+                    self.count["held walls of length zero at an end not claimed, the half unit was taken (N5)"] += claim[half_unit] is not side
+                else:
+                    claim[half_unit] = side
+                    self.count["half units claimed for a held wall of length zero at an end (N5)"] += 1
         # (place in half units, side): a claim sits at its half unit's middle, a wish at its whole height
         things = [(h + 0.5, s) for h, s in claim.items()] + [(2.0 * q, a) for q in nodes_a] + [(2.0 * q, d) for q in nodes_d]
         half = []
@@ -780,6 +786,7 @@ class Zero:
                 self.count["cuts where the kept side changes" + (" at a whole height" if whole else "")] += 1
             for x, y in zip(p[:-1], p[1:]):
                 self.add_wall((x, y), -1, False)
+                self.touched.add(frozenset((x, y)))
             floor[id(below)], floor[id(high)] = end_low, end_high
             upper = self.component(self.directed[seed()])
             piece = [i for i in self.members(c) if i not in upper]
@@ -851,6 +858,7 @@ class Zero:
             kind = self.wall[frozenset((a, u))][0]
             for x, y in zip(p[:-1], p[1:]):
                 self.add_wall((x, y), kind, False)
+                self.touched.add(frozenset((x, y)))
             sliver = self.component(self.directed[seed])
             behind = self.directed[(a, u) if left else (u, a)]
             if behind in sliver:
@@ -872,6 +880,30 @@ class Zero:
             stretch, a, b, plan_a = stretch[::-1], b, a, plan_b
         self.carry(a, stretch[1], b, stretch[-2], plan_a[0], True)
         self.carry(a, stretch[1], b, stretch[-2], plan_a[1], False)
+        # Addendum 12, N2: the moved node's places go to the node it was moved onto, and its pin is dropped.
+        walls = [frozenset(e) for e in zip(stretch[:-1], stretch[1:])]
+        self.touched.update(walls)
+        keep = None
+        if self.wdeg[a] == 2:
+            # A stretch with no held wall takes the T-mesh edge of the wall that took it over. With a held
+            # wall it stays as it is, and a is where that edge now ends, so a keeps its place on it.
+            order, closed = self.fan(a, stretch[1], True)
+            if not closed:
+                order = order + self.fan(a, stretch[1], False)[0]
+            kind = self.wall[frozenset((a, order[0]))][0] if len(order) == 1 else -1
+            if kind >= 0 and self.x[kind] != 0:
+                if any(self.wall[e][1] for e in walls):
+                    keep = kind
+                else:
+                    for e in walls:
+                        self.wall[e][0] = kind
+                    self.count["zero stretches whose walls took the edge of the wall that took them over (N2)"] += 1
+        for (v, k), place in list(self.off.items()):
+            if v == a:
+                self.give_place(b, k, place)
+                if k != keep:
+                    del self.off[(v, k)]
+        self.lat.pop(a, None)
         if self.wdeg[a] == 1:
             # No wall at a is left to take over the stretch's path (the node had no other wall): the
             # stretch is a slit inside one cell and its walls go. If they are held, a held piece of
@@ -882,20 +914,223 @@ class Zero:
             self.count["zero stretches that end in nothing, removed"] += 1
         self.count["zero stretches contracted"] += 1
 
+    # ---- addendum 12: no zero wall stays (N2), touched chains are shortest paths (N3)
+
+    def wall_ends(self):
+        at = collections.defaultdict(list)
+        for e in self.wall:
+            p, q = tuple(e)
+            at[p].append(q)
+            at[q].append(p)
+        return at
+
+    def absorb(self):
+        """N2: a run of zero walls that are not held and that meets a positive wall at a vertex that is no
+        node (a cut or switch after its pieces are handed over) takes that wall's T-mesh edge; the run's
+        far end gets the near end's place on it. Returns the number of runs."""
+        nodes, at, runs = self.nodes(), self.wall_ends(), 0
+        free = lambda e: self.is_zero(e) and not self.wall[e][1]
+        for p in sorted(at):
+            if p in nodes or len(at[p]) != 2:
+                continue
+            two = [frozenset((p, u)) for u in at[p]]
+            loose, solid = [e for e in two if free(e)], [e for e in two if not self.is_zero(e)]
+            if len(loose) != 1 or len(solid) != 1:
+                continue
+            kind = self.wall[solid[0]][0]
+            run, prev, v = [loose[0]], p, next(iter(loose[0] - {p}))
+            while v not in nodes:
+                onward = [u for u in at[v] if u != prev]
+                if len(onward) != 1 or not free(frozenset((v, onward[0]))):
+                    break
+                run.append(frozenset((v, onward[0])))
+                prev, v = v, onward[0]
+            for e in run:
+                self.wall[e][0] = kind
+            self.touched.update(run)
+            if (p, kind) in self.off:
+                self.give_place(v, kind, self.off[(p, kind)])
+            else:
+                self.count["zero runs that took an edge on which their near end has no place (N2)"] += 1
+            if p in self.lat:       # the run is a point now: its far end stands for the layout point
+                self.lat.setdefault(v, self.lat[p])
+                del self.lat[p]
+            self.count["zero runs that took the edge of the wall they continue (N2)"] += 1
+            runs += 1
+        return runs
+
+    def chains(self):
+        """The walls as chains of one T-mesh edge between two anchors: a node, or a vertex where walls of
+        two T-mesh edges meet (N3)."""
+        nodes, at = self.nodes(), self.wall_ends()
+        kind = lambda p, q: self.wall[frozenset((p, q))][0]
+        anchors = set(nodes) | {v for v, u in at.items() if len(u) == 2 and kind(v, u[0]) != kind(v, u[1])}
+        seen, out = set(), []
+        for a in sorted(anchors):
+            for v in sorted(at[a]):
+                if frozenset((a, v)) in seen:
+                    continue
+                chain = [a, v]
+                while chain[-1] not in anchors:
+                    chain.append(next(x for x in at[chain[-1]] if x != chain[-2]))
+                seen.update(frozenset(e) for e in zip(chain[:-1], chain[1:]))
+                out.append(chain)
+        return out
+
+    def shortest(self, region, chain):
+        """The shortest path between a chain's two anchors over the inner edges of its two cells and its own
+        walls, touching no other wall, and leaving and reaching the anchors next to the chain's own wall (so
+        that it cannot come round another wall that ends there)."""
+        own = {frozenset(e) for e in zip(chain[:-1], chain[1:])}
+        inside = set(chain[1:-1])
+        graph = collections.defaultdict(set)
+        for i in region:
+            t = self.tris[i]
+            for k in range(3):
+                a, b = t[k], t[(k + 1) % 3]
+                e = frozenset((a, b))
+                if e not in self.wall or e in own:
+                    graph[a].add(b)
+                    graph[b].add(a)
+        start, goal = chain[0], chain[-1]
+        first = {chain[1], *self.sector(start, chain[1], True), *self.sector(start, chain[1], False)}
+        last = {chain[-2], *self.sector(goal, chain[-2], True), *self.sector(goal, chain[-2], False)}
+        best, back, heap = {start: 0.0}, {}, [(0.0, start)]
+        while heap:
+            d, v = heapq.heappop(heap)
+            if d > best[v]:
+                continue
+            if v == goal:
+                out = [v]
+                while out[-1] != start:
+                    out.append(back[out[-1]])
+                return out[::-1], d
+            for z in sorted(graph[v]):
+                if z == start or (z != goal and self.wdeg[z] != 0 and z not in inside):
+                    continue
+                if (v == start and z not in first) or (z == goal and v not in last):
+                    continue
+                nd = d + self.length(v, z)
+                if nd < best.get(z, math.inf):
+                    best[z], back[z] = nd, v
+                    heapq.heappush(heap, (nd, z))
+        return None, 0.0
+
+    def reembed(self):
+        """N3: every chain that holds a touched wall, has no held wall and is not on the mesh's border is
+        replaced by the shortest path between its two anchors through its two cells; the triangles between
+        the old and the new path change cell. Passes are repeated until nothing changes."""
+        by = collections.defaultdict(set)
+        for i, c in enumerate(self.label):
+            by[c].add(i)
+        for _ in range(5):
+            changed = 0
+            for chain in self.chains():
+                walls = [frozenset(e) for e in zip(chain[:-1], chain[1:])]
+                if not any(e in self.touched for e in walls):
+                    continue
+                self.touched.difference_update(walls)
+                if len(chain) < 3 or chain[0] == chain[-1] or any(self.wall[e][1] for e in walls):
+                    continue
+                i, j = self.directed.get((chain[0], chain[1])), self.directed.get((chain[1], chain[0]))
+                if i is None or j is None:
+                    continue
+                left, right = self.label[i], self.label[j]
+                if left is None or right is None:
+                    continue
+                slit = left == right
+                if slit and self.wdeg[chain[0]] != 1 and self.wdeg[chain[-1]] != 1:
+                    self.count["chains with one cell on both sides and no free end, left alone (N3)"] += 1
+                    continue
+                region = by[left] | by[right]
+                path, length = self.shortest(region, chain)
+                old = sum(self.length(*tuple(e)) for e in walls)
+                if path is None or path == chain or length >= old * (1 - 1e-9):
+                    continue
+                new = [frozenset(e) for e in zip(path[:-1], path[1:])]
+                kind = self.wall[walls[0]][0]
+                seeds = {}
+                for cell in (left, right):
+                    for t in sorted(by[cell]):
+                        tri = self.tris[t]
+                        if any(e in self.wall and e not in walls
+                               for e in (frozenset((tri[k], tri[(k + 1) % 3])) for k in range(3))):
+                            seeds[cell] = t
+                            break
+                for e in walls:
+                    if e not in new:
+                        self.remove_wall(e)
+                for e in new:
+                    if e not in self.wall:
+                        self.add_wall(tuple(e), kind, False)
+                if slit:
+                    part = other = self.component(next(iter(region)))
+                    fine = part == region
+                else:
+                    fine = len(seeds) == 2
+                    if fine:
+                        part, other = self.component(seeds[left]), self.component(seeds[right])
+                        fine = not (part & other) and part | other == region
+                if not fine:
+                    for e in new:
+                        if e not in walls:
+                            self.remove_wall(e)
+                    for e in walls:
+                        if e not in self.wall:
+                            self.add_wall(tuple(e), kind, False)
+                    self.count["chains that could not be laid as a shortest path (N3)"] += 1
+                    continue
+                moved = 0
+                for cell, group in ((left, part), (right, other)):
+                    for t in group:
+                        if self.label[t] != cell:
+                            by[self.label[t]].discard(t)
+                            by[cell].add(t)
+                            self.label[t] = cell
+                            moved += 1
+                for v in set(chain[1:-1]) - set(path):      # places and pins of vertices that left the chain
+                    self.off.pop((v, kind), None)
+                    if v not in self.critical:
+                        self.lat.pop(v, None)
+                self.count["chains laid again as a shortest path (N3)"] += 1
+                self.count["  of them with one cell on both sides and a free end"] += slit
+                self.count["triangles that changed cell with a chain (N3)"] += moved
+                changed += 1
+            if not changed:
+                break
+
+    def settle(self):
+        """Operator 1 until no stretch of length zero is left between two nodes, the runs N2 absorbs, then N3."""
+        for _ in range(len(self.wall) + 1):
+            stretch = self.zero_stretch()
+            if stretch is not None:
+                self.contract(stretch)
+            elif not self.absorb():
+                break
+        else:
+            raise Stuck("zero stretches that do not end")
+        self.reembed()
+
     # ---- the whole step
 
     def run(self):
-        """Returns None, or the reason the solve is stuck."""
+        """Returns None, or the reason the solve is stuck. Addendum 12, N1: cells of size zero both ways,
+        then the zero stretches, then the strips, each followed by the contraction of its cuts."""
         try:
             for c in range(len(self.cells)):
-                if 0 in self.size[c]:
+                if self.size[c] == (0, 0):
                     self.strip(c)
-            for _ in range(len(self.wall) + 1):
-                stretch = self.zero_stretch()
-                if stretch is None:
-                    return None
-                self.contract(stretch)
-            raise Stuck("zero stretches that do not end")
+            self.settle()
+            for c in range(len(self.cells)):
+                if 0 in self.size[c] and self.size[c] != (0, 0):
+                    self.strip(c)
+                    self.settle()
+            if self.reembed_all:
+                self.touched = set(self.wall)
+                self.reembed()
+            self.count["walls of length zero left that are not held (Z4)"] += sum(
+                1 for e, w in self.wall.items() if self.is_zero(e) and not w[1])
+            return None
         except Stuck as reason:
             return str(reason)
 
@@ -1208,7 +1443,7 @@ def main(argv):
     limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
     only = argv[argv.index("--only") + 1] if "--only" in argv else None
     total, stuck, z1_bad, z2_bad = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
-    solves = with_zero = z1_good = z2_good = z2_tested = t1_good = t1_tested = 0
+    solves = with_zero = z1_good = z2_good = z2_tested = t1_good = t1_tested = z4_good = 0
     mapped, smallest = collections.Counter(), math.inf
     for name, index, record in E.records(run_dir, set_name):
         if not record.get("tq_dump") or (limit is not None and solves >= limit) or (only and only not in f"{name}#{index}"):
@@ -1216,6 +1451,7 @@ def main(argv):
         g, dump = E.parse(record["tgeom"]), json.loads(record["tq_dump"])
         solves += 1
         zero = Zero(g, *embeddings(g, arm), dump)
+        zero.reembed_all = "--reembed" in argv
         before = len(zero.tris)
         with_zero += any(0 in s for s in zero.size)
         reason = zero.run()
@@ -1234,7 +1470,10 @@ def main(argv):
             z1_good += not bad1
             z2_tested += whole
             z2_good += whole and not bad2
+            z4 = zero.count["walls of length zero left that are not held (Z4)"]
+            z4_good += z4 == 0
             line += f"Z1 {'holds' if not bad1 else dict(bad1)}; Z2 {('holds' if not bad2 else dict(bad2)) if whole else 'not tested'}"
+            line += f"; Z4 {'holds' if z4 == 0 else 'FAILS (%d)' % z4}"
             if "--map" in argv and whole:
                 maps = ZeroMaps(zero, g["unit"]).run(reading)
                 mapped.update(maps.count)
@@ -1255,6 +1494,7 @@ def main(argv):
     print(f"  stuck: {sum(stuck.values())} {dict(stuck)}")
     print(f"  Z1 holds on {z1_good} of {solves}; failures by clause {dict(z1_bad)}")
     print(f"  Z2 holds on {z2_good} of {solves} (tested on {z2_tested}: those where every positive cell could be read); failures by clause {dict(z2_bad)}")
+    print(f"  Z4 holds on {z4_good} of {solves} (no wall of length zero left that is not held)")
     print(f"  {dict(total)}")
     if "--map" in argv:
         print(f"  T1 (final numbers) holds on {t1_good} of {solves} (mapped: {t1_tested}); smallest area {smallest:.3g} cells")
