@@ -18,7 +18,8 @@ Contents: [1 Words used here](#1-words-used-here) · [2 Install and update](#2-i
 [7 Sculpts: what works and what struggles](#7-sculpts-what-works-and-what-struggles) ·
 [8 Folded input and Repair Folds](#8-folded-input-and-repair-folds) ·
 [9 Troubleshooting](#9-troubleshooting) ·
-[10 Textures: keep or bake](#10-textures-keep-or-bake)
+[10 Textures: keep or bake](#10-textures-keep-or-bake) ·
+[11 After remeshing](#11-after-remeshing)
 
 ---
 
@@ -643,3 +644,79 @@ Other maps (roughness, metallic) bake the same way into one more image node each
 In our tests (3 models, 3 runs each) one quad edge for Extrusion was the best setting or close to it; a quarter
 of that left more colour errors on the corset, ten times as much gave clearly worse colour and normals on the
 lion statue.
+
+---
+
+## 11. After remeshing
+
+What people usually do next with a quad result, and what we checked. Menu names are Blender 4.5;
+where a step is marked *(from memory, check)*, trust your screen. Textures and normal maps: [§10](#10-textures-keep-or-bake).
+
+### Get the detail back from the original
+
+A remesh at a few thousand quads holds the big shapes, not the pores and wrinkles. To put the detail back on
+the new topology, subdivide the result and pull it onto the hidden original (in ZBrush this is Divide +
+Project All).
+
+1. Select the result. **Properties** editor, **Modifiers** tab (blue wrench), **Add Modifier > Generate >
+   Subdivision Surface**, **Levels Viewport** 2 (each level makes four times the faces; 3 for fine detail).
+2. **Add Modifier > Deform > Shrinkwrap**, below the Subdivision Surface. **Target**: your original (pick it
+   from the list; it can stay hidden). Leave **Wrap Method** at **Nearest Surface Point**.
+3. To keep it as real geometry, apply both, top one first: the small arrow in each modifier's header > **Apply**.
+
+**Nearest Surface Point, not Project.** Project lands closer to the original on average, but it throws
+spikes: on a test body a few vertices shot out by up to 7 % of the model's size and hundreds of edges were
+stretched more than 3 times, where Nearest Surface Point stayed under 0.5 %. On the test cow, head and body at
+3,000 quads, Subdivision 2 + Nearest Surface Point brought the result 1.4 (body) to 8 (cow) times closer to
+the original than Subdivision alone.
+
+**To sculpt further on levels**, use **Multiresolution** instead of Subdivision Surface: press its
+**Subdivide** 2 to 3 times, add the Shrinkwrap below it and apply the Shrinkwrap, which writes the shape into
+the Multiresolution levels *(from memory, check; we measured the Subdivision Surface route only)*.
+
+Folded quads in the result stay folded after subdividing (each becomes 16 folded faces): fix or avoid them
+first ([§6](#6-warnings-and-what-to-do)).
+
+### Keep hard edges hard under Subdivision
+
+Subdivision Surface rounds every edge unless it carries a **crease**. With **Keep from Original > Materials,
+Groups, Marks** on (the default), the result copies the original's crease marks onto the quad edges nearest
+to them, so a creased original subdivides with hard edges. On a test box the creased result stayed 1.1 to 2
+times closer to the original after Subdivision than without creases.
+
+An original with no crease marks gets none. Before remeshing: **Tab** into Edit Mode, select the hard
+edges (**Select > Select Sharp Edges** picks them by angle), **Edge > Edge Crease**, type **1**, **Enter**,
+**Tab**. Tick **Crease** under **Follow Marks** too, so a row of quads runs along each creased line instead of a
+staircase ([§4](#4-the-settings)).
+
+### A clean half for a Mirror modifier
+
+To keep modelling one side with a live **Mirror** modifier, remesh with **Symmetry X** (or Y, Z;
+[§4](#symmetry-remesh-one-side-and-mirror-it)), then delete one half:
+
+1. Select the result, **Tab**, press **1** (vertex select), **Alt Z** (X-Ray, so the back is selected too).
+2. **View > Viewpoint > Front**. Drag a box over everything left of the centre line, *not* touching the
+   vertices on the line itself. **X > Vertices**. **Alt Z**, **Tab**.
+3. **Add Modifier > Generate > Mirror**, axis X, tick **Clipping** (keeps the seam on the plane while you edit)
+   and keep **Merge** on.
+4. Check the seam: **Tab**, **Select > Select All by Trait > Non Manifold**. Nothing should be selected.
+
+On a test body this gave all quads in 6 of 6 runs, closed in 5; one run left 2 non-manifold edges on the seam,
+which step 4 shows. Don't use **Bisect** (in Edit Mode or on the Mirror modifier) instead of deleting the half:
+on a result made without Symmetry the two sides do not match, so the cut leaves a row of triangles and other
+non-quads along the plane (31 to 34 on the test body), and on a Symmetry result it left a strip of slivers.
+
+### Lower levels of detail (LODs)
+
+Make each LOD from the original, not from the result: select the original (**Show Original**, then click it,
+or click it in the **Outliner**), set a lower **Target Quads** (say half, then a quarter) and **Remesh**. Each
+run adds a new result (`<name>_remesh.001`, ...) and leaves the earlier ones; rename them to keep track. Remesh
+with a result selected replaces that result instead. **Un-Subdivide** (Decimate modifier) does not work on a
+result: it is not a subdivided mesh, so it leaves many triangles and other non-quads.
+
+### Rigging
+
+**Ctrl P > With Automatic Weights** worked on our results (a simple 4-bone chain on the cow and the body:
+every vertex got a weight) and ran 3 to 10 times faster than on the original. A clean remesh is a common fix
+when Automatic Weights fails on a sculpt (tiny faces, loose or intersecting parts). We have not tried a full
+character rig (arms, fingers).
