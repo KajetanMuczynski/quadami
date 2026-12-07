@@ -147,6 +147,8 @@ public:
         const std::vector<std::vector<size_t>>& polygons);
     static size_t foldedOrTwistedFaceCount(const std::vector<Vector3>& positions,
         const std::vector<std::vector<size_t>>& polygons);
+    // The same test for one face (SurfaceProjector::fit()'s guard).
+    static bool isFoldedOrTwisted(const std::vector<Vector3>& positions, const std::vector<size_t>& face);
     // Puts the vertices of every folded or twisted face back where
     // `fallback` has them (the same faces, other positions), and again for
     // the faces that are then folded or twisted, at most `rounds` times;

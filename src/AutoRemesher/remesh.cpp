@@ -1115,6 +1115,7 @@ static std::unique_ptr<::AutoRemesher::AutoRemesher> makeEngine(const RemeshRequ
     engine.setKeepParts(parameters.keepParts);
     engine.setRaiseIslands(parameters.raiseIslands);
     engine.setTangentialQuadSmoothing(QuadSmoothing::Tangential == parameters.quadSmoothing);
+    engine.setSurfaceFit(parameters.surfaceFit);
     engine.setTrianglesPerQuad(MeshResolution::Fast == parameters.resolution
             ? ::AutoRemesher::FastTrianglesPerQuad
             : ::AutoRemesher::QualityTrianglesPerQuad);
@@ -1654,6 +1655,7 @@ std::string toJson(const RemeshResult& result)
         << ", \"symmetry\": " << jsonString(symmetryText(parameters))
         << ", \"keep_parts\": " << (parameters.keepParts ? "true" : "false")
         << ", \"raise_islands\": " << (parameters.raiseIslands ? "true" : "false")
+        << ", \"surface_fit\": " << (parameters.surfaceFit ? "true" : "false")
         << "},\n";
     out << "  \"input\": {"
         << "\"vertices\": " << jsonCount(report.inputVertexCount)
