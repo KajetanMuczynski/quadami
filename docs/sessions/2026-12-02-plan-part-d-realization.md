@@ -1035,3 +1035,57 @@ replaced: the smoothing now follows the paper's energy; what may still go wrong 
 have two border vertices each, which the border bound would then report.
 Prior art: Shen 2019 only, as above. The bound s^2 + 1/s^2 + 2 is a two-line consequence of the energy's
 form; not looked for in the held papers.
+
+## Addendum 14, 2026-12-07 18:45, before any code: the repair chooses its limit (W4), nodes on whole numbers (R7a), another order when stuck (V2)
+Asked (Kajetan, 16:26 and 18:32): the repair's working limit chosen by the algorithm, the line staying at 1e20;
+the border places; "Do those first 2" (this bundle, then the order-free step Z, which gets its own addendum).
+What is known already, and from where: the probe `repair_ladder.py` (after the report of addendum 13) looked
+at the two repaired cells of `closed`, which are test data; the reviewer's shuffles looked at the solve that
+was stuck. So W4 and V2 are written knowing those three solves. Nothing else of the sets was looked at.
+
+Rules.
+- W4 (ours). Trigger as in W1: a cell is repaired only if a triangle fails T1s at the line's limit (1e20, or
+  the stress arm's). The cell's own floor is the highest of `border_bound` over its triangles (addendum 13a).
+  After a repair at the line's limit has ended, the repair is run again from Tutte's map at the limit divided
+  by 100, then by 100 again, and so on while that limit is above the cell's own floor; the lowest limit at
+  which the repair ends is kept, and the first limit at which it does not end stops the descent. Then the
+  whole cell is smoothed (W3's smoothing, at most 200 rounds, at the kept limit); the smoothed map is taken
+  only if every triangle passes the kept limit. Reported per repaired cell: its own floor, the kept limit,
+  the highest energy after. No line on how close to its floor a cell must come.
+- R7a (ours in step T; the rest of R7 is left to Ebke 2013's truncation at step X). The place of the last
+  vertex of a stretch between two nodes is set from the whole numbers and not computed as a proportion, so
+  every node is at its whole-number place exactly, from either stretch that ends at it. Nothing else of the
+  spacing changes.
+- V2 (ours). When step Z is stuck, it is run again from the start with another order of the strips: by
+  index, then reversed, then six shuffles with seeds 2 to 7 (Python's `random.Random(seed).shuffle` of the
+  index list). The first order that ends is the result. Eight orders stuck: the solve is stuck. V1 stays.
+  The controls that damage a state before the run use one order only, so that a second order cannot hide a
+  damage that makes the first one stuck.
+
+Lines.
+- V2s (hard): no solve is stuck after V2. Reported: how many solves needed another order, and how many orders.
+- T2 (hard): in every cell, every node's place is exactly its whole numbers, and along every stretch the
+  places go strictly forward. With the side's own coordinate set as a constant this makes the stored border
+  polygon convex (weakly) exactly. Measured once on the fixtures before R7a is coded, as the control that
+  the counter can fail.
+- Z1, Z2, Z4, T1, T1s as before. G: no solve that held a line at `023f87bf` fails it now.
+
+Test, once, at the frozen commit: blade, `primitives`, `closed`, every solve, split arm (`tmesh_runs.py`),
+G against the `*_v1w.jsonl` files; the blade under the whole gate. R7a moves one node per cell by an ulp or
+two, so members that print numbers of the maps may change in their last digits: every changed member is
+listed with what changed. Stress arms, declared now: (a) the limit at 1e10 on the three sets, for W4;
+(b) the first order not the index order, for V2, since in index order no solve is stuck and V2 would never
+run: first order 2 on `closed` and the blade, first orders 1 and 3 on `closed`. `primitives` is not run in
+(b) (no solve of it was ever stuck in any order tried). In (b) every solve that ends must hold Z1, Z2, T1,
+T1s as in index order, and the quads must be the quantizer's.
+Development on the twelve fixtures and the nested self-test, with lower limits as in 13a and with
+`--first-order`. At most two named fix rounds for code defects. A method failure is reported as one.
+
+Risks, said now: (a) V2 is a net, not a proof: 0.38 per order on the one known solve gives about 1 in 900
+after eight orders if orders were independent, which they are not; (b) two orders can end in different
+embeddings of the same layout, so results downstream may depend on which order ended (reported: none on the
+three sets in index order); (c) W4 costs up to nine repairs for a cell whose floor is low; (d) a cell kept at
+a low limit was repaired with more collapses, so more of its inner vertices moved than at 1e20.
+Prior art: Ebke 2013 section 3.1 (truncation) for what R7a leaves out; Heistermann 2023 appendix A says the
+result of its own collapses depends on the order and gives no rule; W4 and V2 not found in a held paper
+(the reviewer's keyword search of today for V1 covers "order"; none for a descending limit).
