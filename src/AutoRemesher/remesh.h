@@ -37,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 20;
+const int InterfaceVersionMinor = 21;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -124,6 +124,14 @@ struct RemeshParameters {
     // the result that loses less is kept.  Costs most of a second solve of
     // such an island, nothing where nothing is lost.  Off: one run each.
     bool keepParts = true;
+    // Since 1.21.  A separate island of at most a quarter of the area whose
+    // result lost a part a quad or more in area (a leaf, a strap, a letter's
+    // dot; an island smaller than a quad is not raised) is run again at
+    // 1.25, 1.56, ... times its quads, up to 8 times, and a result that
+    // loses less is kept.  The raises add at most a quarter of Target
+    // Quads.  Off: no island gets more than its share (and the small-island
+    // floor).
+    bool raiseIslands = true;
 };
 
 struct RemeshRequest {
@@ -340,6 +348,17 @@ struct QualityReport {
     // for a lost part, and those of them whose second result was kept.
     size_t keepPartsRetriedIslandCount = 0;
     size_t keepPartsKeptIslandCount = 0;
+    // Since 1.21.  RemeshParameters::raiseIslands: islands run again at more
+    // quads for a lost part, those of them whose raised result was kept, and
+    // the quads the kept raises added.  Islands over a quarter of the area
+    // that lost a quad or more of their input are not raised; they are
+    // counted here with those quads (parts thinner than a quad inside a
+    // large island: raise Target Quads or thicken the part).
+    size_t islandRaiseTriedIslandCount = 0;
+    size_t islandRaiseKeptIslandCount = 0;
+    size_t islandRaiseAddedQuads = 0;
+    size_t lostLargeIslandCount = 0;
+    double lostLargeIslandQuads = 0.0;
     // Since 1.4.  Input islands that are closed (no boundary or non-manifold
     // edge); those of them whose output has a boundary edge, a non-manifold
     // edge or a non-manifold vertex; and the boundary loops and edges in the

@@ -1113,6 +1113,7 @@ static std::unique_ptr<::AutoRemesher::AutoRemesher> makeEngine(const RemeshRequ
     engine.setRepairInputFolds(parameters.repairFolds);
     engine.setFlattenSpikes(parameters.flattenSpikes);
     engine.setKeepParts(parameters.keepParts);
+    engine.setRaiseIslands(parameters.raiseIslands);
     engine.setTangentialQuadSmoothing(QuadSmoothing::Tangential == parameters.quadSmoothing);
     engine.setTrianglesPerQuad(MeshResolution::Fast == parameters.resolution
             ? ::AutoRemesher::FastTrianglesPerQuad
@@ -1327,6 +1328,11 @@ static RemeshResult runRemesh(const RemeshRequest& request,
     report.envelopedIslandCount = engine.envelopedIslandCount();
     report.keepPartsRetriedIslandCount = engine.keepPartsRetriedIslandCount();
     report.keepPartsKeptIslandCount = engine.keepPartsKeptIslandCount();
+    report.islandRaiseTriedIslandCount = engine.islandRaiseTriedIslandCount();
+    report.islandRaiseKeptIslandCount = engine.islandRaiseKeptIslandCount();
+    report.islandRaiseAddedQuads = engine.islandRaiseAddedQuads();
+    report.lostLargeIslandCount = engine.lostLargeIslandCount();
+    report.lostLargeIslandQuads = engine.lostLargeIslandQuads();
 
     const auto& remeshedVertices = engine.remeshedVertices();
     const auto& remeshedFaces = engine.remeshedQuads();
@@ -1647,6 +1653,7 @@ std::string toJson(const RemeshResult& result)
         << ", \"lost_parts_reference\": " << parameters.lostPartsReferenceTarget
         << ", \"symmetry\": " << jsonString(symmetryText(parameters))
         << ", \"keep_parts\": " << (parameters.keepParts ? "true" : "false")
+        << ", \"raise_islands\": " << (parameters.raiseIslands ? "true" : "false")
         << "},\n";
     out << "  \"input\": {"
         << "\"vertices\": " << jsonCount(report.inputVertexCount)
@@ -1678,6 +1685,11 @@ std::string toJson(const RemeshResult& result)
         << ", \"enveloped\": " << jsonCount(report.envelopedIslandCount)
         << ", \"keep_parts_retried\": " << jsonCount(report.keepPartsRetriedIslandCount)
         << ", \"keep_parts_kept\": " << jsonCount(report.keepPartsKeptIslandCount)
+        << ", \"raised\": " << jsonCount(report.islandRaiseTriedIslandCount)
+        << ", \"raised_kept\": " << jsonCount(report.islandRaiseKeptIslandCount)
+        << ", \"raised_quads\": " << jsonCount(report.islandRaiseAddedQuads)
+        << ", \"lost_large\": " << jsonCount(report.lostLargeIslandCount)
+        << ", \"lost_large_quads\": " << jsonNumber(report.lostLargeIslandQuads)
         << ", \"closed_in_input\": " << jsonCount(report.closedInputIslandCount)
         << ", \"opened\": " << jsonCount(report.openedClosedIslandCount)
         << ",\n              \"holes\": " << jsonCount(report.closedIslandHoleCount)

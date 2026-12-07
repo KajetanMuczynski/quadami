@@ -78,6 +78,10 @@ const char* const usage = "Usage: autoremesher-cli -i input.obj -o output.obj [o
                           "                              lost a piece a quad or more in area (an ear, an\n"
                           "                              eye socket), with the cones near the piece\n"
                           "                              kept, and keep the better result (default on)\n"
+                          "  --raise-islands on|off      run a separate part of at most a quarter of the\n"
+                          "                              area again at more quads when it lost a piece\n"
+                          "                              (a leaf, a leg), up to 8 times its quads and a\n"
+                          "                              quarter of the target in all (default on)\n"
                           "  --quad-smoothing laplacian|tangential\n"
                           "                              how the extracted quads are smoothed: tangential\n"
                           "                              slides them along the surface and keeps ridges\n"
@@ -369,6 +373,12 @@ int parseArguments(const std::vector<std::string>& arguments, Options* options)
                 return 1;
             }
             parameters.keepParts = "on" == value;
+        } else if ("--raise-islands" == name) {
+            if ("on" != value && "off" != value) {
+                std::fprintf(stderr, "Error: --raise-islands must be on or off, not %s\n", value.c_str());
+                return 1;
+            }
+            parameters.raiseIslands = "on" == value;
         } else if ("--flatten-spikes" == name) {
             if ("on" != value && "off" != value) {
                 std::fprintf(stderr, "Error: --flatten-spikes must be on or off, not %s\n", value.c_str());
