@@ -1307,8 +1307,12 @@ void QuadExtractor::extractConnections(std::vector<Vector3>* crossPoints,
                         }
                     }
                     for (const auto& segment : segments) {
-                        addConnection(addCrossPoint(segment[0].position3, triangleIndex),
-                            addCrossPoint(segment[1].position3, triangleIndex),
+                        // C++ leaves argument order unspecified (GCC evaluated right to
+                        // left, Clang left to right) and it numbers the cross points:
+                        // add the end point first, as the GCC build always did.
+                        size_t toPointIndex = addCrossPoint(segment[1].position3, triangleIndex);
+                        size_t fromPointIndex = addCrossPoint(segment[0].position3, triangleIndex);
+                        addConnection(fromPointIndex, toPointIndex,
                             triangleIndex, (int)i, targetIt.first);
                     }
                 }
