@@ -1496,6 +1496,7 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
                     layout.operator(OBJECT_OT_toggle_original.bl_idname,
                                     text="Show Original" if hidden else "Hide Original",
                                     icon="HIDE_ON" if hidden else "HIDE_OFF", depress=not hidden)
+                    layout.operator(bake.OBJECT_OT_bake_from_original.bl_idname, icon="RENDER_STILL")
                     layout.operator(bake.OBJECT_OT_prepare_bake.bl_idname, icon="TEXTURE")
             warning = None if is_result else _uneven_scale_warning(obj)
             if warning:

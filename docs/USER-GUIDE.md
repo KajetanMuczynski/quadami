@@ -580,7 +580,15 @@ compared with the original; 5 runs each, all agreeing):
 You need the result and the original, both visible. Menu names are checked against Blender 4.5; where a
 step is marked *(from memory, check)*, trust your screen.
 
-**Prepare Bake does steps 1 to 5.** Select the result and press **Prepare Bake** in the Quadami panel (below
+**Bake from Original does all of it.** Select the result and press **Bake from Original** in the Quadami
+panel (below **Show Original**). It does what **Prepare Bake** below does, bakes the colour and the normal map
+with Cycles at 16 samples (progress at the bottom of the window; **Esc** stops it), packs both images into the
+.blend (they are saved with the file; **Image > Unpack** in the Image Editor writes them out), and puts the
+original back: hidden again, with its own materials, and the render engine and samples as they were. Blender
+stays usable while it bakes, but leave the objects alone until it says it is done. The result keeps the new
+material, UV map and images. **Remesh** again makes a new result without them: bake again then.
+
+**Prepare Bake does steps 1 to 5 and leaves the baking to you.** Select the result and press **Prepare Bake** in the Quadami panel (below
 **Show Original**). It makes a fresh UV map (`Quadami Bake`), gives the result one new material with two
 empty images (`<name> color`, `<name> normal`, 1024 × 1024; for 2048 or 4096 open **Adjust Last Operation**
 at the bottom left right after), shows and selects the original with the result active, and sets **Render
@@ -593,9 +601,9 @@ node is called **Quadami Normal**). **Ctrl Z** undoes Prepare Bake.
   the paint, so the bake picks it up. Its own materials stay in the file.
 - **Warning about materials:** the colour bake reads Principled BSDF and Diffuse materials (also mixed).
   Emission, glass, node groups and other shaders bake black or wrong; Prepare Bake names those materials.
-- The bake uses the **Samples** of **Render Properties > Sampling > Render** (4096 by default): about
-  9 seconds for 1024 × 1024 on a simple model in our test. Our measured bakes used 4 samples (both maps in
-  under 2 seconds there); lower it for the bake if it takes long.
+- After **Prepare Bake**, Bake uses the **Samples** of **Render Properties > Sampling > Render** (4096 by
+  default): about 9 seconds for 1024 × 1024 on a simple model in our test. Our measured bakes used 4 samples
+  (both maps in under 2 seconds there); lower it for the bake if it takes long. **Bake from Original** uses 16.
 
 By hand:
 

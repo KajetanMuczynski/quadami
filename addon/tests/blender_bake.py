@@ -18,7 +18,8 @@
 UV sphere as the original, an ico sphere of the same shape standing in for
 its result. After Prepare Bake, Blender's own Bake button (the operator
 invoked with the scene's Bake Type, the rest from the scene) must give the painted
-colours and a flat tangent normal map. blender_smoke.py calls check()."""
+colours and a flat tangent normal map; then Bake from Original does it in one
+go and puts the original back. blender_smoke.py calls check()."""
 
 import bpy
 import numpy as np
@@ -41,6 +42,23 @@ def _pixel_at_faces(result, image, faces):
         u, v = uv[face.loop_start:face.loop_start + face.loop_total].mean(axis=0)
         colours.append(pixels[min(int(v * height), height - 1), min(int(u * width), width - 1)])
     return np.array(colours)
+
+
+def _check_colours(result, image):
+    """Faces on top baked red, below blue: the paint reached the image."""
+    top = [f for f in result.data.polygons if f.center.z > 0.3]
+    bottom = [f for f in result.data.polygons if f.center.z < -0.3]
+    for faces, (r, g, b, _a) in ((top, RED), (bottom, BLUE)):
+        got = _pixel_at_faces(result, image, faces)[:, :3]
+        # sRGB image, linear paint: compare after the same transfer.
+        want = np.array([r, g, b]) ** (1 / 2.2)
+        assert np.median(np.abs(got - want).max(axis=1)) < 0.1, (np.median(got, axis=0), want)
+
+
+def _select_only(active):
+    for obj in bpy.context.view_layer.objects:
+        obj.select_set(obj == active)
+    bpy.context.view_layer.objects.active = active
 
 
 def check(addon):
@@ -111,13 +129,7 @@ def check(addon):
     # them); in the background the invoke bakes before it returns.
     scene.cycles.samples = 4
     assert bpy.ops.object.bake("INVOKE_DEFAULT", type=scene.cycles.bake_type) == {"FINISHED"}
-    top = [f for f in mesh.polygons if f.center.z > 0.3]
-    bottom = [f for f in mesh.polygons if f.center.z < -0.3]
-    for faces, (r, g, b, _a) in ((top, RED), (bottom, BLUE)):
-        got = _pixel_at_faces(result, color_node.image, faces)[:, :3]
-        # sRGB image, linear paint: compare after the same transfer.
-        want = np.array([r, g, b]) ** (1 / 2.2)
-        assert np.median(np.abs(got - want).max(axis=1)) < 0.1, (np.median(got, axis=0), want)
+    _check_colours(result, color_node.image)
     # As a click on the node does: Blender 5 wants it active and selected.
     for node in nodes:
         node.select = node == normal_node
@@ -133,6 +145,23 @@ def check(addon):
     assert bpy.ops.object.quadami_prepare_bake(size="2048") == {"FINISHED"}
     assert (len(bpy.data.materials), len(bpy.data.images), result.data.uv_layers.keys()) == before
     assert result.data.materials[0] == material and color_node.image.size[:] == (2048, 2048), (result.data.materials[:], material, color_node.image.size[:])
+
+    # One click: Prepare Bake, both bakes, images packed, and the original
+    # back as it was (hidden, its own material), engine and samples too.
+    source.hide_set(True)
+    source.material_slots[0].material = plain
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if bpy.app.version < (5, 0, 0) else "BLENDER_EEVEE"
+    scene.cycles.samples = 77
+    _select_only(result)
+    assert bpy.ops.object.quadami_bake("INVOKE_DEFAULT") == {"FINISHED"}
+    assert result.data.materials[0] == material
+    assert color_node.image.packed_file is not None and normal_node.image.packed_file is not None
+    assert source.hide_get() and source.material_slots[0].material == plain
+    assert scene.render.engine.startswith("BLENDER_EEVEE") and scene.cycles.samples == 77
+    assert result.select_get() and not source.select_get() and bpy.context.view_layer.objects.active == result
+    _check_colours(result, color_node.image)
+    normals = _pixel_at_faces(result, normal_node.image, mesh.polygons)
+    assert np.median(normals[:, 2]) > 0.95, np.median(normals, axis=0)
 
     # The warning's check on real node trees: Emission bakes black.
     glow = bpy.data.materials.new("Glow")
@@ -153,4 +182,4 @@ def check(addon):
     for item in (material, plain, glow, bpy.data.materials[bake.PAINT_MATERIAL]):
         bpy.data.materials.remove(item)
     scene.render.engine = engine
-    print("blender_bake: Prepare Bake and both bakes OK")
+    print("blender_bake: Prepare Bake, Bake button, Bake from Original OK")
