@@ -105,8 +105,9 @@ CI (`.github/workflows/`):
 - `release-check.yml` (by hand only, before a release tag): the TARGETS release check on Linux,
   Windows and macOS, each building the candidate and the previous release with `tools/bench/ab.py`
   (corpus and closed sets, 5 replicates, about an hour per platform) and deciding with
-  `tools/bench/release_gate.py`. Not part of **CI passed**; procedure in `docs/RELEASING.md`. A PR
-  touching it, `ab.py`, `gates.py`, `metrics.py` or `release_gate.py` gets a smoke run (2 meshes).
+  `tools/bench/release_gate.py`, then times a few public cases against the baseline
+  (`tools/bench/time_check.py`; private sculpts by hand, see `docs/RELEASING.md`). Not part of **CI passed**; procedure in `docs/RELEASING.md`. A PR
+  touching it, `ab.py`, `gates.py`, `metrics.py`, `release_gate.py` or `time_check.py` gets a smoke run (2 meshes).
 - `rerun-dropped.yml` (when a ci run completes): GitHub drops a macOS arm64 job that waits ~15 min
   for a runner (cancelled, no runner, no steps), which turns **CI passed** red. `ci/rerun_dropped.py`
   then re-runs the failed jobs of that same run, only if every failed job never got a runner, the
