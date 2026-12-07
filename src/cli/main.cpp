@@ -85,7 +85,7 @@ const char* const usage = "Usage: autoremesher-cli -i input.obj -o output.obj [o
                           "  --quad-smoothing laplacian|tangential\n"
                           "                              how the extracted quads are smoothed: tangential\n"
                           "                              slides them along the surface and keeps ridges\n"
-                          "                              and creases (default laplacian)\n"
+                          "                              creases and thin parts (default tangential)\n"
                           "  --plan-output <file>        also plan the run as --plan-only does, once\n"
                           "                              every part is decimated, and write the plan\n"
                           "                              there (same format) before going on; the\n"

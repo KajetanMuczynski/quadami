@@ -146,6 +146,8 @@ int main()
     check(tangentialSum < 0.95 * laplacianSum, "tangential smoothing keeps the output nearer to the crest");
     check(std::string::npos != AutoRemesher::toJson(tangential).find("\"quad_smoothing\": \"tangential\""),
         "the report names the smoothing");
+    check(AutoRemesher::QuadSmoothing::Tangential == AutoRemesher::RemeshParameters().quadSmoothing,
+        "tangential is the default");
     AutoRemesher::QuadSmoothing parsed = AutoRemesher::QuadSmoothing::Laplacian;
     check(AutoRemesher::parseQuadSmoothing("tangential", &parsed) && AutoRemesher::QuadSmoothing::Tangential == parsed,
         "parses tangential");

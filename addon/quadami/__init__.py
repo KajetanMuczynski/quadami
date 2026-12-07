@@ -233,13 +233,12 @@ class RemeshSettings(bpy.types.PropertyGroup):
         name="Quad Smoothing",
         items=(
             ("laplacian", "Standard", "Evens out the quads by moving them in 3D, which rounds off "
-                                      "ridges, swirls and sharp edges"),
-            ("tangential", "Keep Ridges", "Evens out the quads by sliding them along the surface: "
-                                          "on test sculpts a third to a half less of the shape lost, "
-                                          "but sometimes a few more flipped quads in deep grooves "
-                                          "(experimental)"),
+                                      "ridges, swirls and sharp edges and thins out vines and laces"),
+            ("tangential", "Keep Ridges", "Evens out the quads by sliding them along the surface, "
+                                          "which keeps ridges and thin parts; sometimes a few more "
+                                          "twisted quads"),
         ),
-        default="laplacian",
+        default="tangential",
         description="How the quads are evened out after they are found")
 
     # Not a CLI parameter: which marks go to the remesher as marked edges

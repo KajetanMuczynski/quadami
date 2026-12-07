@@ -37,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 22;
+const int InterfaceVersionMinor = 23;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -69,6 +69,8 @@ enum class Extractor {
 // and on sculpts most of the shape the output loses is lost there
 // (research/few-triangles-2026-10-26.md).  Tangential: the same step without
 // its part along the vertex normal, so vertices slide over the surface.
+// Tangential is the default since 1.23: Laplacian shrinks thin parts (vines,
+// laces, ear rims) by 3-5x more lost area (research/thin-zremesher-2026-12-07.md).
 enum class QuadSmoothing {
     Laplacian,
     Tangential
@@ -103,8 +105,8 @@ struct RemeshParameters {
     // lower the tips of needle spikes near it (a shape change, so off by
     // default; diagnostics input_fold_spikes and input_fold_spike_drop_quads).
     bool flattenSpikes = false;
-    // Since 1.9.
-    QuadSmoothing quadSmoothing = QuadSmoothing::Laplacian;
+    // Since 1.9; default Tangential since 1.23.
+    QuadSmoothing quadSmoothing = QuadSmoothing::Tangential;
     // Since 1.12.  > 0: also count lost parts at the quad width of this
     // target (QualityReport::referenceLostParts), so a host can tell whether
     // the parts an earlier run at this target lost came back.  Changes no
