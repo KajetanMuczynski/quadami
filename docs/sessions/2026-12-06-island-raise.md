@@ -2,8 +2,8 @@
 - Repos/commits: core on master 8af4e21, branch `feat/island-raise`.
 - Did: TODO 2.29 check first (probe `exp/global-curvature`, not for merge: one curvature reference
   over all islands instead of each island's own mean). Then the island raise of G18: after keep
-  parts, a separate island of at most 25 % of the area that lost input (a quad of the request, or
-  half of a smaller island) is run again from its input at 1.25^k times its quads, up to 8 times; a
+  parts, a separate island of at most 25 % of the area that lost input (a quad of the request; an
+  island smaller than a quad is not raised) is run again from its input at 1.25^k times its quads, up to 8 times; a
   result is kept on keep parts' rule. Caps: added quads at most 25 % of Target Quads (least
   efficient raises go back first), attempted quads at most 2 times the request (shared by island
   quads). Larger islands that lose a quad or more are counted in the report (`lost_large`), not

@@ -304,7 +304,6 @@ namespace {
     const double islandRaiseGrowth = 1.25;
     const double maximumIslandRaise = 8.0;
     const double maximumRaisedQuadShare = 0.25;
-    const double maximumLostIslandShareKept = 0.5;
     // At most one bad face (folded, non-quad, degenerate) added per this
     // many quads of input recovered: at one per quad, as keep parts allows,
     // raised leaves and straps came back folded (ext_plant at 10000: folded
@@ -3698,14 +3697,14 @@ bool AutoRemesher::remeshIslands()
                 }
             });
         std::vector<size_t> candidates;
-        std::vector<double> triggers(islandContexes.size(), keepPartsTriggerQuads);
         double candidateQuads = 0.0;
         for (size_t i = 0; i < islandContexes.size(); ++i) {
-            // A quad of the request, or half the island where the whole
-            // island is smaller (a hair, a crumb lost entirely).
-            triggers[i] = std::min(keepPartsTriggerQuads,
-                maximumLostIslandShareKept * islandContexes[i].area / (requestedQuadWidth * requestedQuadWidth));
-            if (!(islandRaiseLostBefore[i] >= triggers[i]) || !(islandRaiseLostBefore[i] > 0.0))
+            // A quad of the request.  Not less: an island smaller than a
+            // quad (a speck, a hair of an insect) came back as about one
+            // face, which covers it by the measure but keeps none of its
+            // shape, and added sharp folds (ext_mosquito: 350-560 such
+            // islands, about 500 quads).
+            if (!(islandRaiseLostBefore[i] >= keepPartsTriggerQuads))
                 continue;
             if (large[i]) {
                 ++lostLargeIslandCount;
@@ -3771,7 +3770,7 @@ bool AutoRemesher::remeshIslands()
                             bestLost = lost;
                             bestFaithful = faithful;
                         }
-                        if (bestLost < triggers[i])
+                        if (bestLost < keepPartsTriggerQuads)
                             break;
                     }
                     islandRaiseLostAfter[i] = bestLost;

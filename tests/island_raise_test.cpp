@@ -18,7 +18,7 @@
  */
 
 // Island raise (RemeshParameters::raiseIslands, TODO G18).  A separate part
-// thinner than a quad (here a leaf: a closed ellipsoid 0.6 x 0.24 x 0.02
+// thinner than a quad (here a leaf: a closed ellipsoid 1.0 x 0.4 x 0.02
 // beside a unit sphere, at 600 quads) comes out as a flat pillow at its
 // island's share of the quads.  An island of at most a quarter of the area
 // that lost input is run again at more quads, and a raised result is kept
@@ -112,7 +112,7 @@ int main()
     {
         AutoRemesher::RemeshRequest request;
         addEllipsoid(&request, 0.0, 1.0, 1.0, 1.0, 64, 32);
-        addEllipsoid(&request, 2.0, 0.3, 0.12, 0.01, 48, 24);
+        addEllipsoid(&request, 2.0, 0.5, 0.2, 0.01, 48, 24);
         request.parameters.targetQuadCount = 600;
         const auto on = AutoRemesher::remesh(request);
         const auto again = AutoRemesher::remesh(request);

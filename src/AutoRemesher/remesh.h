@@ -125,11 +125,12 @@ struct RemeshParameters {
     // such an island, nothing where nothing is lost.  Off: one run each.
     bool keepParts = true;
     // Since 1.21.  A separate island of at most a quarter of the area whose
-    // result lost a part a quad or more in area (a leaf, an insect leg, a
-    // twig thinner than a quad) is run again at 1.25, 1.56, ... times its
-    // quads, up to 8 times, and a result that loses less is kept.  The
-    // raises add at most a quarter of Target Quads.  Off: no island gets
-    // more than its share (and the small-island floor).
+    // result lost a part a quad or more in area (a leaf, a strap, a letter's
+    // dot; an island smaller than a quad is not raised) is run again at
+    // 1.25, 1.56, ... times its quads, up to 8 times, and a result that
+    // loses less is kept.  The raises add at most a quarter of Target
+    // Quads.  Off: no island gets more than its share (and the small-island
+    // floor).
     bool raiseIslands = true;
 };
 
