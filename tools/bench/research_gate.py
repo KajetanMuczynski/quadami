@@ -98,6 +98,9 @@ def register_check():
     return 0, "\n".join(lines)
 
 
+REPAIR = "repair of a cell's map on nested triangles (step T, W1 to W3)"
+
+
 def unpack_fixtures(target):
     sets = set()
     for path in glob.glob(os.path.join(HERE, "gate/fixtures/*/*/*/*/stages.jsonl.gz")):
@@ -111,7 +114,7 @@ def unpack_fixtures(target):
 
 def main(argv):
     if "--list" in argv:
-        print("\n".join(m[0] for m in MEMBERS) + "\nreading register")
+        print("\n".join(m[0] for m in MEMBERS) + "\nreading register\n" + REPAIR)
         return 0
     only = argv[argv.index("--only") + 1] if "--only" in argv else None
     scratch = tempfile.TemporaryDirectory()
@@ -148,6 +151,17 @@ def main(argv):
         rows.append(("reading register", len(got["reading register"]), 0.0))
         if not text.rstrip().endswith(": 0"):
             red.append("reading register: " + "; ".join(l for l in text.splitlines() if l.startswith("no register row")))
+    if (not only or only in REPAIR) and "--run" not in argv:
+        # Addendum 13a: cells on which Tutte's map cannot be held in doubles must fail before and pass after.
+        started = time.time()
+        done = subprocess.run([sys.executable, os.path.join(HERE, "tmesh_repair.py"), "30", "60"], capture_output=True, text=True)
+        got[REPAIR] = (done.stdout + done.stderr).splitlines()
+        rows.append((REPAIR, len(got[REPAIR]), time.time() - started))
+        for line in got[REPAIR]:
+            if not re.search(r"has [1-9]\d* above .*; repaired: 0 above, .* border kept True$", line):
+                red.append(f"{REPAIR}: {line[:160]}")
+        if done.returncode or len(got[REPAIR]) != 2:
+            red.append(f"{REPAIR}: exit status {done.returncode}, {len(got[REPAIR])} lines")
     changed = []
     for key in sorted(set(got) | (set() if only else set(expected))):
         if got.get(key) != expected.get(key):

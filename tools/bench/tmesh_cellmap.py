@@ -22,6 +22,7 @@ import scipy.sparse
 import scipy.sparse.linalg
 
 import tmesh_embed as E
+import tmesh_repair as R
 
 
 def arc_paths(g, arc_of, node_vertex):
@@ -45,6 +46,9 @@ def arc_paths(g, arc_of, node_vertex):
 
 
 class CellMaps:
+    floor = R.LIMIT     # line T1s: the energy above which a map triangle fails (addendum 12)
+    repair = True       # addendum 13, W1: a cell with a failing triangle is repaired after Shen 2019
+
     def __init__(self, g, pos, tris, tuv, arc_of, node_vertex, dump, which):
         self.g, self.pos, self.tris, self.tuv, self.arc_of = g, list(pos), tris, tuv, arc_of
         self.dump, self.which = dump, which
@@ -249,6 +253,21 @@ class CellMaps:
             solved = scipy.sparse.linalg.splu(matrix).solve(rhs)
             for c in inner:
                 uv[c] = (float(solved[index[c]][0]), float(solved[index[c]][1]))
+        # Addendum 13, W1: a cell with a triangle that fails T1s is repaired; the repaired map is taken only
+        # if every triangle of the cell passes then.
+        edge = R.reference_edge(width * height, len(local))
+        failing = sum(1 for t in local if R.shen_energy(edge, *(uv[x] for x in t)) > self.floor)
+        if failing:
+            self.count["cells with a triangle that fails T1s after Tutte's map"] += 1
+            self.count["triangles that fail T1s after Tutte's map"] += failing
+            if self.repair:
+                repaired, why = R.repair(local, uv, fixed, width * height, self.floor, self.count)
+                if repaired is None:
+                    self.count["cells not repaired (W1)"] += 1
+                    self.count["cells not repaired: " + why] += 1
+                else:
+                    uv = repaired
+                    self.count["cells repaired (W1)"] += 1
         for t in local:
             a, b, c = (uv[x] for x in t)
             area = 0.5 * ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))

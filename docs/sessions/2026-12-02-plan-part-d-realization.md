@@ -993,3 +993,45 @@ circle or change other solves' results; (b) W's smoothing is not Shen's and may 
 far enough; (c) W is slow in Python, so it runs only on failing cells; (d) a repaired map is valid by the same
 test that judges it, so a fresh check of the repaired cells with separate code is owed (the reviewer's grid
 map check reads the same maps and is run).
+
+## Addendum 13a, 2026-12-07, during development and before any test run: W2 and W3 corrected to the paper
+Why. Addendum 13's W2 and W3 departed from Shen 2019 in three places, and a self-test written for this
+(`tmesh_repair.py`: nested triangles, on which Tutte's map is exponentially small) showed each departure
+breaks the method: with them the repair ended on no nested cell of 30 levels or more. No test set was run
+with the result read: one whole-set command was started by mistake while wiring the switches (43 solves of
+`closed`), stopped, and its output deleted unread. The stuck solve that V1 was written for was run once with
+V1 before this addendum (it passes); that solve is in `closed`.
+
+Changes, each back to the paper (read today from the PDF's text: algorithm 1, the text on stages 1 and 2,
+definition A.6, figure 5's caption, the paragraph on local smoothing):
+- W2. An edge is collapsed if both its ends are inner vertices and the link condition holds; the triangles
+  the collapse makes are not tested (13 tested them, so nothing inside a failing region could be collapsed,
+  and it let a vertex go onto the border, which definition A.6 excludes). Ours, since the paper does not say:
+  of the two ends, the one goes whose removal leaves the lower highest energy. Ours, since a cell here can
+  have chords and the paper's mesh cannot: when the whole cell is tagged and nothing can be collapsed, the
+  inner vertices of failing triangles are smoothed (50 rounds), and if that does not do, put at the mean of
+  their rings and smoothed again (the paper: one inner vertex is left and goes to the mean of the border).
+- W3. Of the vertex put back and the vertex it was collapsed onto, the one that moves is the one whose
+  triangles span the smaller angle at their common place (figure 5: the fan under a half turn); 13 always
+  moved the vertex put back, for which no ring direction need be valid. Smoothing is one Newton step per
+  vertex on the symmetric Dirichlet energy of its triangles against the equilateral reference, with the line
+  search of 0.8 and 75; a step is kept if that energy falls and the triangles pass (where they failed before:
+  none fails worse). 13's smoothing moved a vertex toward the mean of its ring, which is the direction of
+  Tutte's map and closes a small region further. Still not the paper's: it uses that energy for failing
+  triangles only and each other triangle as its own reference. After a failed insertion the whole cell is
+  smoothed 50 rounds and the insertion tried again, at most 4 times (the paper: until a place is found;
+  13: once).
+- W1, added. A triangle with two border vertices cannot have an energy below s^2 + 1/s^2 + 2, s its border
+  edge over the reference edge (one singular value of the map is at most s, the other at least s), and one
+  with three border vertices has the energy it has. Where that is above the limit, no place of the inner
+  vertices repairs the cell: W2 and W3 are not run and the cell is counted as "not repaired: the border alone
+  puts a triangle above the limit". The outcome is the one 13 gives such a cell (Tutte's map stays).
+- Development. No fixture cell fails at 1e20, and none at 1e10 either (highest energies 8.7e9 and 1.3e8), so
+  13's development arm was empty. Used instead: the nested self-test at 1e20, and the fixtures with the limit
+  at 1e6, 1e4 and 1e3. The stress arm of the test stays at 1e10, as declared.
+
+Not changed: V1, the lines, the sets, the arms, the stress arm, the anti-ratchet rules. Risk (b) of 13 is
+replaced: the smoothing now follows the paper's energy; what may still go wrong is a corner whose triangles
+have two border vertices each, which the border bound would then report.
+Prior art: Shen 2019 only, as above. The bound s^2 + 1/s^2 + 2 is a two-line consequence of the energy's
+form; not looked for in the held papers.

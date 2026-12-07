@@ -513,5 +513,9 @@
 ],
 "reading register": [
 "citations without a register row: 0"
+],
+"repair of a cell's map on nested triangles (step T, W1 to W3)": [
+"30 nested triangles, 181 triangles: Tutte's map has 103 above 1e+20 (highest inf); repaired: 0 above, highest 3.63e+17, 56 vertices put back, border kept True",
+"60 nested triangles, 361 triangles: Tutte's map has 283 above 1e+20 (highest inf); repaired: 0 above, highest 1.86e+17, 149 vertices put back, border kept True"
 ]
 }

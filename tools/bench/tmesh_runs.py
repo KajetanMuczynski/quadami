@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Quadami contributors
 """Step Z, the map and the floor for every solve of a set, one JSON line per solve, resumable (research, TODO 5.7).
 
-    tmesh_runs.py run RUN_DIR SET OUT.jsonl [--reembed]
+    tmesh_runs.py run RUN_DIR SET OUT.jsonl [--reembed] [--floor X] [--no-repair]
     tmesh_runs.py summary NOW.jsonl [BEFORE.jsonl | BEFORE_runs.log]
 
 `run` makes the same calls as tmesh_zero.py --map --runs and tmesh_floor.py --runs (split arm) and appends one
@@ -49,7 +49,11 @@ def run(argv):
                 bad2 = Z.z2(zero, dump, reading) if whole else collections.Counter()
                 row.update(z1=dict(bad1), whole=whole, z2=dict(bad2), z4=zero.count["walls of length zero left that are not held (Z4)"])
                 if whole:
-                    maps = Z.ZeroMaps(zero, g["unit"]).run(reading)
+                    maps = Z.ZeroMaps(zero, g["unit"])
+                    if "--floor" in argv:       # the stress arm of addendum 13
+                        maps.floor = float(argv[argv.index("--floor") + 1])
+                    maps.repair = "--no-repair" not in argv
+                    maps.run(reading)
                     wanted = record.get("tq_implied_quads")
                     same = wanted is None or int(round(wanted)) == maps.count["quads"]
                     good = maps.count["triangles not positive"] == 0 and maps.count["cells mapped"] == len(reading) and same \
@@ -99,11 +103,14 @@ def summary(argv):
     print("  highest energy", max((r["worst"] for r in mapped), default=0))
     for k in ("triangles", "triangles not positive", "edges split by P4", "quads", "cells mapped"):
         print(f"  map: {k}: {mp[k]}")
+    for k in sorted(mp):
+        if any(w in k for w in ("W1", "W2", "W3", "repaired", "Tutte")):
+            print(f"  map: {k}: {mp[k]}")
     for k in sorted(fl):
         if "fail" in k or "above 1e+20" in k or "above 1e+15" in k or "under" in k or "exactly" in k:
             print(f"  floor: {k}: {fl[k]}")
     for k in sorted(tot):
-        if any(w in k for w in ("N2", "N3", "N5", "Q6", "added", "contracted", "carried", "switch", "held", "handed", "Z4", "free end")):
+        if any(w in k for w in ("N2", "N3", "N5", "Q6", "added", "contracted", "carried", "switch", "held", "handed", "Z4", "free end", "V1")):
             print(f"  count: {k}: {round(tot[k], 4) if isinstance(tot[k], float) else tot[k]}")
     for s, (h, r) in sorted(now.items()):
         if r["stuck"] or not all(h[l] for l in ("Z1", "Z2", "T1", "T1f", "T1s")) or r.get("z4"):

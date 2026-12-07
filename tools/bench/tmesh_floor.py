@@ -22,6 +22,7 @@ import sys
 from fractions import Fraction
 
 import tmesh_embed as E
+from tmesh_repair import energy  # noqa: F401  (other scripts take it from here)
 import tmesh_zero as Z
 
 GRID = 2.0 ** -20
@@ -42,20 +43,6 @@ def flat(a, b, c):
     return (lu, 0.0), (x, math.sqrt(max(y2, 0.0)))
 
 
-def energy(p1, p2, q1, q2):
-    """Symmetric Dirichlet energy |J|^2 + |J^-1|^2 of the linear map taking edges p1, p2 to q1, q2."""
-    dp = p1[0] * p2[1] - p1[1] * p2[0]
-    dq = q1[0] * q2[1] - q1[1] * q2[0]
-    if dp <= 0.0 or dq <= 0.0:
-        return math.inf
-    # J = Q P^-1, J^-1 = P Q^-1; Frobenius norms through the entries
-    j = [(q1[0] * p2[1] - q2[0] * p1[1]) / dp, (q2[0] * p1[0] - q1[0] * p2[0]) / dp,
-         (q1[1] * p2[1] - q2[1] * p1[1]) / dp, (q2[1] * p1[0] - q1[1] * p2[0]) / dp]
-    k = [(p1[0] * q2[1] - p2[0] * q1[1]) / dq, (p2[0] * q1[0] - p1[0] * q2[0]) / dq,
-         (p1[1] * q2[1] - p2[1] * q1[1]) / dq, (p2[1] * q1[0] - p1[1] * q2[0]) / dq]
-    return sum(x * x for x in j) + sum(x * x for x in k)
-
-
 def measure(zero, reading, maps):
     out = collections.Counter()
     tightest = math.inf
@@ -70,6 +57,7 @@ def measure(zero, reading, maps):
                 continue
             tightest = min(tightest, length / edges)
             out["stretches with more inner vertices than grid places (R7 would be stuck)"] += edges - 1 > length / GRID - 1
+    limit = getattr(maps, "floor", LIMIT)       # the stress arm of addendum 13 sets another limit
     rows, surface, mapped = [], 0.0, 0.0
     for cell, uv, local, reference, vertex_of, place3, fixed, on_side in maps.out:
         # T1s (addendum 12): Shen 2019's reference, one equilateral triangle of the cell's average triangle area
@@ -96,14 +84,14 @@ def measure(zero, reading, maps):
     for f, q1, q2, edge, flipped in rows:
         out["map triangles"] += 1
         shen = energy((edge, 0.0), (edge / 2, edge * math.sqrt(3.0) / 2), q1, q2)
-        fails_s = flipped or shen > LIMIT
-        out["T1s: triangles that fail (area zero or less exactly, or energy above %g against the equilateral reference)" % LIMIT] += fails_s
+        fails_s = flipped or shen > limit
+        out["T1s: triangles that fail (area zero or less exactly, or energy above %g against the equilateral reference)" % limit] += fails_s
         if f is None or f[0][0] * f[1][1] <= 0.0:
             out["surface triangles of no area (not judged)"] += 1
             out["triangles that fail T1s where T1f does not judge"] += fails_s
             continue
         e = energy((f[0][0] * scale, 0.0), (f[1][0] * scale, f[1][1] * scale), q1, q2)
-        fails_f = e == math.inf or e > LIMIT
+        fails_f = e == math.inf or e > limit
         out["triangles that fail T1s and pass T1f"] += fails_s and not fails_f
         out["triangles that fail T1f and pass T1s"] += fails_f and not fails_s
         out["triangles that fail both"] += fails_f and fails_s
@@ -113,8 +101,8 @@ def measure(zero, reading, maps):
         worst = max(worst, e)
         for s in STEPS:
             out["energy above %g" % s] += e > s
-    out["T1f fails"] = int(out["energy above %g" % LIMIT] + out["map triangles of area zero or less (in floating point)"] > 0)
-    out["T1s fails"] = int(out["T1s: triangles that fail (area zero or less exactly, or energy above %g against the equilateral reference)" % LIMIT] > 0)
+    out["T1f fails"] = int(out["energy above %g" % limit] + out["map triangles of area zero or less (in floating point)"] > 0)
+    out["T1s fails"] = int(out["T1s: triangles that fail (area zero or less exactly, or energy above %g against the equilateral reference)" % limit] > 0)
     return out, tightest, worst
 
 
@@ -130,6 +118,7 @@ def main(argv):
         g, dump = E.parse(record["tgeom"]), json.loads(record["tq_dump"])
         zero = Z.Zero(g, *Z.embeddings(g, arm), dump)
         zero.reembed_all = "--reembed" in argv     # the comparison arm of addendum 12
+        floor = float(argv[argv.index("--floor") + 1]) if "--floor" in argv else LIMIT
         line = f"{name}#{index} {arm}: "
         if zero.run():
             print(line + "stuck, no map", flush=True) if "--runs" in argv else None
@@ -139,6 +128,7 @@ def main(argv):
             print(line + "not every cell read, no map", flush=True) if "--runs" in argv else None
             continue
         maps = Z.ZeroMaps(zero, g["unit"])
+        maps.floor, maps.repair = floor, "--no-repair" not in argv
         maps.run(reading)
         out, tight, bad = measure(zero, reading, maps)
         mapped += 1

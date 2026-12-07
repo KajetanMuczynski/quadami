@@ -4,6 +4,7 @@
 """Step Z of part D, as a reference in Python (research, TODO 5.7).
 
     tmesh_zero.py RUN_DIR SET [--arm split|snap|mix10] [--map] [--runs] [--limit N] [--only NAME] [--reembed all]
+                  [--floor X] [--no-repair]
 
 The quantizer's final numbers give some cells a size of zero and some edges a length of zero. Step Z
 hands every triangle of the embedded mesh (tmesh_embed.py) to a cell of positive size, so that the
@@ -1130,18 +1131,49 @@ class Zero:
 
     # ---- the whole step
 
+    def across(self, c, side):
+        """The cells behind the walls of a strip's side."""
+        out = set()
+        for p, q in zip(side.v[:-1], side.v[1:]):
+            for i in (self.directed.get((p, q)), self.directed.get((q, p))):
+                if i is not None and self.label[i] != c:
+                    out.add(self.label[i])
+        return out
+
+    def handle(self, c, waiting=()):
+        """One zero strip and the contraction of its cuts. Addendum 13, V1 (receiver first): every zero strip
+        not yet handled that lies across both of its sides is handled before it, because a strip handed into
+        a strip that surrounds it leaves that strip with a wall that has it on both sides."""
+        if c in self.handled:
+            return
+        mine = self.members(c)
+        if mine:
+            a, d, _ = self.read_strip(c, mine)
+            for r in sorted(self.across(c, a) & self.across(c, d)):
+                if r in self.handled or 0 not in self.size[r] or self.size[r] == (0, 0):
+                    continue
+                if r in waiting:
+                    self.count["zero strips across both sides that were already waited for (V1)"] += 1
+                    continue
+                self.count["zero strips handled before a strip they lie across both sides of (V1)"] += 1
+                self.handle(r, waiting + (c,))
+        self.handled.add(c)
+        self.strip(c)
+        self.settle()
+
     def run(self):
         """Returns None, or the reason the solve is stuck. Addendum 12, N1: cells of size zero both ways,
-        then the zero stretches, then the strips, each followed by the contraction of its cuts."""
+        then the zero stretches, then the strips (by index, receivers first: addendum 13, V1), each followed
+        by the contraction of its cuts."""
         try:
             for c in range(len(self.cells)):
                 if self.size[c] == (0, 0):
                     self.strip(c)
             self.settle()
+            self.handled = set()
             for c in range(len(self.cells)):
                 if 0 in self.size[c] and self.size[c] != (0, 0):
-                    self.strip(c)
-                    self.settle()
+                    self.handle(c)
             if self.reembed_all:
                 self.touched = set(self.wall)
                 self.reembed()
@@ -1492,7 +1524,11 @@ def main(argv):
             line += f"Z1 {'holds' if not bad1 else dict(bad1)}; Z2 {('holds' if not bad2 else dict(bad2)) if whole else 'not tested'}"
             line += f"; Z4 {'holds' if z4 == 0 else 'FAILS (%d)' % z4}"
             if "--map" in argv and whole:
-                maps = ZeroMaps(zero, g["unit"]).run(reading)
+                maps = ZeroMaps(zero, g["unit"])
+                if "--floor" in argv:       # the stress arm of addendum 13
+                    maps.floor = float(argv[argv.index("--floor") + 1])
+                maps.repair = "--no-repair" not in argv
+                maps.run(reading)
                 mapped.update(maps.count)
                 wanted = record.get("tq_implied_quads")
                 same = wanted is None or int(round(wanted)) == maps.count["quads"]
