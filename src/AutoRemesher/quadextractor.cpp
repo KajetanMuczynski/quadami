@@ -24,6 +24,7 @@
 #include <AutoRemesher/PositionKey>
 #include <AutoRemesher/QuadExtractor>
 #include <AutoRemesher/SurfaceProjector>
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <axisalignedboundingbox.h>
@@ -460,7 +461,11 @@ void QuadExtractor::smoothAndCleanUp(bool quiet)
     };
 
     report(0.31f, "Smoothing and projecting");
-    smoothAndProject(5);
+    {
+        // PROBE (thin-part study 2026-12-07, not for merge): AR_PROBE_SMOOTH iterations
+        const char* probe = getenv("AR_PROBE_SMOOTH");
+        smoothAndProject(probe ? (size_t)atoi(probe) : 5);
+    }
 
     report(0.44f, "Splitting seven edge faces");
     splitSevenEdgeFaces();
