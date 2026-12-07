@@ -200,7 +200,8 @@ class RemeshSettings(bpy.types.PropertyGroup):
                                    "surface curves strongly"),
             ("HARD_SURFACE", "Hard Surface", "Even quad size (Adaptivity 0), for machined and CAD-like shapes: "
                                              "on boxes and cylinders, square quads along sharp edges instead "
-                                             "of thin strips. Can lose more of very small rims and holes"),
+                                             "of thin strips. Small holes and rims can lose their sharp edges at "
+                                             "low counts; not for sculpts, which lose detail"),
         ),
         default="ORGANIC",
         description="What kind of shape is remeshed. Hard Surface sets Adaptivity to 0")
