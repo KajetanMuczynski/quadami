@@ -21,6 +21,7 @@ State (addendum 9): the walls (mesh edges that are cell borders; each with the T
 from, or -1 for a cut, and whether it is held), the cell of every triangle, and pins (vertex ->
 point of the layout). Sides, nodes and heights are read from the mesh when needed.
 """
+import random
 import collections
 import heapq
 import json
@@ -30,6 +31,9 @@ import sys
 
 import tmesh_cellmap as C
 import tmesh_embed as E
+
+
+ORDERS = 8      # addendum 14, V2
 
 
 class Stuck(Exception):
@@ -77,6 +81,16 @@ class Side:
 
 class Zero:
     def __init__(self, g, pos, tris, tuv, arc_of, node_vertex, dump, which=6):
+        self.given = (g, pos, tris, tuv, arc_of, node_vertex, dump, which)
+        self.reembed_all = False   # the comparison arm of addendum 12: N3 for every chain at the end
+        self.orders = ORDERS       # addendum 14, V2: how many orders of the strips are tried
+        self.first_order = 0       # its stress arm: the order tried first (0: by index)
+        self.attempt, self.stuck_in = 0, []
+        self.start()
+
+    def start(self):
+        """The state before step Z, built from what the constructor was given."""
+        g, pos, tris, tuv, arc_of, node_vertex, dump, which = self.given
         self.pos = [tuple(p) for p in pos]
         self.tris = [tuple(t) for t in tris]
         self.tuv = [tuple(t) for t in tuv]
@@ -89,7 +103,6 @@ class Zero:
                 self.directed[(t[k], t[(k + 1) % 3])] = i
         self.wall, self.wdeg = {}, collections.Counter()
         self.touched = set()       # walls an operator made, moved, relabelled or left beside handed-over triangles (N3)
-        self.reembed_all = False   # the comparison arm of addendum 12: N3 for every chain at the end
         self.halved = {}           # a mesh edge that was split -> its midpoint (for line Z3's paths)
         for e, arc in arc_of.items():
             self.add_wall(tuple(e), dump["arcs"][arc], bool(g["arcs"][arc][2]))
@@ -1161,19 +1174,43 @@ class Zero:
         self.strip(c)
         self.settle()
 
+    def strip_order(self):
+        """Addendum 14, V2: the strips by index, reversed, or shuffled with the attempt's number as seed."""
+        strips = [c for c in range(len(self.cells)) if 0 in self.size[c] and self.size[c] != (0, 0)]
+        if self.attempt == 1:
+            strips.reverse()
+        elif self.attempt > 1:
+            random.Random(self.attempt).shuffle(strips)
+        return strips
+
     def run(self):
-        """Returns None, or the reason the solve is stuck. Addendum 12, N1: cells of size zero both ways,
-        then the zero stretches, then the strips (by index, receivers first: addendum 13, V1), each followed
-        by the contraction of its cuts."""
+        """Returns None, or the reason the solve is stuck. Addendum 14, V2: when an order of the strips is
+        stuck, step Z starts again from the state the constructor built, with the next order."""
+        self.stuck_in = []
+        for attempt in range(self.first_order, self.first_order + self.orders):
+            if self.stuck_in:
+                self.start()
+            self.attempt = attempt
+            reason = self.run_once()
+            if reason is None:
+                break
+            self.stuck_in.append(reason)
+        if self.stuck_in:
+            self.count["orders of the strips that were stuck before the result (V2)"] = len(self.stuck_in)
+        return reason
+
+    def run_once(self):
+        """Returns None, or the reason this order is stuck. Addendum 12, N1: cells of size zero both ways,
+        then the zero stretches, then the strips (receivers first: addendum 13, V1), each followed by the
+        contraction of its cuts."""
         try:
             for c in range(len(self.cells)):
                 if self.size[c] == (0, 0):
                     self.strip(c)
             self.settle()
             self.handled = set()
-            for c in range(len(self.cells)):
-                if 0 in self.size[c] and self.size[c] != (0, 0):
-                    self.handle(c)
+            for c in self.strip_order():
+                self.handle(c)
             if self.reembed_all:
                 self.touched = set(self.wall)
                 self.reembed()
@@ -1415,13 +1452,15 @@ def z2_places(zero, dump, reading):
 
 
 class ZeroMaps(C.CellMaps):
+    exact_nodes = True      # addendum 14, R7a; False only for the control of line T2
+
     """Step T after step Z: every positive cell, as step Z left it, mapped onto its rectangle. The border
     is placed from the reading (the nodes at their whole-number places, the vertices between two nodes in
     proportion to their distance along the stretch); the inside is tmesh_cellmap's (P4, Tutte)."""
 
     def __init__(self, zero, unit):
         self.g, self.pos, self.tris, self.tuv = {"unit": unit}, zero.pos, zero.tris, zero.tuv
-        self.count, self.smallest, self.out = collections.Counter(), math.inf, []
+        self.count, self.smallest, self.out, self.repaired = collections.Counter(), math.inf, [], []
         self.directed = {}
         corner, part = Union(), Union()
         for i, t in enumerate(self.tris):
@@ -1441,7 +1480,7 @@ class ZeroMaps(C.CellMaps):
     def run(self, reading):
         for cell, (cyc, at, places, w, h) in sorted(reading.items()):
             n, around = len(at), 2 * (w + h)
-            fixed, on_side = {}, collections.defaultdict(set)
+            fixed, on_side, nodes = {}, collections.defaultdict(set), []
             for k in range(n):
                 edges, i = [], at[k]
                 while True:
@@ -1461,11 +1500,19 @@ class ZeroMaps(C.CellMaps):
                     self.count["border chains with a step of length 0 (spaced evenly)"] += 1
                     steps3 = [1.0] * len(edges)
                 whole, done = sum(steps3), 0.0
-                for (a, b), step in zip(edges, steps3):
+                for at_edge, ((a, b), step) in enumerate(zip(edges, steps3)):
                     i, c = self.directed[(a, b)]
                     s0 = start + units * done / whole
                     done += step
                     s1 = start + units * done / whole
+                    if self.exact_nodes and at_edge == len(edges) - 1:
+                        s1 = float(start + units)       # addendum 14, R7a: the node, from its whole numbers
+                    if not s1 > s0:
+                        self.count["border steps that do not go forward (T2)"] += 1
+                    if at_edge == 0:
+                        nodes.append((self.find(3 * i + c), side, start))
+                    if at_edge == len(edges) - 1:
+                        nodes.append((self.find(3 * i + (c + 1) % 3), side, start + units))
                     for corner, s in ((3 * i + c, s0), (3 * i + (c + 1) % 3, s1)):
                         key = self.find(corner)
                         p = [(s, 0.0), (float(w), s), (w - s, float(h)), (0.0, h - s)][side]
@@ -1473,9 +1520,34 @@ class ZeroMaps(C.CellMaps):
                             self.count["border vertices placed twice differently"] += 1
                         fixed[key] = p
                         on_side[key].add(side)
+            # Line T2: every node exactly at its whole-number place, from either stretch that ends at it.
+            for key, side, s in nodes:
+                if fixed[key] != [(float(s), 0.0), (float(w), float(s)), (float(w - s), float(h)), (0.0, float(h - s))][side]:
+                    self.count["border nodes off their whole-number place (T2)"] += 1
             component = self.cfind(self.directed[cyc[0]][0])
             self.finish(cell, component, fixed, on_side, float(w), float(h))
         return self
+
+
+def options(thing, argv):
+    """The switches of the tools, set on a Zero or a ZeroMaps."""
+    if isinstance(thing, Zero):
+        thing.reembed_all = "--reembed" in argv                                  # comparison arm of addendum 12
+        if "--first-order" in argv:                                              # stress arm of addendum 14 (V2)
+            thing.first_order = int(argv[argv.index("--first-order") + 1])
+        if "--orders" in argv:
+            thing.orders = int(argv[argv.index("--orders") + 1])
+    else:
+        if "--floor" in argv:                                                    # stress arm of addenda 13 and 14
+            thing.floor = float(argv[argv.index("--floor") + 1])
+        thing.repair = "--no-repair" not in argv
+        thing.exact_nodes = "--inexact-nodes" not in argv                        # the control of line T2
+    return thing
+
+
+def t2(maps):
+    """Line T2 of addendum 14: what a ZeroMaps counted against it."""
+    return {k: v for k, v in maps.count.items() if "(T2)" in k and v}
 
 
 def embeddings(g, arm):
@@ -1492,7 +1564,7 @@ def main(argv):
     limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
     only = argv[argv.index("--only") + 1] if "--only" in argv else None
     total, stuck, z1_bad, z2_bad = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
-    solves = with_zero = z1_good = z2_good = z2_tested = t1_good = t1_tested = z4_good = 0
+    solves = with_zero = z1_good = z2_good = z2_tested = t1_good = t1_tested = z4_good = t2_good = t2_tested = 0
     mapped, smallest = collections.Counter(), math.inf
     for name, index, record in E.records(run_dir, set_name):
         if not record.get("tq_dump") or (limit is not None and solves >= limit) or (only and only not in f"{name}#{index}"):
@@ -1500,7 +1572,7 @@ def main(argv):
         g, dump = E.parse(record["tgeom"]), json.loads(record["tq_dump"])
         solves += 1
         zero = Zero(g, *embeddings(g, arm), dump)
-        zero.reembed_all = "--reembed" in argv
+        options(zero, argv)
         before = len(zero.tris)
         with_zero += any(0 in s for s in zero.size)
         reason = zero.run()
@@ -1524,11 +1596,13 @@ def main(argv):
             line += f"Z1 {'holds' if not bad1 else dict(bad1)}; Z2 {('holds' if not bad2 else dict(bad2)) if whole else 'not tested'}"
             line += f"; Z4 {'holds' if z4 == 0 else 'FAILS (%d)' % z4}"
             if "--map" in argv and whole:
-                maps = ZeroMaps(zero, g["unit"])
-                if "--floor" in argv:       # the stress arm of addendum 13
-                    maps.floor = float(argv[argv.index("--floor") + 1])
-                maps.repair = "--no-repair" not in argv
+                maps = options(ZeroMaps(zero, g["unit"]), argv)
                 maps.run(reading)
+                t2_tested += 1
+                t2_good += not t2(maps)
+                line += f"; T2 {'holds' if not t2(maps) else t2(maps)}"
+                for cell, own, kept, after in maps.repaired:
+                    line += f"; cell {cell} repaired: own floor {own:.3g}, limit kept {kept:g}, highest after {after:.3g}"
                 mapped.update(maps.count)
                 wanted = record.get("tq_implied_quads")
                 same = wanted is None or int(round(wanted)) == maps.count["quads"]
@@ -1551,6 +1625,7 @@ def main(argv):
     print(f"  {dict(total)}")
     if "--map" in argv:
         print(f"  T1 (final numbers) holds on {t1_good} of {solves} (mapped: {t1_tested}); smallest area {smallest:.3g} cells")
+        print(f"  T2 (nodes at their whole numbers, places go forward) holds on {t2_good} of {solves} (mapped: {t2_tested})")
         print(f"    {dict(mapped)}")
 
 

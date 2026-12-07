@@ -37,23 +37,22 @@ def run(argv):
                 continue
             g, dump = E.parse(record["tgeom"]), json.loads(record["tq_dump"])
             zero = Z.Zero(g, *Z.embeddings(g, "split"), dump)
-            zero.reembed_all = "--reembed" in argv
+            Z.options(zero, argv)
             before = len(zero.tris)
             row = {"solve": f"{name}#{index}", "with_zero": any(0 in s for s in zero.size)}
             reason = zero.run()
             zero.count["triangles added"] += len(zero.tris) - before
             row["stuck"] = reason
+            row["orders_stuck"] = list(zero.stuck_in)
             if not reason:
                 reading, bad1 = zero.read()
                 whole = len(reading) == sum(0 not in s for s in zero.size)
                 bad2 = Z.z2(zero, dump, reading) if whole else collections.Counter()
                 row.update(z1=dict(bad1), whole=whole, z2=dict(bad2), z4=zero.count["walls of length zero left that are not held (Z4)"])
                 if whole:
-                    maps = Z.ZeroMaps(zero, g["unit"])
-                    if "--floor" in argv:       # the stress arm of addendum 13
-                        maps.floor = float(argv[argv.index("--floor") + 1])
-                    maps.repair = "--no-repair" not in argv
+                    maps = Z.options(Z.ZeroMaps(zero, g["unit"]), argv)
                     maps.run(reading)
+                    row.update(t2=Z.t2(maps), repaired=[list(r) for r in maps.repaired])
                     wanted = record.get("tq_implied_quads")
                     same = wanted is None or int(round(wanted)) == maps.count["quads"]
                     good = maps.count["triangles not positive"] == 0 and maps.count["cells mapped"] == len(reading) and same \
@@ -100,20 +99,27 @@ def summary(argv):
         tot.update(r["count"])
         fl.update(r.get("floor", {}))
         mp.update(r.get("maps", {}))
-    print("  highest energy", max((r["worst"] for r in mapped), default=0))
+    if any("t2" in r for r in mapped):
+        print(f"  T2 holds on {sum(1 for r in mapped if not r.get('t2'))} of {n} (mapped {len(mapped)})", dict(sum((collections.Counter(r.get("t2", {})) for r in mapped), collections.Counter())))
+    again = [r for r in rows if r.get("orders_stuck")]
+    print(f"  V2: solves that needed another order {len(again)}; orders stuck before the result {sum(len(r['orders_stuck']) for r in again)}; stuck after V2 {sum(1 for r in again if r['stuck'])}")
+    for r in mapped:
+        for cell, own, kept, after in r.get("repaired", []):
+            print(f"  W4: {r['solve']} cell {cell}: own floor {own:.3g}, limit kept {kept:g}, highest after {after:.3g}")
+    print("  highest energy (T1f)", max((r["worst"] for r in mapped), default=0))
     for k in ("triangles", "triangles not positive", "edges split by P4", "quads", "cells mapped"):
         print(f"  map: {k}: {mp[k]}")
     for k in sorted(mp):
-        if any(w in k for w in ("W1", "W2", "W3", "repaired", "Tutte")):
+        if any(w in k for w in ("W1", "W2", "W3", "W4", "repaired", "Tutte", "T2")):
             print(f"  map: {k}: {mp[k]}")
     for k in sorted(fl):
         if "fail" in k or "above 1e+20" in k or "above 1e+15" in k or "under" in k or "exactly" in k:
             print(f"  floor: {k}: {fl[k]}")
     for k in sorted(tot):
-        if any(w in k for w in ("N2", "N3", "N5", "Q6", "added", "contracted", "carried", "switch", "held", "handed", "Z4", "free end", "V1")):
+        if any(w in k for w in ("N2", "N3", "N5", "Q6", "added", "contracted", "carried", "switch", "held", "handed", "Z4", "free end", "V1", "V2", "W4")):
             print(f"  count: {k}: {round(tot[k], 4) if isinstance(tot[k], float) else tot[k]}")
     for s, (h, r) in sorted(now.items()):
-        if r["stuck"] or not all(h[l] for l in ("Z1", "Z2", "T1", "T1f", "T1s")) or r.get("z4"):
+        if r["stuck"] or not all(h[l] for l in ("Z1", "Z2", "T1", "T1f", "T1s")) or r.get("z4") or r.get("t2"):
             print("  not all hold:", s, r["stuck"] or {l: v for l, v in h.items() if not v}, "Z4 walls", r.get("z4"), "Z1", r.get("z1"))
     if len(argv) > 2:
         before = load(argv[2])

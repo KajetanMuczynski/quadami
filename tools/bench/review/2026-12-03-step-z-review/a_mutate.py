@@ -173,6 +173,7 @@ def main(argv):
     for tag, record, g, dump in common.solves(common.arg(argv, "--limit", 3, int)):
         n += 1
         zero = Z.Zero(g, *Z.embeddings(g, arm), dump)
+        zero.orders = 1     # addendum 14, V2: a second order would start from a state without the damage
         if zero.run():
             continue
         layout = own_layout.Layout(dump)

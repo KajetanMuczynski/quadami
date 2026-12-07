@@ -64,7 +64,10 @@ def main(argv):
             continue
         solves += 1
         g, dump = E.parse(record["tgeom"]), json.loads(record["tq_dump"])
-        build = lambda: Z.Zero(g, *Z.embeddings(g, "split"), dump)
+        def build():
+            zero = Z.Zero(g, *Z.embeddings(g, "split"), dump)
+            zero.orders = 1     # addendum 14, V2: a second order would start from a state without the damage
+            return zero
 
         zero = build()
         table["undamaged"][verdict(zero, dump, zero.run())] += 1

@@ -29,13 +29,14 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 PART_C = "review/2026-12-02-part-c"
 STEP_Z = "review/2026-12-03-step-z"
 REVIEW_Z = "review/2026-12-03-step-z-review"
+PAPERS = "review/2026-12-07-papers"
 ARMS = ("split", "snap", "mix10")
 
 # id, command (with {run} and {set}), hard rules: text that must never appear in the output.
 MEMBERS = [("E1 embedding", ["tmesh_embed.py", "{run}", "{set}", "--runs"], [])]
 for arm in ARMS:
     MEMBERS.append((f"Z1 Z2 T1 step Z and map, {arm}", ["tmesh_zero.py", "{run}", "{set}", "--arm", arm, "--map", "--runs"],
-                    [r"'triangles not positive': [1-9]", r"quads differ from the quantizer's\": [1-9]"]))
+                    [r"'triangles not positive': [1-9]", r"quads differ from the quantizer's\": [1-9]", r"\(T2\)': [1-9]"]))
     MEMBERS.append((f"Z3 paths, {arm}", ["tmesh_zero_paths.py", "{run}", "{set}", "--arm", arm, "--runs"], []))
 MEMBERS += [
     # Addendum 12: the floor's line is T1s (Shen 2019's reference); T1f (against the surface triangle) is reported.
@@ -49,6 +50,10 @@ MEMBERS += [
     ("control: damages must be caught", [f"{STEP_Z}/damage.py", "{run}", "{set}", "--limit", "{damaged}"], []),
     ("control: the reviewer's mutations", [f"{REVIEW_Z}/a_mutate.py", "--limit", "{damaged}"], []),
     ("control: stage I numbers must fail Z3", ["tmesh_zero_paths.py", "{run}", "{set}", "--arm", "split", "--stage1", "--runs"], []),
+    # Addendum 14. T2 is a hard line of the map members below; its control must fail it; a restart must be clean.
+    ("control: T2 must fail without the node rule", ["tmesh_zero.py", "{run}", "{set}", "--map", "--inexact-nodes"],
+     [r"T2 \([^)]*\) holds on (\d+) of \1 "]),
+    ("control: a restart of step Z equals a fresh run", [f"{PAPERS}/restart_check.py", "{run}", "{set}"], [r"differs from a fresh one"]),
 ]
 FLOAT = re.compile(r"(?<![\w.])-?(?:\d+\.\d+(?:e[-+]?\d+)?|\d+e[-+]?\d+|inf|nan)(?![\w.])")
 TIMING = re.compile(r"\s+\d+(?:\.\d+)? s\b")
@@ -155,12 +160,14 @@ def main(argv):
         # Addendum 13a: cells on which Tutte's map cannot be held in doubles must fail before and pass after.
         started = time.time()
         done = subprocess.run([sys.executable, os.path.join(HERE, "tmesh_repair.py"), "30", "60"], capture_output=True, text=True)
+        down = subprocess.run([sys.executable, os.path.join(HERE, "tmesh_repair.py"), "--down", "30"], capture_output=True, text=True)
+        done.stdout, done.returncode = done.stdout + down.stdout + down.stderr, done.returncode or down.returncode
         got[REPAIR] = (done.stdout + done.stderr).splitlines()
         rows.append((REPAIR, len(got[REPAIR]), time.time() - started))
         for line in got[REPAIR]:
-            if not re.search(r"has [1-9]\d* above .*; repaired: 0 above, .* border kept True$", line):
+            if not re.search(r"has [1-9]\d* above .*; repaired: 0 above, .* border kept True(; own floor .*)?$", line):
                 red.append(f"{REPAIR}: {line[:160]}")
-        if done.returncode or len(got[REPAIR]) != 2:
+        if done.returncode or len(got[REPAIR]) != 3:
             red.append(f"{REPAIR}: exit status {done.returncode}, {len(got[REPAIR])} lines")
     changed = []
     for key in sorted(set(got) | (set() if only else set(expected))):

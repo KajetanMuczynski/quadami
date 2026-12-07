@@ -27,7 +27,8 @@ equilateral triangle of the cell's average triangle area is above the limit (1e2
       only and the triangle itself as reference for the others; here every triangle has the one reference.)
 
 The border never moves and the triangles at the end are the triangles at the start; only the places of inner
-vertices change. `repair` returns the new places, or says why the repair did not end; the caller keeps
+vertices change. W4 (addendum 14): `repair_down` lets the repair choose its own limit, as low as it ends
+above the cell's own floor. `repair` returns the new places, or says why the repair did not end; the caller keeps
 Tutte's map then. A triangle with two or three border vertices has a lowest possible energy that the border
 alone decides; where that is above the limit no place of the inner vertices helps, and the cell is reported so. This module imports nothing of the other step scripts, so that they can all use its energy.
 """
@@ -38,6 +39,7 @@ from fractions import Fraction
 LIMIT = 1e20        # Shen 2019's threshold
 SMALL = 1e-9        # below this area (in cells) the sign is taken exactly from the stored doubles
 FACTOR, STEPS = 0.8, 75
+LADDER = 100.0      # ours (addendum 14, W4): the step by which the repair's own limit goes down
 BATCHES = 4         # ours: the paper smooths in batches of 50 rounds until a place is found
 
 
@@ -337,6 +339,32 @@ def repair(local, uv, fixed, cell_area, limit, count):
     return cell.uv, None
 
 
+def repair_down(local, uv, fixed, cell_area, limit, count):
+    """Addendum 14, W4: the repair at the given limit, then again from Tutte's map at that limit over 100,
+    and so on while the limit is above the cell's own floor (what the border alone forces); the lowest limit
+    at which the repair ends is kept and the cell is smoothed there.
+
+    Returns (places, None, (own floor, kept limit, highest energy after)), or (None, why, None).
+    """
+    places, why = repair(local, uv, fixed, cell_area, limit, count)
+    if places is None:
+        return None, why, None
+    edge = reference_edge(cell_area, len(local))
+    own = max(border_bound(edge, uv, fixed, t) for t in local)
+    kept = limit
+    while kept / LADDER > own:
+        lower, _ = repair(local, uv, fixed, cell_area, kept / LADDER, collections.Counter())
+        if lower is None:
+            break
+        places, kept = lower, kept / LADDER
+        count["steps down of the repair's limit (W4)"] += 1
+    cell = Cell(local, places, fixed, edge, kept, collections.Counter())
+    cell.smooth(sorted(v for v in cell.star if v not in fixed), 200)
+    if cell.worst(cell.triangles()) <= kept:
+        places = cell.uv
+    return places, None, (own, kept, max(shen_energy(edge, *(places[x] for x in t)) for t in local))
+
+
 def nested(levels):
     """A cell on which Tutte's map is exponentially small: `levels` nested triangles inside a fixed one.
 
@@ -375,12 +403,14 @@ def nested(levels):
 
 def main(argv):
     """Self-test on cells that Tutte's map cannot hold in doubles: tmesh_repair.py [LEVELS ...]"""
-    for levels in [int(x) for x in argv[1:]] or [10, 30, 60, 120]:
+    for levels in [int(x) for x in argv[1:] if x != "--down"] or [10, 30, 60, 120]:
         local, uv, fixed, area = nested(levels)
         edge = reference_edge(area, len(local))
         before = [shen_energy(edge, *(uv[x] for x in t)) for t in local]
         count = collections.Counter()
         places, why = repair(local, uv, fixed, area, LIMIT, count)
+        if "--down" in argv:
+            places, why, report = repair_down(local, uv, fixed, area, LIMIT, count)
         line = f"{levels} nested triangles, {len(local)} triangles: Tutte's map has {sum(e > LIMIT for e in before)} above {LIMIT:g} (highest {max(before):.3g})"
         if places is None:
             print(line + f"; not repaired: {why}")
@@ -388,7 +418,8 @@ def main(argv):
             after = [shen_energy(edge, *(places[x] for x in t)) for t in local]
             moved = all(places[b] == fixed[b] for b in fixed)
             print(line + f"; repaired: {sum(e > LIMIT for e in after)} above, highest {max(after):.3g}, "
-                         f"{count['vertices collapsed and put back (W2, W3)']} vertices put back, border kept {moved}")
+                         f"{count['vertices collapsed and put back (W2, W3)']} vertices put back, border kept {moved}"
+                  + (f"; own floor {report[0]:.3g}, limit kept {report[1]:g}" if "--down" in argv else ""))
 
 
 if __name__ == "__main__":

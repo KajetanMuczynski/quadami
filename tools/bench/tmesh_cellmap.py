@@ -48,12 +48,13 @@ def arc_paths(g, arc_of, node_vertex):
 class CellMaps:
     floor = R.LIMIT     # line T1s: the energy above which a map triangle fails (addendum 12)
     repair = True       # addendum 13, W1: a cell with a failing triangle is repaired after Shen 2019
+    repaired = ()       # addendum 14, W4: per repaired cell (cell, own floor, limit kept, highest energy after)
 
     def __init__(self, g, pos, tris, tuv, arc_of, node_vertex, dump, which):
         self.g, self.pos, self.tris, self.tuv, self.arc_of = g, list(pos), tris, tuv, arc_of
         self.dump, self.which = dump, which
         self.paths = arc_paths(g, arc_of, node_vertex)
-        self.count = collections.Counter()
+        self.count, self.repaired = collections.Counter(), []
         self.smallest = math.inf
         self.out = []  # per mapped cell: (cell, classes' uv, triangles as classes, reference corners, class -> vertex)
         directed, owner = {}, collections.defaultdict(list)
@@ -261,7 +262,9 @@ class CellMaps:
             self.count["cells with a triangle that fails T1s after Tutte's map"] += 1
             self.count["triangles that fail T1s after Tutte's map"] += failing
             if self.repair:
-                repaired, why = R.repair(local, uv, fixed, width * height, self.floor, self.count)
+                repaired, why, report = R.repair_down(local, uv, fixed, width * height, self.floor, self.count)
+                if repaired is not None:
+                    self.repaired.append((cell,) + report)
                 if repaired is None:
                     self.count["cells not repaired (W1)"] += 1
                     self.count["cells not repaired: " + why] += 1

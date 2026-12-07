@@ -117,7 +117,7 @@ def main(argv):
         solves += 1
         g, dump = E.parse(record["tgeom"]), json.loads(record["tq_dump"])
         zero = Z.Zero(g, *Z.embeddings(g, arm), dump)
-        zero.reembed_all = "--reembed" in argv     # the comparison arm of addendum 12
+        Z.options(zero, argv)
         floor = float(argv[argv.index("--floor") + 1]) if "--floor" in argv else LIMIT
         line = f"{name}#{index} {arm}: "
         if zero.run():
@@ -127,8 +127,7 @@ def main(argv):
         if len(reading) != sum(0 not in s for s in zero.size):
             print(line + "not every cell read, no map", flush=True) if "--runs" in argv else None
             continue
-        maps = Z.ZeroMaps(zero, g["unit"])
-        maps.floor, maps.repair = floor, "--no-repair" not in argv
+        maps = Z.options(Z.ZeroMaps(zero, g["unit"]), argv)
         maps.run(reading)
         out, tight, bad = measure(zero, reading, maps)
         mapped += 1
