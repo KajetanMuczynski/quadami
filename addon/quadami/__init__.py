@@ -193,6 +193,17 @@ class RemeshSettings(bpy.types.PropertyGroup):
                     "per 100,000 quads; above %s quads the add-on asks first"
                     % format(worker.LARGE_TARGET_QUADS, ","),
         update=_target_changed)
+    shape: EnumProperty(
+        name="Shape",
+        items=(
+            ("ORGANIC", "Organic", "Quad size follows the Adaptivity setting: smaller quads where the "
+                                   "surface curves strongly"),
+            ("HARD_SURFACE", "Hard Surface", "Even quad size (Adaptivity 0), for machined and CAD-like shapes: "
+                                             "on boxes and cylinders, square quads along sharp edges instead "
+                                             "of thin strips. Can lose more of very small rims and holes"),
+        ),
+        default="ORGANIC",
+        description="What kind of shape is remeshed. Hard Surface sets Adaptivity to 0")
     adaptivity: FloatProperty(
         name="Adaptivity", default=0.5, min=0.0, max=1.0,
         description="Smaller quads where the surface curves strongly, larger where it is "
@@ -330,8 +341,15 @@ class RemeshSettings(bpy.types.PropertyGroup):
         return self.symmetry_axes() if self.symmetry_side == "NEGATIVE" else set()
 
     def parameters(self):
-        return {name: getattr(self, name) for name in worker.PARAMETER_FLAGS}
+        values = {name: getattr(self, name) for name in worker.PARAMETER_FLAGS}
+        if self.shape == "HARD_SURFACE":
+            values["adaptivity"] = HARD_SURFACE_ADAPTIVITY
+        return values
 
+
+# Shape > Hard Surface: even quad size. Curvature sizing reads a crease as
+# strong curvature and packs thin quads along it (research/cad-layout-plan-2026-12-07.md).
+HARD_SURFACE_ADAPTIVITY = 0.0
 
 # How the panel shows the parameters: the main ones, then a collapsed
 # "Advanced" section. Every parameter appears exactly once (blender_smoke.py).
@@ -975,7 +993,8 @@ def _measured_guides(executable, guide_edges):
 
 def _addon_settings(settings):
     """The panel's settings that are not remesher parameters."""
-    return {"follow_marks": sorted(settings.follow_marks), "use_modifiers": settings.use_modifiers,
+    return {"shape": settings.shape,
+            "follow_marks": sorted(settings.follow_marks), "use_modifiers": settings.use_modifiers,
             "keep_attributes": settings.keep_attributes, "keep_uvs": settings.keep_uvs}
 
 
@@ -1470,8 +1489,12 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
         settings = _settings(context)
         column = layout.column(align=True)
         column.enabled = _job is None
+        column.row(align=True).prop(settings, "shape", expand=True)
         for name in MAIN_PARAMETERS:
-            column.prop(settings, name)
+            row = column.row(align=True)
+            # Hard Surface sends Adaptivity 0 whatever the slider says.
+            row.enabled = name != "adaptivity" or settings.shape != "HARD_SURFACE"
+            row.prop(settings, name)
         _draw_handles_warning(layout, context, settings)
         _draw_symmetry(layout, context, settings)
         _draw_density(layout, context, settings, _text_room(context))
