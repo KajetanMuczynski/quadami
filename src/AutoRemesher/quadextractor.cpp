@@ -2535,6 +2535,28 @@ void QuadExtractor::smoothAndProject(size_t iterations,
     // projection only reads the bounding box tree, so each vertex is independent
     // and the parallel result is the same as the serial one.
     const double smoothFactor = 0.5;
+    const bool twistGuard = nullptr != getenv("AR_PROBE_TWIST_GUARD");
+    // PROBE: folded (a corner against the face's area vector) or twisted (quad folded under both diagonals)
+    const auto probeBadFace = [](const std::vector<size_t>& face, const std::vector<Vector3>& pos) {
+        const size_t n = face.size();
+        Vector3 area;
+        for (size_t i = 0; i < n; ++i)
+            area += Vector3::crossProduct(pos[face[i]], pos[face[(i + 1) % n]]);
+        if (area.lengthSquared() <= 0.0)
+            return false;
+        for (size_t i = 0; i < n; ++i) {
+            const Vector3& p = pos[face[i]];
+            if (Vector3::dotProduct(Vector3::crossProduct(pos[face[(i + 1) % n]] - p, pos[face[(i + n - 1) % n]] - p), area) <= 0.0)
+                return true;
+        }
+        if (4 == n) {
+            const Vector3 &a = pos[face[0]], &b = pos[face[1]], &c = pos[face[2]], &d = pos[face[3]];
+            if (Vector3::dotProduct(Vector3::crossProduct(b - a, c - a), Vector3::crossProduct(c - a, d - a)) < 0.0
+                && Vector3::dotProduct(Vector3::crossProduct(c - b, d - b), Vector3::crossProduct(d - b, a - b)) < 0.0)
+                return true;
+        }
+        return false;
+    };
     // Tangential smoothing: each step loses its part along the vertex normal
     // (the sum of its faces' area vectors at the start of the round), so a
     // vertex slides over the surface instead of cutting the corner of a ridge
@@ -2621,6 +2643,32 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                         smoothedVertices[i] = projected;
                 }
             });
+        if (twistGuard) {
+            // PROBE: a vertex whose step turns an adjacent face folded or twisted keeps its old position.
+            for (int pass = 0; pass < 4; ++pass) {
+                std::vector<char> revert(vertexCount, 0);
+                bool any = false;
+                for (size_t f = 0; f < m_remeshedPolygons.size(); ++f) {
+                    const auto& face = m_remeshedPolygons[f];
+                    bool moved = false;
+                    for (auto v : face)
+                        if (v < vertexCount && (smoothedVertices[v] - m_remeshedVertices[v]).lengthSquared() != 0.0)
+                            moved = true;
+                    if (!moved || !probeBadFace(face, smoothedVertices) || probeBadFace(face, m_remeshedVertices))
+                        continue;
+                    for (auto v : face)
+                        if (v < vertexCount && (smoothedVertices[v] - m_remeshedVertices[v]).lengthSquared() != 0.0) {
+                            revert[v] = 1;
+                            any = true;
+                        }
+                }
+                if (!any)
+                    break;
+                for (size_t v = 0; v < vertexCount; ++v)
+                    if (revert[v])
+                        smoothedVertices[v] = m_remeshedVertices[v];
+            }
+        }
         m_remeshedVertices = std::move(smoothedVertices);
     }
 }
