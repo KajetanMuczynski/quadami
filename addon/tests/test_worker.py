@@ -297,6 +297,14 @@ class ReportTest(unittest.TestCase):
                        False), rows)
 
 
+    def test_symmetry_row(self):
+        base = {"status": "ok", "parameters": {"target_quads": 1500}, "output": {"quads": 1442}}
+        rows = report.summary_rows(dict(base, symmetry={"planes": "x", "open_seam_edges": 0}))
+        self.assertIn(("Symmetry", "X, welded", False), rows)
+        rows = report.summary_rows(dict(base, symmetry={"planes": "x", "open_seam_edges": 0,
+                                                        "hole_retries": 1, "hole_retry_target_quads": 1576}))
+        self.assertIn(("Symmetry", "X, welded, run again at 1576 quads to close a hole", False), rows)
+
     def test_fold_rows(self):
         found = {"status": "ok", "parameters": {"target_quads": 5000, "repair_folds": False},
                  "output": {"quads": 4962},
