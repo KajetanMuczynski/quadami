@@ -216,9 +216,28 @@ def script():
         assert preview_operator("INVOKE_DEFAULT") == {"FINISHED"}
     assert density.current() is preview and addon._plan_job is None, "showing it again planned again"
     print("blender_operator: preview planned in %.1f s" % (time.monotonic() - start))
-    yield from remesh(addon, sphere_result, sphere, 1500, continues=waiting)
+    last = yield from remesh(addon, sphere_result, sphere, 1500, continues=waiting)
     assert density.current() is None, "the preview still covers the result"
     assert addon._plans.waiting_key() is None
+
+    # The panel's notes on the object around it (TODO G16): a result changed
+    # since its run is noticed, and Remesh says why it is greyed.
+    assert not addon._result_edited(last), "an untouched result counts as changed"
+    last.data.vertices[0].co.x += 0.01
+    last.data.update()
+    yield 0.1
+    assert addon._result_edited(last), "a moved vertex was not noticed"
+    remesh_operator = getattr(bpy.ops.object, ID + "_remesh")
+    with window_override():
+        assert remesh_operator.poll()
+        bpy.ops.object.mode_set(mode="SCULPT")
+        assert not remesh_operator.poll(), "Remesh runs in Sculpt Mode"
+        bpy.ops.object.mode_set(mode="OBJECT")
+    text = bpy.data.objects.new("Label", bpy.data.curves.new("Label", "FONT"))
+    bpy.context.scene.collection.objects.link(text)
+    make_active(text)
+    with window_override():
+        assert not remesh_operator.poll(), "Remesh runs on a text object"
     print("blender_operator: OK, Blender %s" % bpy.app.version_string)
 
 
