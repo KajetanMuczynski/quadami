@@ -122,7 +122,7 @@ Copy into the release PR's description and tick each line there.
   only the source is checked there); H7 (determinism); the sculpt and brush sets and Kajetan's
   private sculpts (Linux, by hand in the cloud); anything inside Blender (step 2).
 - **What the wall-time check cannot see**: slowdowns on meshes it does not time (CI times spot,
-  human_neutral and sword; the private sculpts only when someone runs them), effects under its
+  human_neutral, sword and ext_barramundi; the private sculpts only when someone runs them), effects under its
   thresholds (a 20 % slowdown of one case, 10 % over a set), slowdowns that need 1-ulp replicates to
   show, memory, and time spent in Blender (export, import, the add-on). CI runners are shared
   machines: a single slower case there is checked on a quiet machine before it is believed.
