@@ -17,15 +17,17 @@
 """Copy surface data from the source object onto a remesh result.
 
 Everything is looked up on the evaluated source (what was remeshed), in
-object space, which the result shares: materials per face from the nearest
-source face; vertex groups and colour attributes interpolated over the
-nearest source face (Blender's Data Transfer, run as a modifier and baked);
+object space, which the result shares: materials and Sculpt Mode face
+sets per face from the nearest source face; vertex groups and colour
+attributes interpolated over the nearest source face (Blender's Data
+Transfer, run as a modifier and baked);
 sharp, seam and crease marks as connected edge paths along the marked
 lines; UVs from the one UV island under each face.
 
 The quads do not follow material borders, seams or marked edges (TODO 5.4),
-so a material border zigzags along the quads, marks run as staircases where
-the quads cross the line, and faces that cross a UV seam reach past the
+so a material or face-set border zigzags along the quads (Follow Marks >
+Face Sets makes the quads follow face-set borders), marks run as
+staircases where the quads cross the line, and faces that cross a UV seam reach past the
 island's border. UV faces distorted by more than 4x in area against the
 source face under them, at 5000 quads (Smart UV Project on five public
 meshes, a cylinder and a UV sphere with their own maps): 0-5.6 % here,
@@ -39,28 +41,57 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 
-def _copy_materials(depsgraph, source, mesh, face_centers):
-    """Material slots, and each face's index from the nearest source face."""
+def _copy_face_data(depsgraph, source, mesh, face_centers):
+    """Material slots; each face's material index and face set from the
+    nearest source face. Returns the number of face sets on the result."""
     materials = [slot.material for slot in source.material_slots]
     for material in materials:
         mesh.materials.append(material)
-    if len(materials) < 2:
-        return
     evaluated = source.evaluated_get(depsgraph)
     source_mesh = evaluated.to_mesh()
     try:
-        source_indices = np.empty(len(source_mesh.polygons), dtype=np.int32)
-        source_mesh.polygons.foreach_get("material_index", source_indices)
+        source_indices = None
+        if len(materials) > 1:
+            source_indices = np.empty(len(source_mesh.polygons), dtype=np.int32)
+            source_mesh.polygons.foreach_get("material_index", source_indices)
+        source_sets = _face_sets(source_mesh)
     finally:
         evaluated.to_mesh_clear()
-    # Returns source polygon indices, in object space with modifiers applied.
+    if source_indices is None and source_sets is None:
+        return 0
+    nearest = _nearest_faces(depsgraph, source, face_centers)
+    if source_indices is not None:
+        indices = np.where(nearest >= 0, source_indices[np.maximum(nearest, 0)], 0)
+        mesh.polygons.foreach_set("material_index", np.minimum(indices, len(materials) - 1).astype(np.int32))
+    if source_sets is None:
+        return 0
+    # A face with no source face near it (none: the source has faces) joins
+    # the first face's set rather than make up a new one.
+    sets = np.where(nearest >= 0, source_sets[np.maximum(nearest, 0)], source_sets[0]).astype(np.int32)
+    mesh.attributes.new(FACE_SET_ATTRIBUTE, "INT", "FACE").data.foreach_set("value", sets)
+    return len(np.unique(sets))
+
+
+def _face_sets(mesh):
+    """The mesh's face set per face, or None when it has none."""
+    attribute = mesh.attributes.get(FACE_SET_ATTRIBUTE)
+    if attribute is None or attribute.domain != "FACE" or not len(mesh.polygons):
+        return None
+    sets = np.empty(len(mesh.polygons), dtype=np.int32)
+    attribute.data.foreach_get("value", sets)
+    return sets
+
+
+def _nearest_faces(depsgraph, source, points):
+    """Index of the evaluated source's polygon nearest to each point (in
+    object space, modifiers applied), -1 where none is found."""
     tree = BVHTree.FromObject(source, depsgraph)
-    indices = np.zeros(len(face_centers), dtype=np.int32)
-    for i, center in enumerate(face_centers.tolist()):
-        index = tree.find_nearest(center)[2]
+    nearest = np.full(len(points), -1, dtype=np.int64)
+    for i, point in enumerate(points.tolist()):
+        index = tree.find_nearest(point)[2]
         if index is not None:
-            indices[i] = source_indices[index]
-    mesh.polygons.foreach_set("material_index", np.minimum(indices, len(materials) - 1))
+            nearest[i] = index
+    return nearest
 
 
 def _data_transfer(context, source, result):
@@ -180,11 +211,9 @@ def face_set_borders(mesh):
     """Per-edge bools: the edges whose faces carry more than one face set,
     or None when the mesh has no face sets. Open and loose edges are no
     borders; a non-manifold edge is one if any two of its faces differ."""
-    attribute = mesh.attributes.get(FACE_SET_ATTRIBUTE)
-    if attribute is None or attribute.domain != "FACE" or not len(mesh.polygons):
+    sets = _face_sets(mesh)
+    if sets is None:
         return None
-    sets = np.empty(len(mesh.polygons), dtype=np.int32)
-    attribute.data.foreach_get("value", sets)
     sizes = np.empty(len(mesh.polygons), dtype=np.int32)
     mesh.polygons.foreach_get("loop_total", sizes)
     loop_edges = np.empty(len(mesh.loops), dtype=np.int32)
@@ -529,8 +558,8 @@ def _copy_uvs(depsgraph, source, mesh):
 
 
 def transfer(context, source, result, uvs=False):
-    """Copy materials, vertex groups, colour attributes, edge marks and, if
-    uvs, UV maps from the source onto the result. Returns what was copied,
+    """Copy materials, face sets, vertex groups, colour attributes, edge
+    marks and, if uvs, UV maps from the source onto the result. Returns what was copied,
     {kind: count}, for the report."""
     depsgraph = context.evaluated_depsgraph_get()
     kept = {}
@@ -541,7 +570,7 @@ def transfer(context, source, result, uvs=False):
         kept["uv_maps"] = len(_copy_uvs(depsgraph, source, mesh))
     centers = np.empty(len(mesh.polygons) * 3, dtype=np.float64)
     mesh.polygons.foreach_get("center", centers)
-    _copy_materials(depsgraph, source, mesh, centers.reshape(-1, 3))
+    kept["face_sets"] = _copy_face_data(depsgraph, source, mesh, centers.reshape(-1, 3))
     kept["materials"] = len(mesh.materials)
     _copy_active_layers(source.data, mesh)
     return {kind: count for kind, count in kept.items() if count}

@@ -177,7 +177,8 @@ try:
     source.delta_location = (0.0, 0.5, 0.0)
     # Data the result copies (transfer.py): two materials split at the
     # equator, which is also marked sharp, crease and seam; a vertex group
-    # and a colour attribute that grow with x; the sphere's own UV map.
+    # and a colour attribute that grow with x; the sphere's own UV map; face
+    # sets 7 (x > 0) and 3 (x < 0), split along a meridian.
     mesh = source.data
     for name in ("Top", "Bottom"):
         mesh.materials.append(bpy.data.materials.new(name))
@@ -195,6 +196,8 @@ try:
     mesh.edges.foreach_set("use_seam", equator)
     mesh.attributes.new("sharp_edge", "BOOLEAN", "EDGE").data.foreach_set("value", equator)
     mesh.attributes.new("crease_edge", "FLOAT", "EDGE").data.foreach_set("value", [0.5 * e for e in equator])
+    mesh.attributes.new(addon.transfer.FACE_SET_ATTRIBUTE, "INT", "FACE").data.foreach_set(
+        "value", [7 if polygon.center.x > 0 else 3 for polygon in mesh.polygons])
     bpy.context.view_layer.update()
 
     positions, triangles, smooth, marked, flooded, _guide_edges = addon._mesh_arrays(bpy.context, source, {"SHARP"})
@@ -316,6 +319,7 @@ try:
     kept = final_report["kept"]
     assert kept["materials"] == 2 and kept["vertex_groups"] == 1 and kept["colors"] == 1, kept
     assert kept["uv_maps"] == 1 and kept["sharp"] == kept["seam"] == kept["crease"] > 0, kept
+    assert kept["face_sets"] == 2, kept
     result_mesh = obj.data
     assert [m.name for m in result_mesh.materials] == ["Top", "Bottom"]
 
@@ -341,6 +345,12 @@ try:
     for polygon in result_mesh.polygons:
         if abs(polygon.center.z) > 0.1:
             assert polygon.material_index == int(polygon.center.z < 0), polygon.center
+    # Face sets come back by the nearest source face, as Sculpt Mode reads them.
+    face_sets = result_mesh.attributes[addon.transfer.FACE_SET_ATTRIBUTE]
+    assert face_sets.domain == "FACE" and face_sets.data_type == "INT"
+    for polygon in result_mesh.polygons:
+        if abs(polygon.center.x) > 0.1:
+            assert face_sets.data[polygon.index].value == (7 if polygon.center.x > 0 else 3), polygon.center
     for vertex in result_mesh.vertices:
         weight = next((g.weight for g in vertex.groups if g.group == group.index), 0.0)
         assert abs(weight - max(vertex.co.x, 0.0)) < 0.02, (vertex.co, weight)
