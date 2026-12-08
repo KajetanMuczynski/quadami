@@ -126,6 +126,50 @@ are places where our code departs from "apply the three operators until none app
 to find that departure and lean on Lyon's proposition, not on a new construction and a new proof. To be
 decided by Kajetan; the next step is a probe, not code.
 
+## 0c. Rule H1: hairpin strips first (lane R; written 2026-12-08 before its code and before its runs)
+Kajetan, 2026-12-08: "Do it", and the reading rework after it by the same workflow (plan text, code, fresh
+reviewer). This section is the plan text of the order rule only.
+
+**Words.** A zero strip's line is its layout points at whole heights, L_0 .. L_top, as N4 reads them from the
+strip's long side. A *hairpin strip* is a zero strip two of whose units lie on the same two layout points:
+{L_i, L_i+1} = {L_j, L_j+1} for some i < j. Every strip that one fibre crosses twice is one; the converse
+fails only where the layout has two edges between the same two points.
+
+**Rule.**
+- H1a. In every order of V2 (by index, reversed, shuffled) the hairpin strips are moved to the front. Among
+  themselves they keep the order they had, and so do the others.
+- H1b. V1 (receiver first) is not applied while the strip being handled is a hairpin strip.
+- Nothing else changes. V2's eight orders stay. A switch `--no-hairpin-first` turns H1 off, for controls only.
+
+**Why.** Section 0b: a hairpin strip cannot be read by step Z once the strips inside its bend have been handed
+to it; read first, it can. The order of collapses is free in both papers (Lyon 2019 section 6.1: "until none
+can be applied anymore"; Brueckler, Campen 2023 section 6.2.1: any order within a class).
+**Prior art.** None for this rule: it works round a limit of step Z's own reading (a cell glued to itself),
+which the papers do not have. It is not the guarantee; the reading rework is.
+**Known limits, before any run.** Two hairpin strips that lie in each other's bends are not helped. On the
+16 synthetic draws of section 0b one draw stayed stuck on this message in every order.
+
+**Lines.**
+- H-G, hard: the fast gate is green. On the three sets, split arm, against the reference files of addendum
+  14 (`3aceaa1a`): stuck stays 0 / 0 / 0, and line G holds for Z1, Z2, Z4, T1, T1s, T2 (no solve that held a
+  line fails it).
+- H-1, hard: on the three sets V2 never fires (`orders_stuck` empty on every solve). Before: once.
+- H-2, hard, a check of the code and not a test of the rule (the rule was found on this solve): `closed`
+  `ellipsoid_0.4_0.003/fast-t150/u4`, the pipeline's own class, one order each, first orders 2 to 201
+  (the 200 shuffles): stuck 0. Control: with `--no-hairpin-first` at least one of the 200 is stuck.
+- H-3, the independent test: synthetic draws with a double crossing, drawn with seed 31 after this text is
+  committed, numbers stored, each run by the pipeline's class as the gate runs it (receiver first, eight
+  orders), H1 off and on. Hard: no draw that ends with H1 off is stuck with it on, and every run that ends
+  holds Z1, Z2, Z4. Reported: how many more end, and why the rest do not.
+- Reported: hairpin strips per set; solves whose rows differ from the reference at all.
+
+**Sets and arms.** The twelve fixtures; `axe` (workspace only), `primitives`, `closed`; split arm. No stress
+arm (the rule runs in the main arm). The blade's whole gate is run again only if the blade has a hairpin
+strip, because without one step Z's order, and so its result, is the same by construction.
+**If the whole sets take hours here:** every solve with a hairpin strip is run, and of the others a seeded
+sample of 40 per set, whose rows must equal the reference rows; the note then says "sample", not "set".
+**Fix rounds.** At most two, for defects of the code. A line that fails for the method is reported.
+
 ## 1. Verdict
 - The order dependence has one measured cause, and it is not the one in the brief. My hypothesis there (the
   stuck strip is "not simple" in Myles 2014's sense, and Myles' order would cure it) is withdrawn: nothing
