@@ -1089,3 +1089,53 @@ a low limit was repaired with more collapses, so more of its inner vertices move
 Prior art: Ebke 2013 section 3.1 (truncation) for what R7a leaves out; Heistermann 2023 appendix A says the
 result of its own collapses depends on the order and gives no rule; W4 and V2 not found in a held paper
 (the reviewer's keyword search of today for V1 covers "order"; none for a descending limit).
+
+## Addendum 15, 2026-12-08 11:45: lanes for the research work (Kajetan: "3rd has to change as well")
+Until now every change paid the whole ritual: addendum, fixtures, three sets, the blade's whole gate, stress
+arms, a reviewer, a note; about 2.5 hours for a one-line fix. From now the work to be done decides the lane:
+- P, probe. Measures or reads; the pipeline is not changed. No addendum. The result is labelled unconfirmed
+  and goes into the session note.
+- D, defect or tool. The plan already says what the code should do, or only a tool or a report changes. No
+  addendum; one line in the session note. Test: the fast gate and the blade in the split arm (about 6
+  minutes). If a line moves that the fix was not for, the change is lane R.
+- R, rule. A new or changed rule or line. Addendum before code, fixtures, frozen commit, then the three sets
+  once in the split arm (two processes side by side, about 18 minutes), line G. A stress arm only where the
+  rule cannot run in the main arm. The blade's whole gate only when the rule changes what step Z keeps
+  (walls, cells, the reading); otherwise the fast gate.
+- M, milestone. A step declared done, or a claim that leaves the branch (a professor, a PR): snap and mix10
+  arms, the whole gate on every set, second routes, a fresh disprover.
+- A new step is built on the fixtures and the blade first, at lane D's speed; its lines are set, by an
+  addendum, once it runs end to end.
+- One fresh reviewer per milestone or per day's headline claims, not per addendum.
+Not changed: an addendum before code for every rule; no line, set or arm changed after results; at most two
+named fix rounds; a method failure is reported as one; the labels [M], [C], [I]; "what would falsify" and
+"what I did not re-check" at the end of every note.
+
+## Addendum 16, 2026-12-08 11:45, before any code: a thin slice to the end (steps S, O, X)
+Asked (Kajetan, 11:28): "Go for the thing slice first." Purpose: one quad mesh out of this path for every
+solve, to learn which of the open points of steps Z and T matter downstream. Thin means:
+- S, thin. No solver unknowns. The cells' maps are written out as one triangle mesh with a place in the plane
+  per triangle corner: the mesh after steps E, Z and P4, each triangle with the corners of its own cell's map.
+  Two triangles of different cells then differ across their common edge by a quarter turn and a whole shift,
+  which is what the extractor asks for.
+- O, thin: none. The map of step T goes to X as it is.
+- X, thin: Ebke 2013's extractor as vendored (`thirdparty/libQEx`, C interface `qex_extractQuadMesh`, vertex
+  valences not given), through a small driver. None of the product's cleanup after extraction.
+Lines, named now, for the slice only:
+- S1t (hard): every triangle of the mesh after Z is in the written mesh once (P4's pieces for the triangles it
+  cut); the written mesh is edge-manifold with the Euler characteristic and the border loops of the mesh it
+  came from; across every edge between two triangles the two images of the edge differ by a quarter turn and
+  a shift whole within 1e-9.
+- X1 (hard): the extractor returns a mesh; its quads are the quantizer's (`tq_implied_quads`); it is
+  edge-manifold with the Euler characteristic and border loops of the triangle mesh.
+- X2 (reported; this is what line F will be read from once O and the cleanup are in): quads with a corner
+  turned against the face (`metrics.folded_faces`, the count the product's arms were measured with), per
+  solve and summed over the blade's 20 solves. For orientation only: R1 has 112 there, the best product arm
+  42, and line F passes at 20 or fewer; the slice has no optimisation and no cleanup, so this is not F.
+- Not measured in the slice: the length of marked lines followed.
+Built on the fixtures and the blade (lane D speed); then the three sets once in the split arm, index order.
+Stated now: I expect S1t to hold once the code is right; for X1 I expect the quad count to be exact where the
+map is valid, and I do not know what the extractor does with the cells that pass the floor narrowly or with
+wall edges whose two sides differ in the last bits (its truncation is meant for those). For X2 I expect few
+folded quads but thin ones where step T's triangles are thin.
+Prior art: Ebke 2013 for X; S, thin, is the input format the extractor documents.
