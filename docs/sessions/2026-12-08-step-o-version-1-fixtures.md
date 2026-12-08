@@ -34,3 +34,20 @@ What would falsify this: the whole sets or the blade showing X2 falling clearly 
 places do not reach the extractor (checked against: the output's vertices differ by up to 1.42 between the arms).
 What I did not re-check: the 4 x 4 Hessian against finite differences (only the gradient, on a toy cell: directional
 derivative -2.2085 analytic route against -2.2085 numeric); X2's code (`metrics.folded_faces`, shared); the blade.
+
+## Addition: where the folded quads sit (coordinator's request, same day)
+Script `tools/bench/tmesh_foldplace.py` (read-only): each output corner is matched by its 3D place to a whole-number
+point of a cell's map (0 corners unmatched on the 11 solves with a quad mesh) and labelled node (a T-mesh node of that
+cell, from `reading`), wall (elsewhere on the cell's border) or inside; a quad takes its most fixed corner's label.
+Measured [M], fixtures, one route only:
+
+| quad's most fixed corner | folded, no O | folded, O | all quads |
+|---|---|---|---|
+| node | 34 | 34 | 873 (12 %) |
+| wall | 2 | 2 | 2,396 (33 %) |
+| inside | 0 | 1 | 3,977 (55 %) |
+
+The 11 folded quads of `ellipsoid_0.15_0.003/quality-t150/u1#60`: 10 have a corner at a node, 1 on a wall, none only
+inside [M]. The one fold O added (`prim_cone`) is an inside quad. Inferred [I], not checked by a second route: the
+folds of the fixtures sit at nodes, which version 1 and the planned version 2 both keep fixed, so neither can reach
+34 of the 36; sliding walls (version 2) could reach at most 2. Not separated: nodes at cones against T-junctions.
