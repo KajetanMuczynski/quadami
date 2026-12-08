@@ -61,7 +61,11 @@ his rule it is a go, pending the whole sets. The price he should weigh: on half 
   an end at a T-mesh node not whole in B.
 - `primitives` differing between arms: the six fixtures have no reduced end, so they were not made again here.
 
+## Blade
+Pending: the coordinator's whole-set thread runs the blade in arm B (exact input, sha256 b9f8cd4d..., matches
+the run). Its result is not part of this note.
+
 ## What I did not re-check
-- Whole sets, replicates, blade; `primitives` fixtures in arm B (need bpy; equal by construction [I]).
+- Whole sets, replicates, blade (pending, above); `primitives` fixtures in arm B (need bpy; equal by construction [I]).
 - The product's final quad output (`out.obj`) and its folds, only the research slice.
 - Whether the energy rise matters for real meshes beyond the counts above.
