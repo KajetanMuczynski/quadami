@@ -1,0 +1,31 @@
+== closed orientable F=1: connected maps by (C, H): C=False H=False: 1, C=True H=False: 2
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 0 of 0
+   disagree F=1 C=True H=False why=('corner',): 2
+   e.g. F=1 V=3 E=2 chi=2 borders=0 orientable=True loops=0 multi=0 C=True H=False ['corner twice'] faces=[(0, 1, 0, 2)] twists=None
+== closed orientable F=2: connected maps by (C, H): C=False H=False: 96
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 0 of 0
+   sphere maps: least inner valence defect on a side of a closed path: length 1 -> None, length 2 -> 3
+== closed orientable F=3: connected maps by (C, H): C=False H=False: 9440, C=True H=True: 64
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 64 of 64
+   sphere maps: least inner valence defect on a side of a closed path: length 1 -> None, length 2 -> 3
+== closed orientable F=4: connected maps by (C, H): C=False H=False: 1877760, C=True H=True: 2304
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 2304 of 2304
+   sphere maps: least inner valence defect on a side of a closed path: length 1 -> None, length 2 -> 3
+== open orientable F=1: connected maps by (C, H): C=False H=False: 7, C=True H=False: 2, C=True H=True: 1
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 0 of 1
+   disagree F=1 C=True H=False why=('corner',): 2
+   e.g. F=1 V=3 E=2 chi=2 borders=0 orientable=True loops=0 multi=0 C=True H=False ['corner twice'] faces=[(0, 1, 0, 2)] twists=None
+== open orientable F=2: connected maps by (C, H): C=False H=False: 632, C=True H=True: 32
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 16 of 32
+   sphere maps: least inner valence defect on a side of a closed path: length 1 -> None, length 2 -> 3
+== open orientable F=3: connected maps by (C, H): C=False H=False: 116672, C=True H=True: 2560
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 1792 of 2560
+   sphere maps: least inner valence defect on a side of a closed path: length 1 -> None, length 2 -> 3
+== closed non-orientable F=1: connected maps by (C, H): C=False H=False: 9
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 0 of 0
+== closed non-orientable F=2: connected maps by (C, H): C=False H=False: 1344
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 0 of 0
+== closed non-orientable F=3: connected maps by (C, H): C=False H=False: 570112, C=True H=False: 128
+   C and H hold but Eppstein 2008's 'share one edge, one vertex or nothing' fails: 0 of 0
+   disagree F=3 C=True H=False why=('directed', 'two'): 128
+   e.g. F=3 V=4 E=6 chi=1 borders=0 orientable=False loops=0 multi=0 C=True H=False ['directed side twice', 'two quads on one vertex set'] faces=[(0, 1, 2, 3), (1, 0, 2, 3), (1, 2, 0, 3)] twists=[0, 1, 1, 0, 0, 1]

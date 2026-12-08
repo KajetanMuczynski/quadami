@@ -1,0 +1,15 @@
+one-quad sphere (T-mesh: 1 cell 1x1, 2 edges, 3 nodes): {'T-mesh edges from a node to itself': 0, 'vertices of valence 2': 1, 'vertices of valence 1': 2, 'quads': 1, 'quads with a corner twice': 1, 'pairs of quads with the same four corners': 0, 'edges from a point to itself': 0, 'pairs of points joined by more than one edge': 0, 'T-mesh nodes split over several vertices': 0, 'points made of several vertices (pinch)': 0, 'V': 3, 'E': 2, 'euler': 2}
+   storage model: ['corner twice']
+   definition numbers-are-a-mesh-1: (a) holds | (b) simple: True | (c) not a pillow: True
+ellipsoid_0.15_0.003/quality-t150/u1#60: quads 185 simple True storage held
+ellipsoid_0.15_0.003/quality-t150/u2#59: quads 238 simple True storage held
+ellipsoid_0.15_0.003/quality-t500/u2#58: quads 547 simple True storage held
+ellipsoid_0.15_0.03/quality-t150/u0#59: quads 217 simple True storage held
+torus_0.03/fast-t150/u0#59: quads 185 simple True storage held
+torus_0.03/quality-t150/u5#64: quads 291 simple False storage ['corner twice', 'directed side twice']
+prim_cone/quality-t1000/u0#57: quads 935 simple True storage held
+prim_cone_open/quality-t1000/u0#57: quads 1008 simple True storage held
+prim_cube/quality-t1000/u0#56: quads 1014 simple True storage held
+prim_cylinder_open/quality-t1000/u0#54: quads 1020 simple True storage held
+prim_icosphere/quality-t1000/u0#60: quads 927 simple True storage held
+prim_uvsphere/quality-t1000/u0#58: quads 970 simple True storage held
