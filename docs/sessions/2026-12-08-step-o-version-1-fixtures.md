@@ -51,3 +51,25 @@ The 11 folded quads of `ellipsoid_0.15_0.003/quality-t150/u1#60`: 10 have a corn
 inside [M]. The one fold O added (`prim_cone`) is an inside quad. Inferred [I], not checked by a second route: the
 folds of the fixtures sit at nodes, which version 1 and the planned version 2 both keep fixed, so neither can reach
 34 of the 36; sliding walls (version 2) could reach at most 2. Not separated: nodes at cones against T-junctions.
+
+## Addition: which step makes each fold (rule in `docs/research/tracks/step-o.md`, written before the run)
+Script `tools/bench/tmesh_foldcause.py`, fixtures, arms `none` and `newton` [M]. The two fold tests (`metrics` and
+our own) agree on every quad of both arms. Quads matched across arms by cell and whole-number corners; 28 did not
+match, all on `prim_cylinder_open` (one cell that meets itself, a corner has two names in it), a solve with no fold.
+
+| | `primitives` | `closed` | all |
+|---|---|---|---|
+| folded without O | 6 | 30 | 36 |
+| of them still folded with O (not made by O) | 5 | 30 | 35 |
+| removed by O | 1 (wall) | 0 | 1 |
+| made by O | 2 (1 inside, 1 wall; both on `prim_cone`) | 0 | 2 |
+| folded with O | 7 | 30 | 37 |
+| without O, rule a: a map triangle under the quad not positive (T) | 0 | 0 | 0 |
+| without O, rule b: surface under the quad turns past 90 degrees | 0 | 14 | 14 |
+| without O, rule c: placement | 6 | 16 | 22 |
+| without O, a corner at a node | 5 | 29 | 34 |
+
+`primitives` 6 -> 7 is O making 2 folds on `prim_cone` and removing 1 on `prim_cone_open` [M]; both quads it folded
+exist, unfolded, without O. The 36 folds without O exist before O runs, so they are not from O [M: O switched off].
+What would falsify this: a different quad identity (e.g. by 3D centroid) giving other pairs; the surface test (rule b)
+uses bounding-box overlap, so it may count a triangle just beside the square.
