@@ -70,3 +70,9 @@ Notes: `docs/sessions/2026-12-06-reading-three-debts.md`. In one line each:
 | Corman and Crane 2025, Rectangular Surface Parametrization | not held, not read; named in `docs/LICENSES.md` as the repository that carries Coudert-Osmont 2024's code (its README read for the licence only, 2026-12-08) |
 | Knöppel 2013 (cross field) and Bouaziz 2012 (shape-up projections) | not opened in this branch; named in `docs/research/CODE.md` as metriko's steps 1 and 7b, from metriko's code |
 | Liu et al. 2021 (surface multigrid), Gillespie, Springborn, Crane 2021 (CEPS), Coiffier-Corman 2023 (moving frames), Dielen et al. 2021, Nagar and Raman 2018, Ray 2025 | not opened in this branch; licence rows of `docs/LICENSES.md` (older research threads, on master), cited for their code's licence only |
+
+## Read for track separation-checks (2026-12-08)
+| Paper | Read, and the note that records it |
+|---|---|
+| Brückler, Bommes, Campen 2022, Volume Parametrization Quantization for Hexahedral Meshing (QGP3D), TOG 41(4) art. 60 | PDF from Kajetan (project files), pdftotext: section 5 (5.1 to 5.6, definitions 5 and 6, conditions i to iv, the path search of 5.4) read in full; the rest only by keyword search ("separat", "critical", "boundar"); figures not viewed. Its code (github.com/HendrikBrueckler/QGP3D, GPL-3.0) read in part, `src/StructurePreserver.cpp` (where the searches start, what counts as reaching another entity), ideas only, nothing copied. `docs/sessions/2026-12-08-separation-checks.md` |
+| Brückler and Campen 2023, Collapsing Embedded Cell Complexes for Safer Hexahedral Meshing, TOG 42(6) art. 180 | Not re-read by this track: appendices A.1 and B as recorded in the project-files note `papers-notes/2026-12-08-bruckler-campen-2023-collapse.md` (full text read by another thread the same day) |
