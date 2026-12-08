@@ -63,9 +63,19 @@ Three test sets: the blade (20 solves, private), `primitives` (204), `closed` (4
   false on the public sets, and the theorem false on a mesh with a border without one more assumption). Open
   decision with Kajetan: repair the proof and review it again, or first a lane P probe of whether today's stuck
   states are where `tmesh_zero.py` departs from Lyon 2019's operators.
-- On synthetic whole numbers that pass A0 to A4 and A3, today's step Z is stuck in every order on 11 of 44
-  draws ("a zero stretch between two nodes that cannot move"); never with the quantizer's numbers on the public
-  sets. Unconfirmed (one reviewer, one script: `tools/bench/review/2026-12-08-order-free/reviewer/`).
+- Step Z's "fold" (2026-12-08, renamed "double crossing"): a line of the layout that crosses the same zero strip
+  twice. It is fixed by the T-mesh and the whole numbers before step Z starts, so step O, which only moves
+  vertices, cannot remove it; only the numbers can, at the source. Not a folded triangle.
+- The reviewer's "stuck in every order on valid numbers" is withdrawn as worded (author's check, `cec3dcbc`,
+  `tracks/order-free-z.md` section 0a, `review/2026-12-08-order-free/confirm_stuck.py`): of 53 fresh draws, 10
+  are stuck so, also in step Z as the gate runs it, and in all 10 a zero edge joins a cone to a point on a marked
+  line, which Campen's and Lyon's published test rejects. The gap is in the assumption lists (cone to cone only).
+  Still open: of 28 synthetic draws with a double crossing, step Z with its 8 orders is stuck on 5 (not checked
+  against the full published test). The broken lemma L3 is confirmed by hand on the gate fixture; the 91 to 140
+  solves rest on the reviewer's script alone.
+- Lyon 2019 never tests line-against-line separation; it argues it from the corner nodes at the ends of feature
+  lines. A marked ring has no corners, so for our inputs the rule must be tested directly; whether our quantizer
+  does is not known. Separation rules S1 to S5 for the other tracks: `tracks/order-free-z-for-other-tracks.md`.
 
 ## Rules
 1. Lanes (addendum 15). P, probe: no pipeline change, no addendum, result labelled unconfirmed. D, defect or
