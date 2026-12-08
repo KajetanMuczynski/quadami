@@ -1090,7 +1090,7 @@ Prior art: Ebke 2013 section 3.1 (truncation) for what R7a leaves out; Heisterma
 result of its own collapses depends on the order and gives no rule; W4 and V2 not found in a held paper
 (the reviewer's keyword search of today for V1 covers "order"; none for a descending limit).
 
-## Addendum 15, 2026-12-08 11:45: lanes for the research work (Kajetan: "3rd has to change as well")
+## Addendum 15, 2026-12-08 11:30: lanes for the research work (Kajetan: "3rd has to change as well")
 Until now every change paid the whole ritual: addendum, fixtures, three sets, the blade's whole gate, stress
 arms, a reviewer, a note; about 2.5 hours for a one-line fix. From now the work to be done decides the lane:
 - P, probe. Measures or reads; the pipeline is not changed. No addendum. The result is labelled unconfirmed
@@ -1111,7 +1111,7 @@ Not changed: an addendum before code for every rule; no line, set or arm changed
 named fix rounds; a method failure is reported as one; the labels [M], [C], [I]; "what would falsify" and
 "what I did not re-check" at the end of every note.
 
-## Addendum 16, 2026-12-08 11:45, before any code: a thin slice to the end (steps S, O, X)
+## Addendum 16, 2026-12-08 11:30, before any code: a thin slice to the end (steps S, O, X)
 Asked (Kajetan, 11:28): "Go for the thing slice first." Purpose: one quad mesh out of this path for every
 solve, to learn which of the open points of steps Z and T matter downstream. Thin means:
 - S, thin. No solver unknowns. The cells' maps are written out as one triangle mesh with a place in the plane
