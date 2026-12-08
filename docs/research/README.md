@@ -96,10 +96,10 @@ flags. Each holds `source.json` with the commit and flags. Wall times, build of 
 14 min (one core each, run side by side).
 Check the traced records against the twelve fixtures (same record number; only `input` and `*_seconds` may differ).
 
-The UV sphere cannot be re-made as it was: Blender writes its triangles in a new order on every run of
-`make_primitives.py` (7 of 7 runs gave 7 different files, same vertices and same triangles), and the remesher's
-output depends on that order. So `prim_uvsphere` (fixture and 12 solves) differs from the 2026-12-06 sets; the
-other 192 `primitives` solves and all 422 `closed` solves match. Results of the re-made sets:
+The UV sphere was changed on 2026-12-08 (Kajetan's decision, after results): Blender writes its triangles in a new
+order on every run and the remesher's output depends on it, so `make_primitives.py` now writes them in a fixed
+order (only for the UV sphere; the other 16 files are as before). Its 12 solves and its fixture are new; the
+other 192 `primitives` solves and all 422 `closed` solves match the 2026-12-06 sets. Results of the re-made sets:
 `docs/sessions/2026-12-08-regenerated-test-sets.md`.
 
 ## Open decisions (Kajetan's)
