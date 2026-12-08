@@ -21,10 +21,15 @@ All PDFs from the project files, as text with `pdftotext -layout`; no figure vie
 1. **Unknowns.** Per cell of `maps.out`, the classes not in `fixed`. Every class in `fixed` (nodes, wall vertices,
    P4 midpoints on a side) keeps its stored doubles. Cells are independent.
 2. **Reference.** For each map triangle t of a cell, its surface triangle laid flat, `flat(*(place3[x] for x in t))`
-   from `tmesh_floor.py`, times one scale per solve, sqrt(mapped area / surface area) summed over all triangles of
-   all cells of `maps.out` after step T, computed exactly as `tmesh_floor.measure` does. To keep the two from
-   drifting, that computation moves into a function of `tmesh_floor.py` that both call (no change to its output;
-   the gate shows it).
+   from `tmesh_floor.py`, times one scale per cell (Kajetan, 2026-12-08, after the count below and before any code):
+   sqrt(the cell's map area / the cell's surface area), both summed over the cell's triangles of `maps.out` after
+   step T, the surface area over the triangles in the energy (rule 3). Every cell then has q = 1: its reference area
+   equals its map area. Line T1f keeps the one scale per solve of `tmesh_floor.py`; that is a measurement and is
+   not changed. Why: a cell's map area is fixed by its border, so with one scale per solve a cell drawn q times too
+   big keeps q whatever O does; the |J^-1|^2 half of the energy (against squashing) then weighs about 1/q^2 of the
+   |J|^2 half, and the energy's values mostly measure q. On the twelve fixtures (`tools/bench/tmesh_cellscale.py`,
+   commit `1a7ffb0`, [M]): in `closed` 42 % of cells are more than 2x from their solve's ratio and 23 % more than 4x
+   (largest 75x); in `primitives` 16 % and 3 %.
 3. **Triangles out of the energy** (the brief's question). A triangle whose surface area (of its flat triangle,
    before scaling) is under 1e-12 of the solve's mean surface triangle area, or for which `flat` returns None,
    takes no part in the energy; it is still checked for orientation like every other triangle. This is the
@@ -84,11 +89,6 @@ Not designed further here.
   triangles of the repair (Shen's warning); the per-vertex arm is then the next arm, by a new plan.
 
 ## For Kajetan to weigh (not changed here)
-- One scale per solve. Each cell's map area is fixed by its border (w times h), so where the quantizer made a cell
-  bigger or smaller than its surface, no inner placement matches the reference's area and the energy trades shape for
-  area there. A scale per cell (the cell's own map area over its surface area) would make version 1 optimise shape
-  only. Your choice was per solve; the number of cells whose own ratio is far from the solve's could be reported
-  first if you want to decide on data.
+- (Settled 2026-12-08: one scale per cell, rule 2.)
 - The border is fixed in version 1, so folds caused by where step T put the wall vertices (P3) cannot move.
-- Speed: Python, one sparse solve per cell and round. The whole `closed` set has about 1M quads; the time is
-  reported, and if it is hours the coordinator should know before running it.
+- Speed: Python, one sparse solve per cell and round; the time is reported. Kajetan: it will be ported to C++.
