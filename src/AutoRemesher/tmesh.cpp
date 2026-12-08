@@ -23,6 +23,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -777,6 +778,12 @@ namespace {
             return true;
         }
 
+        static bool criticalEnds()
+        {
+            const char* value = std::getenv("AUTOREMESHER_CRITICAL_ENDS");
+            return nullptr != value && std::string(value) == "1";
+        }
+
         size_t vertexNode(size_t vertex)
         {
             auto found = m_vertexNodes.find(vertex);
@@ -784,7 +791,11 @@ namespace {
                 return found->second;
             Node node;
             node.kind = 0;
-            node.critical = m_class[vertex] == NodeVertex && m_onlyDirection[vertex] < 0;
+            // Research (track critical-ends, --experiment critical_ends=1): the
+            // end of a held line that sends out one path only is critical too,
+            // so the numbers put it on a whole point. Unset: not critical
+            // (Campen et al. 2015, 9.1; plan addendum 2).
+            node.critical = m_class[vertex] == NodeVertex && (m_onlyDirection[vertex] < 0 || criticalEnds());
             slotsAt(vertex);
             node.quarters = m_slots[vertex].second.first;
             node.cyclic = m_slots[vertex].second.second;
