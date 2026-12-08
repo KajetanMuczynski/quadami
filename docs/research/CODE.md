@@ -30,12 +30,32 @@ So it is the same method as the papers, built end to end, with the same open poi
 throws when stuck. It does not replace `docs/research/tracks/order-free-z.md`; it is the first independent
 implementation we can compare with.
 
+## metriko step by step against this branch (from `lib.h`)
+| metriko | Here | Note |
+|---|---|---|
+| 1. Cross field (Knöppel 2013) | the product's field | another method |
+| 2. Integer-grid map by iterative rounding, "locally injective" | the product's map (part A) | unmeasured on both sides |
+| 3. Motorcycle graph | have (C++) | |
+| 4. Quantization | have (C++) | its validity test is Campen 2015's only (addendum 16: not sufficient) |
+| 5. Collapse of zero arcs, snap to mesh vertices | steps E and Z (Python) | it throws when zero quads are left |
+| 6a. Cut, Tutte map per patch | step T (Python, with Shen 2019's repair) | it has no repair |
+| 6b. SLIM kept seamless | **step O: nothing here** | `tutte/tutte_slim.h` |
+| 7a. Extraction (own code after Ebke 2013) | libQEx (addendum 16) | |
+| 7b. Relaxation of the quads on the surface (Bouaziz 2012, squares), a step that would fold a convex quad is refused | **nothing on the research path** | `patching.h` |
+| 8. Patch label per quad | nothing | not needed for the guarantee |
+It has no marked lines, no meshes with a border, no repair, no answer when the collapse is stuck.
+
 ## What to do with it
 - Step O: `tutte/tutte_slim.h` is SLIM with the symmetric Dirichlet energy, kept seamless (the copies of a
   vertex across a wall move together under the quarter turn and whole shift; only cones are fixed), with
   libigl's line search that flips no triangle. This is version 2 of the step-o brief, already written by
   someone else under a licence we may use. The step-o worker reads it before designing.
+- After step X: its quad relaxation with the fold guard is a candidate against the folded quads of
+  addendum 16 (0.28 to 0.97 % with step O empty).
+- The C++ side: every step of it is C++, ours of E, Z, T, S are Python. A candidate skeleton for the port.
 - A baseline: build it and run it on the `closed` meshes (closed surfaces, which is all it takes): how many
-  inputs throw, where, and how many folded quads its output has by `metrics.folded_faces`. Lane P.
+  inputs throw, where, and how many folded quads its output has by `metrics.folded_faces`. Lane P. Not done
+  in the first thread's workspace: it needs GCC 14 (`std::ranges::to`; GCC 13.3 fails, tested), and that
+  workspace holds the private data. Until this is run, nothing above is measured: read, not tested.
 - Step Z: its merged line is a second design to hold against ours; whether its loop is stuck on a fold was
   not tested.
