@@ -73,3 +73,27 @@ match, all on `prim_cylinder_open` (one cell that meets itself, a corner has two
 exist, unfolded, without O. The 36 folds without O exist before O runs, so they are not from O [M: O switched off].
 What would falsify this: a different quad identity (e.g. by 3D centroid) giving other pairs; the surface test (rule b)
 uses bounding-box overlap, so it may count a triangle just beside the square.
+
+## Addition: what removes the 36, by node kind (coordinator's request, same day)
+Script `tools/bench/tmesh_foldoptions.py`, fixtures, without O, against the guarded relaxation of branch
+`exp/quad-relax-guard` at `e4ff8ea4` (`tmesh_relax.py run ... --keep`, run from a worktree of that branch; its faces
+equal the slice's on every solve) [M]. Node kinds from step Z's records: cone (critical, no marked line), line corner
+(critical, on a marked line), line node (not critical, on a marked line), T-junction (other).
+
+| cause (rule a-c) | folded without O | unfolded by the guarded relaxation | still folded |
+|---|---|---|---|
+| surface | 14 | 11 | 3 |
+| placement | 22 | 21 | 1 |
+| all | 36 | 32 | 4 |
+
+The relaxation folds no new quad on the fixtures. The 4 left all touch a node on a marked line or a cone: quads with
+cone+line corner (1, placement), T-junction+cone (2, surface), line corner+line node (1, surface).
+Node vertices that are quad corners, moved by the relaxation / kept: cones 67 / 6, T-junctions 123 / 3, line corners
+0 / 67, line nodes 0 / 83 (it holds everything on a marked line). 166 T-junction and 44 line-node vertices of step Z
+are not quad corners (not looked into).
+
+**Correction** to the addition above: rule b ("the surface under the quad turns past 90 degrees") holds for the
+corners where they are; I wrote that no map can fix such a fold. Wrong: 11 of the 14 are unfolded by moving the
+corners elsewhere on the surface [M]. Rule b does not show that a smaller size is needed.
+Caveat: the relaxation's own line 2 (marked lines held, checked by a second route) does not hold yet (its commit
+`e4ff8ea4`: "line 2 defective, 2b fails on closed"), so "keeps marked lines" is not yet checked there.
