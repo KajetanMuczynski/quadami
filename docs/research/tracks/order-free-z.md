@@ -4,6 +4,53 @@ Branch `exp/order-free-z`, cut from `exp/guide-ring-cycles` at `6464e0b8`. 2026-
 is changed by this note. Labels: [M] measured, [C] checked by a second route, [I] inferred. In the proof:
 [P] proved here, [T] a textbook theorem cited from memory and not opened today, [G] a gap, named.
 
+## 0. Status after review (2026-12-08): the proof does not stand. No code is written from this note
+A fresh reviewer, whose only task was to break this note, reported the same day. Its scripts are in
+`tools/bench/review/2026-12-08-order-free/reviewer/` (copied with a header and relative imports; public sets
+only); its counts below are its own [M], re-run by the author only where marked. Sections 1 to 11 are left as
+written, as the record of what was reviewed.
+1. **L3 is false on the public sets, with no fold involved.** Z'3 says a rung or zero edge with one cell on both
+   sides is no wall any more, and L3(c) says such an edge is always met forth and back. It is not: a cell can
+   pass the same class twice (355 cells in 184 `closed` solves), and a zero edge can then have the cell on
+   both sides from two passages. Without it the cell's region is a ring. Regions that are no disc: 148 in 140
+   of 422 `closed` solves with rule C(4) alone, 98 in 91 with the reviewer's reading of rule C; `primitives`
+   0 and 12. Re-run by the author: `reviewer/check_regions.py` on the 250 sphere solves of `closed`, 21 of
+   7,997 cells are no disc (Euler number 0 or -1, and the complement in as many pieces). Smallest case: fixture `closed` `torus_0.03/quality-t150/u5`, cell 55. "The proof holds for any
+   choice of kept wall" is false, the theorem's last paragraph starts from a region that is no disc, and
+   "the proof covers stage 1 up to L3" is withdrawn.
+2. **On a mesh with a border the theorem is false as stated.** A pinch: two cells joined by a zero strip whose
+   one long side is half border, half cell, and the other the reverse. A0, A1, A2, A4 hold (`classes.py`
+   passes it; re-run by the author, `reviewer/synth_pinch.py`), the layout is not a surface at the class the
+   two cells share. Missing: a class meets the border in at most one connected piece. 0 of 204 `primitives`
+   solves are pinched; 24 have classes that touch the border at two or more lattice points. [G2] is false.
+3. **All numbers zero** passes A0 to A4 as worded; a cell of non-zero size must be asked for.
+4. **L4**: its K holds all rungs, Z'2 cuts only some. After Z'3 one class's walls are in two or more pieces
+   joined only by an uncut rung in 51 `closed` and 12 `primitives` solves: "a tree of walls" is false there.
+   [G3]'s concrete rule is not a regular neighbourhood when a mesh edge joins two vertices of K without
+   lying in K [I, reviewer's argument]. **L5**: a unit edge with both ends at the point is crossed twice.
+5. **Prior art was misreported in section 11.** Lyon 2019 does give a proof with a termination argument:
+   proposition 6.1 and appendix A.3 (re-read by the author today, text lines 815 to 823 and 1433 to 1479):
+   with the free-boundary separation test no state of its three local operators is stuck, and the count of
+   zero patches still to collapse falls. Its hypothesis includes what item 2 misses (border nodes and arcs in
+   the separation test; a zero arc between two border nodes only if border zero arcs join them). Myles'
+   "zero loop" is A1, not only A2.
+6. **What stood.** The counts of `classes.py` (the reviewer's own code: 0 differences on 626 solves, same
+   partition as `Zero.layout`); the fold as cause, sharpened: on the fold solve it is stuck exactly when
+   strip 34 comes before strip 54 (25 of 25 in 60 shuffles; strip 33 does not matter, so the table in
+   section 2 is too coarse); 0 stuck of 480 shuffled runs on 40 solves without a fold; on other whole numbers
+   on the same T-meshes 14 of 19 draws with a fold depend on order, 0 of 25 without. On closed surfaces the
+   reviewer could not break the conclusion (2,597 random draws: the layout is always the surface), only the
+   proof. Two defects in `classes.py` with no effect on the sets (a loop at a class of one point is not
+   counted; the count is b1 minus b2).
+7. **New, outside the note:** on other whole numbers that pass A0 to A4 and A3, today's step Z is stuck in
+   every order on 11 of 44 draws ("a zero stretch between two nodes that cannot move"). Not with the
+   quantizer's numbers on the public sets. So stage 1, which keeps that code, could not hold line Zr.
+
+What follows from it [I, not tested]: today's step Z is Lyon 2019's section 6 in outline. If its stuck states
+are places where our code departs from "apply the three operators until none applies", the cheaper route is
+to find that departure and lean on Lyon's proposition, not on a new construction and a new proof. To be
+decided by Kajetan; the next step is a probe, not code.
+
 ## 1. Verdict
 - The order dependence has one measured cause, and it is not the one in the brief. My hypothesis there (the
   stuck strip is "not simple" in Myles 2014's sense, and Myles' order would cure it) is withdrawn: nothing
@@ -202,7 +249,8 @@ lines. What goes: strips handled one after the other, the reading of a strip by 
   his collapses of chains on the T-mesh; here nothing is ordered) and the valences of proposition 4 (they
   are what his joins of faces and vertices need; a star in a disc needs none).
 - Campen 2015 section 5 (7 Dec): A3. Lyon 2019 section 6.1 and A.3, Heistermann 2023 appendix A (7 Dec): they
-  re-embed arcs one at a time and give no proof that this ends; the latter says the result depends on order.
+  re-embed arcs one at a time; the latter says the result depends on order. (As first written this line
+  said neither proves that it ends. Wrong for Lyon 2019: see section 0, item 5.)
 - Rourke, Sanderson 1972, Introduction to Piecewise-Linear Topology: cited from memory for regular
   neighbourhoods; not held, not opened. The statement used should be checked in the book.
 - Is the design in a held paper? Not looked for beyond the passages above. A keyword search of the held
