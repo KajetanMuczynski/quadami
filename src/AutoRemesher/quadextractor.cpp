@@ -462,7 +462,24 @@ void QuadExtractor::smoothAndCleanUp(bool quiet)
     };
 
     report(0.31f, "Smoothing and projecting");
-    smoothAndProject(5);
+    if (getenv("AR_PROBE_TWCOUNT")) {
+        auto count = [&]() {
+            size_t n = 0;
+            for (const auto& f : m_remeshedPolygons) {
+                if (4 != f.size())
+                    continue;
+                const auto &a = m_remeshedVertices[f[0]], &b = m_remeshedVertices[f[1]], &c = m_remeshedVertices[f[2]], &d = m_remeshedVertices[f[3]];
+                if (Vector3::dotProduct(Vector3::crossProduct(b - a, c - a), Vector3::crossProduct(c - a, d - a)) < 0.0
+                    && Vector3::dotProduct(Vector3::crossProduct(c - b, d - b), Vector3::crossProduct(d - b, a - b)) < 0.0)
+                    ++n;
+            }
+            return n;
+        };
+        fprintf(stderr, "AR_PROBE_TWCOUNT before-smooth %zu of %zu\n", count(), m_remeshedPolygons.size());
+        smoothAndProject(5);
+        fprintf(stderr, "AR_PROBE_TWCOUNT after-smooth %zu\n", count());
+    } else
+        smoothAndProject(5);
 
     report(0.44f, "Splitting seven edge faces");
     splitSevenEdgeFaces();
@@ -2601,6 +2618,8 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                         normal += faceNormals[f];
                     normal = normal.normalized();
                     for (const double sign : { -1.0, 1.0 }) {
+                        if (getenv("AR_PROBE_ADAPT_MATERIAL") && sign > 0.0)
+                            continue;
                         Vector3 projected;
                         size_t hit = 0;
                         if (!projectToTargetMesh(m_remeshedVertices[i] + sign * depth * normal, &projected, &hit))
