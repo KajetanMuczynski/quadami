@@ -170,6 +170,61 @@ strip, because without one step Z's order, and so its result, is the same by con
 sample of 40 per set, whose rows must equal the reference rows; the note then says "sample", not "set".
 **Fix rounds.** At most two, for defects of the code. A line that fails for the method is reported.
 
+## 0d. Rule H1: results (2026-12-08; code frozen at `cd6ae9cc`, after fix round 1)
+Fix round 1 (a defect of the code, found by the fast gate's restart control): the rule sat inside
+`strip_order`, which that control replaces; it now applies to whatever order is given, and its counter is
+written only where a hairpin strip exists. No second round.
+
+| Line | Result |
+|---|---|
+| H-G, fast gate | green, 38 members, 0 differ from the manifest (no fixture has a hairpin strip, so the fixtures are unchanged to the last character) [M] |
+| H-G, three sets, split arm | stuck 0 / 0 / 0. `axe` 20 and `primitives` 204: every row equal to the reference of addendum 14, no hairpin strip. `closed` 422: line G holds for Z1, Z2, T1, T1f, T1s; Z4 and T2 on 422; the one Z1 failure is the solve that failed before [M] |
+| H-1 | V2 never fires on the three sets. **The rule text's "before: once" was wrong for this arm:** in the main arm it did not fire before either; the one firing of addendum 14 was in its other-first-order arms. So H-1 holds and shows nothing new [M] |
+| H-2 (check of the code) | first orders 2 to 201 on the solve the rule was found on: with H1 200 of 200 end and hold Z1, Z2, Z4; control without H1: 48 of 200 stuck [M] |
+| H-3 (independent test) | 21 draws with a double crossing, seed 31 (24 asked, 21 found), as the gate runs step Z. Hard part holds: 0 draws end without H1 and fail with it, every ended run holds Z1, Z2, Z4. Reported: **H1 gains nothing here.** 12 end both ways, 6 are stuck both ways on "a strip whose ends are not two points", 3 are the cone-on-a-marked-line case [M] |
+
+Reported: hairpin strips: 0 on `axe`, 0 on `primitives`, 3 in 3 solves of `closed` (`ellipsoid_0.4_0.003`
+`fast-t150/u4`, `fast-t500/u0`, `fast-t500/u2`); exactly those three rows differ from the reference (counters
+of the other order; one also in its energy counts), their lines unchanged. The other two were never stuck
+in 40 first orders with or without H1. The blade has no hairpin strip, so its whole gate was not run again.
+
+What H1 is worth, plainly: on the real sets it removes the dependence on the first order for the one solve
+that had it (200 of 200 instead of 152 of 200), without leaning on V2's retries. It is not a step toward
+the guarantee. Why H-3 shows no gain [M]: in all 6 stuck draws the hairpin strip is handled first and still
+cannot be read: its border already passes the end's layout point twice before any strip is handled.
+That is the reading limit of section 0b, and only the rework below addresses it.
+
+What would falsify: a first order on any of the three hairpin solves that is stuck with H1; a row of
+`axe` or `primitives` that differs. Not re-checked: the other-first-order arms of addendum 14 on whole
+sets (only the three hairpin solves can differ; two of them were checked on 40 orders, one on 200); the
+blade's whole gate (not needed by the rule text); no fresh reviewer has seen H1.
+
+## 0e. Reading rework (rule R2): DRAFT plan text, not frozen, no code
+Frozen only after QGP3D is read (Kajetan sends it), because which numbers must be readable is decided by
+the separation test, and the lines below name draws.
+
+**Aim.** Step Z reads every zero strip that the papers' operators could collapse, in particular a strip
+glued to itself along a side (Brueckler, Campen 2023 sections 3.1, 3.2; Lyon 2019 operator 3 asks nothing
+about self-contact). With it, the order of strips stops mattering for whether step Z ends.
+**What changes (N4 and R1 of addenda 10 and 12).**
+- R2a. A strip's ends are chosen among all pairs of passages through the two end layout points; a pair is
+  taken if it is the only one whose two sides read. (Today: the one passage, or the one at a node.)
+- R2b. A side may pass one vertex more than once. Heights belong to positions along the side, not to
+  vertices. In the code: `side.ht` (vertex to height) and `side.v.index(vertex)` go; 13 places use them
+  (`tmesh_zero.py` lines 78, 600, 605, 618, 639 to 641, 770 to 772, 788, 795, 808 at `cd6ae9cc`).
+- R2c. A run of one T-mesh edge is split where its places turn (an edge walked there and back).
+- Nothing else: kept sides, cuts, hand-over, N2, N3, N5, V1, V2, H1 stay as they are.
+**Known before any code [M]:** R2a alone fixes 0 of 25 stuck runs on the real solve; R2a with a loosened
+R2b and no change of the data structure fixes 6 of 25 and brings two new stuck reasons on the draws. So the
+three parts go in together or not at all.
+**Lines (draft).** Fast gate unchanged to the last character. Three sets, split arm: line G against
+`cd6ae9cc`. The real hairpin solve with H1 and V1 off, 60 shuffled orders: stuck 0. The stored draws (seeds
+11 and 31, numbers in `out/`): no stuck reason that today's code does not have; every ended run holds Z1,
+Z2, Z4; every draw still stuck is one the separation test of QGP3D rejects, or is reported by name.
+**After it.** A fresh reviewer on R2 and H1 together; then whether H1 and V2 can be removed.
+**Prior art.** The papers' collapses handle self-adjacent cells by construction; nothing to take as code
+(C4HexMeshing is GPL-3.0 and 3D; not opened).
+
 ## 1. Verdict
 - The order dependence has one measured cause, and it is not the one in the brief. My hypothesis there (the
   stuck strip is "not simple" in Myles 2014's sense, and Myles' order would cure it) is withdrawn: nothing

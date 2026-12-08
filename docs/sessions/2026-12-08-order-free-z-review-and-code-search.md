@@ -27,3 +27,13 @@
 - Point 4's premise corrected: step O cannot remove step Z's "fold" (renamed double crossing).
 - Not done: point 3 beyond a first reading; point 5 (nothing new to review yet); the reviewer's counts of 91
   to 140 solves; the full separation test on the stuck draws.
+
+## Evening: the stuck state against the papers; rule H1
+- Kajetan attached Brückler and Campen 2023 (read in full as text) and Lyon 2019 again (QGP3D is still to
+  come). Probes: the stuck state is a strip glued to itself, which the papers allow and step Z cannot
+  read (track file, 0b). Kajetan: "Do it" for the order rule, the reading rework by plan text, code, reviewer.
+- Rule H1 written before code (0c), implemented in `tools/bench/tmesh_zero.py` (frozen `cd6ae9cc`), run on the
+  fixtures and the three sets; results in 0d. All hard lines hold; on fresh draws H1 gains nothing.
+- Reading rework: draft plan text only (0e), to be frozen after QGP3D.
+- For the coordinator: `tmesh_zero.py` and `tmesh_runs.py` changed on this branch; four rows added to
+  `docs/READING-REGISTER.md`; the fast gate has no fixture with a hairpin strip, so it cannot see H1.
