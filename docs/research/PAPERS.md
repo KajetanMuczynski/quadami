@@ -14,7 +14,7 @@ unless marked; none of the pages was opened then except the Myles supplement (re
 | Floater 2003, One-to-one piecewise linear mappings over triangulations | step T (Tutte's map is one-to-one) | https://www.ams.org/journals/mcom/2003-72-242/S0025-5718-02-01466-7 |
 | Finnendahl et al. 2023, Efficient Embeddings in Exact Arithmetic | step T (why it does not fit: the border cannot be prescribed) | no link found by the search of 2026-12-08 |
 | Ebke, Bommes, Campen, Kobbelt 2013, QEx | step X; truncation of coordinates (section 3.1) | https://www.graphics.rwth-aachen.de/publication/03204/ , doi:10.1145/2508363.2508372 |
-| Garanzha et al. 2021, Foldover-free maps in 50 lines of code | step O. Not read in this branch | https://arxiv.org/abs/2102.03069 |
+| Garanzha et al. 2021, Foldover-free maps in 50 lines of code | step O. Read in part on 2026-12-08 (register) | https://arxiv.org/abs/2102.03069 |
 | Bommes et al. 2013, Integer-Grid Maps for Reliable Quad Meshing | validity of the numbers; step O's constraints | https://www.graphics.rwth-aachen.de/publication/03197/ , doi:10.1145/2461912.2462014 |
 | Capouellez et al. 2025, Feature-Aligned Parametrization in Penner Coordinates | part A candidate; precision fallback | https://cims.nyu.edu/gcl/papers/2025-Penner.pdf , doi:10.1145/3731216 |
 | Pietroni et al. 2021, Reliable Feature-Line Driven Quad-Remeshing | background | doi:10.1145/3450626.3459941 (from the register, not searched) |
