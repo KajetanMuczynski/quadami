@@ -2580,6 +2580,53 @@ void QuadExtractor::smoothAndProject(size_t iterations,
         return normal;
     };
     std::vector<Vector3> faceNormals(needNormals ? m_remeshedPolygons.size() : 0);
+    if (adaptMode >= 3) {
+        // PROBE mode 3: thickness/gap mask before smoothing. A point AR_PROBE_ADAPT_DEPTH
+        // edge lengths (default 0.5) inside (-n) or outside (+n) the vertex whose nearest
+        // point on T is on a face turned away from n: material or a gap thinner than
+        // about twice that depth. Such vertices and their ring smooth tangentially.
+        const char* depthEnv = getenv("AR_PROBE_ADAPT_DEPTH");
+        const double depth = (depthEnv ? atof(depthEnv) : 0.5) * averageEdgeLength;
+        for (const auto f : movingFaces)
+            faceNormals[f] = faceNormal(m_remeshedPolygons[f]);
+        std::vector<char> thin(vertexCount, 0);
+        tbb::parallel_for(tbb::blocked_range<size_t>(0, moving.size()),
+            [&](const tbb::blocked_range<size_t>& range) {
+                for (size_t k = range.begin(); k != range.end(); ++k) {
+                    const size_t i = moving[k];
+                    Vector3 normal;
+                    for (const auto f : vertexPolygons[i])
+                        normal += faceNormals[f];
+                    normal = normal.normalized();
+                    for (const double sign : { -1.0, 1.0 }) {
+                        Vector3 projected;
+                        size_t hit = 0;
+                        if (!projectToTargetMesh(m_remeshedVertices[i] + sign * depth * normal, &projected, &hit))
+                            continue;
+                        const auto& t = (*m_triangles)[hit];
+                        const Vector3 n = Vector3::crossProduct((*m_vertices)[t[1]] - (*m_vertices)[t[0]],
+                            (*m_vertices)[t[2]] - (*m_vertices)[t[0]]);
+                        if (Vector3::dotProduct(n, normal) < 0.0) {
+                            thin[i] = 1;
+                            break;
+                        }
+                    }
+                }
+            });
+        for (const auto i : moving) {
+            if (!thin[i])
+                continue;
+            useTangential[i] = 2;
+            for (const auto& neighbor : neighbors[i])
+                useTangential[neighbor] = 2;
+        }
+        if (getenv("AR_PROBE_ADAPT_LOG")) {
+            size_t count = 0;
+            for (const auto i : moving)
+                count += useTangential[i] ? 1 : 0;
+            fprintf(stderr, "AR_PROBE_ADAPT mask: %zu of %zu tangential\n", count, moving.size());
+        }
+    }
     for (size_t iteration = 0; iteration < iterations; ++iteration) {
         std::vector<Vector3> smoothedVertices(m_remeshedVertices);
         if (needNormals) {
@@ -2658,7 +2705,7 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                         smoothedVertices[i] = projected;
                 }
             });
-        if (2 == adaptMode) {
+        if (2 <= adaptMode) {
             // Only vertices that switched in this round pass it on to their ring, once
             std::vector<char> grown(useTangential);
             for (const auto i : moving) {
