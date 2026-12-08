@@ -64,3 +64,16 @@ A local test (one element at a time), unlike SEP, which is transitive over a cla
   stuck, extraction (slice: quads equal to the quantizer's) and folded quads of the slice. Twelve fixtures cannot
   decide whether a flag predicts a failure; that is the whole sets' question (coordinator).
 - No tolerance, switch or exemption is added after results; a check that misses a control is reported as failed.
+
+## Addition of 2026-12-08, 16:35 UTC (after the fixture results above; asked by the coordinator; written before its code)
+Brückler & Campen 2026 (Flexible Singularities), section 4.1.2, "non-simple features": on a cyclic feature two
+non-zero stretches can collapse onto each other while their ends are already joined along the feature by zero
+arcs; with no whole point inside the stretches, a search from whole points sees nothing. Their fix: double the
+numbers before the search, so every non-zero arc has a point inside. SEP as written has the same blind spot.
+- **SEP2**: SEP run on the numbers times two (every T-mesh edge's number doubled; classes, groups and names as
+  in SEP). Reported beside SEP; SEP, its lines and its results above are not changed.
+- separation-checks-5 (control, must hold): a marked ring on a torus made of two stretches of length 1 joined by
+  two edges of length 0, the cell between the stretches of width 0 (the paper's inset): SEP2 flags S3s, and SEP
+  flags nothing (the blind spot is real in our script). With the joining edges of length 1: neither flags.
+- separation-checks-6 (must hold on the fixtures): every class SEP flags, SEP2 flags too (a fixture with SEP > 0
+  has SEP2 > 0, kind for kind). Extra SEP2 flags are reported, not a failure.
