@@ -1,0 +1,36 @@
+# 2026-12-08 · step-o worker (cloud) · step O version 1 on the twelve fixtures
+- Repos/commits: branch `exp/step-o` from `exp/guide-ring-cycles` `da45b7b4`; plan `9245666` (before code); code in
+  the commit that adds this note.
+- Did: wrote the plan (`docs/research/tracks/step-o.md`); counted the cells' size ratios (`tmesh_cellscale.py`);
+  Kajetan chose one scale per cell (written into the plan before code); built `tmesh_optimise.py` (projected Newton
+  per cell, bounded step, exact sign where small) and `tmesh_slice.py --optimise newton`. Fast gate GREEN after the
+  change (38 members, 0 differ). Two runs give the same rows (energy and counts; seconds left out).
+- Measured [M], fixtures only (development, not the test; the three sets are the coordinator's):
+
+| | `primitives` (6 solves) none | newton | `closed` (6 solves) none | newton |
+|---|---|---|---|---|
+| O1 holds (no triangle area <= 0, no cell's energy up) | | 6 of 6 | | 6 of 6 |
+| O2 holds (border places bit-identical) | | 6 of 6 | | 6 of 6 |
+| S1t holds | 6 of 6 | 6 of 6 | 6 of 6 | 6 of 6 |
+| X1 holds | 6 of 6 | 6 of 6 | 5 of 6 | 5 of 6 (same solve, the extractor aborts) |
+| X2 folded quads | 6 on 3 solves | 7 on 2 solves | 30 on 4 solves | 30 on 4 solves |
+| energy D per triangle, highest | 1.56e8 | 1.14e3 | 3.89e9 | 7.65e6 |
+| energy D, median of the solves' medians | 5.10 | 4.48 | 9.24 | 5.83 |
+| time of O (CPU) | | 3.3 s | | 4.6 s |
+
+  Cells stopped: primitives 61 by two short rounds, 2 by no step kept (the cube, already at D = 4); closed 220 by two
+  short rounds, 53 with nothing to move, 1 by no step kept. No triangle was out of the energy (P6).
+- Found: by the plan's own falsifier ("if X2 does not fall on the fixtures' `closed` and `primitives` solves ... version 1
+  is reported as failed"), **version 1 fails on the fixtures**: the energy falls by orders of magnitude, X2 does not
+  (36 to 37). On `ellipsoid_0.15_0.003/quality-t150/u1#60` the output's vertices move by up to 1.42 (model about 2
+  long), yet the same 11 face indices are folded before and after [M]. So on that solve the folds do not depend on the
+  inner places of the cells [I]. Not named as a cause: 5 of the 11 straddle the sheet (thickness 0.0057, median quad
+  edge 0.098), 6 do not; whether the rest sit at nodes or wall vertices (fixed in version 1) was not measured.
+- Next: the coordinator's call whether the three sets are still run once (lane R says so; the fixtures are 36 folds,
+  the blade's 266 are the target). A measure of which folded quads touch a fixed place (node or wall vertex) would
+  tell whether version 2 (sliding walls) can reach them.
+
+What would falsify this: the whole sets or the blade showing X2 falling clearly with O; a bug by which the optimised
+places do not reach the extractor (checked against: the output's vertices differ by up to 1.42 between the arms).
+What I did not re-check: the 4 x 4 Hessian against finite differences (only the gradient, on a toy cell: directional
+derivative -2.2085 analytic route against -2.2085 numeric); X2's code (`metrics.folded_faces`, shared); the blade.

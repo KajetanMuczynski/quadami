@@ -7,7 +7,7 @@ Addendum 16 of docs/sessions/2026-12-02-plan-part-d-realization.md. S, thin: the
 one triangle mesh with a place in the plane per triangle corner. O, thin: none. X, thin: the vendored
 extractor (Ebke 2013) through the driver `bench/qex_map.cpp`, with none of the product's cleanup.
 
-    tmesh_slice.py run RUN_DIR SET OUT.jsonl --qex PATH_TO_qex_map [--keep DIR] [--only NAME] [step Z's switches]
+    tmesh_slice.py run RUN_DIR SET OUT.jsonl --qex PATH_TO_qex_map [--optimise newton] [--keep DIR] [--only NAME] [step Z's switches]
     tmesh_slice.py summary OUT.jsonl
 
 `run` writes one JSON line per solve and skips solves already in the file. Lines:
@@ -17,6 +17,8 @@ extractor (Ebke 2013) through the driver `bench/qex_map.cpp`, with none of the p
   X1   the extractor returns; quads are the quantizer's; the quad mesh is edge-manifold with the Euler
        characteristic and border loops of the triangle mesh
   X2   reported: quads with a corner turned against the face (`metrics.folded_faces`)
+With `--optimise newton`, step O version 1 (`tmesh_optimise.py`, track step-o) runs on the maps before S, and each
+row gets lines O1 and O2 and the energy before and after (`docs/research/tracks/step-o.md`).
 """
 import collections
 import json
@@ -140,6 +142,11 @@ def run(argv):
     qex = argv[argv.index("--qex") + 1]
     keep = argv[argv.index("--keep") + 1] if "--keep" in argv else None
     only = [argv[i + 1] for i, a in enumerate(argv) if a == "--only"]
+    optimise = argv[argv.index("--optimise") + 1] if "--optimise" in argv else None
+    if optimise not in (None, "newton"):
+        raise SystemExit("--optimise takes newton (step O version 1)")
+    if optimise:
+        import tmesh_optimise as O
     done = set()
     if os.path.exists(out_path):
         for line in open(out_path):
@@ -158,6 +165,14 @@ def run(argv):
             if reading is not None and len(reading) == sum(0 not in s for s in zero.size):
                 maps = Z.options(Z.ZeroMaps(zero, g["unit"]), argv)
                 maps.run(reading)
+                if optimise:
+                    before, ocount = O.snapshot(maps), collections.Counter()
+                    report = O.optimise(maps, ocount)
+                    lines = O.check(maps, before)
+                    row["o1"] = {k[4:]: v for k, v in lines.items() if k.startswith("O1")}
+                    row["o2"] = {k[4:]: v for k, v in lines.items() if k.startswith("O2")}
+                    row["o"] = {"before": O.summary_of(report["before"]), "after": O.summary_of(report["after"]),
+                                "seconds": round(report["seconds"], 3), "count": dict(ocount)}
                 points, tris = assemble(maps)
                 faces = [t[0] for t in tris]
                 live = [zero.tris[i] for i, c in enumerate(zero.label) if c is not None]
@@ -191,7 +206,9 @@ def summary(argv):
     rows = [json.loads(line) for line in open(argv[1])]
     mapped = [r for r in rows if "s1t" in r]
     print(f"{len(rows)} solves; stuck {sum(1 for r in rows if r['stuck'])}; mapped {len(mapped)}")
-    for line in ("s1t", "x1"):
+    for line in ("o1", "o2", "s1t", "x1"):
+        if line in ("o1", "o2") and not any(line in r for r in mapped):
+            continue
         good = [r for r in mapped if line in r and not any(r[line].values())]
         total = collections.Counter()
         for r in mapped:
@@ -200,6 +217,16 @@ def summary(argv):
     done = [r for r in mapped if "quads" in r]
     print(f"  quads out {sum(r['quads'] for r in done)}, the quantizer's {sum(r['wanted'] for r in done)}; "
           f"X2: folded quads {sum(r.get('folded', 0) for r in done)} on {sum(1 for r in done if r.get('folded'))} solves")
+    opt = [r for r in mapped if "o" in r]
+    if opt:
+        for when in ("before", "after"):
+            highest = max(r["o"][when]["highest"] for r in opt if r["o"][when]["highest"] is not None)
+            medians = sorted(r["o"][when]["median"] for r in opt if r["o"][when]["median"] is not None)
+            print(f"  O energy {when}: highest {highest:.4g}; median of the solves' medians {medians[len(medians) // 2]:.4g}")
+        stops = collections.Counter()
+        for r in opt:
+            stops.update({k: v for k, v in r["o"]["count"].items()})
+        print(f"  O time {sum(r['o']['seconds'] for r in opt):.1f} s (CPU);", dict(sorted(stops.items())))
     for r in mapped:
         if any(r["s1t"].values()) or any(r.get("x1", {"none": 1}).values()) or r.get("folded"):
             print("   ", r["solve"], {k: v for k, v in r["s1t"].items() if v}, {k: v for k, v in r.get("x1", {}).items() if v},
