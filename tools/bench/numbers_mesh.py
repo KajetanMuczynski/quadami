@@ -227,7 +227,48 @@ def build(dump):
     out["V"], out["E"] = V, Ecount
     out["short cycles"] = short_cycles(len(quads), twin, vertex, corners_at, border_at, edge_sides)
     out["euler"] = V - Ecount + F
+    out.update(separation(edges, dump["nodes"], x, half_unit, vertex, node_vertices))
     return out, corners, vertex
+
+
+def separation(edges, nodes, x, half_unit, vertex, node_vertices):
+    """S1 to S3 of docs/research/tracks/order-free-z-for-other-tracks.md, read on this map: a vertex is a class.
+    S1: two critical nodes at one vertex. S2: a critical node and a point of a critical line it is not on.
+    S3: points of two different critical lines, with no node at that vertex on both."""
+    critical_node = {int(n) for n, v in nodes.items() if v[0]}
+    lines_of_node = collections.defaultdict(set)
+    for e, edge in enumerate(edges):
+        if edge[3]:
+            lines_of_node[edge[0]].add(edge[4])
+            lines_of_node[edge[1]].add(edge[4])
+    at_nodes = collections.defaultdict(set)
+    for n, vs in node_vertices.items():
+        for v in vs:
+            at_nodes[v].add(n)
+    at_lines = collections.defaultdict(set)
+    for (q, k), (e, u, d) in half_unit.items():
+        if not edges[e][3]:
+            continue
+        for corner, t in (((q, k), u if d > 0 else u + 1), ((q, (k + 1) % 4), u + 1 if d > 0 else u)):
+            if 0 < t < x[e]:
+                at_lines[vertex[corner]].add(edges[e][4])
+    for v, ns in at_nodes.items():
+        for n in ns:
+            at_lines[v] |= lines_of_node[n]
+    out = collections.Counter()
+    for v in set(at_nodes) | set(at_lines):
+        ns, ls = at_nodes.get(v, set()), at_lines.get(v, set())
+        crit = ns & critical_node
+        if len(crit) > 1:
+            out["S1 vertices with two critical nodes"] += 1
+        if any(l not in lines_of_node[n] for n in crit for l in ls):
+            out["S2 vertices with a critical node and a line it is not on"] += 1
+        ls = sorted(ls)
+        if any(not any(a in lines_of_node[n] and b in lines_of_node[n] for n in ns)
+               for i, a in enumerate(ls) for b in ls[i + 1:]):
+            out["S3 vertices where two lines touch away from a shared node"] += 1
+    out["critical lines"] = len({edge[4] for edge in edges if edge[3]})
+    return out
 
 
 def short_cycles(F, twin, vertex, corners_at, border_at, edge_sides):
@@ -271,6 +312,8 @@ def short_cycles(F, twin, vertex, corners_at, border_at, edge_sides):
 
 FOUR = ("quads with a corner twice", "pairs of quads with the same four corners",
         "pairs of points joined by more than one edge", "edges from a point to itself")
+SEPARATION = ("S1 vertices with two critical nodes", "S2 vertices with a critical node and a line it is not on",
+              "S3 vertices where two lines touch away from a shared node")
 CHECKS = ("T-mesh edges from a node to itself", "points made of several vertices (pinch)", "cells with unequal opposite sides", "zero cells glued inconsistently",
           "units not on one or two quad sides", "border vertices not on exactly two border edges", "units glued the same way round", "T-mesh nodes split over several vertices",
           "vertices of valence 1", "euler differs")
@@ -296,7 +339,7 @@ def main(argv):
         if out["euler"] != chi:
             out["euler differs"] = 1
         solves += 1
-        wrong = {k: out[k] for k in FOUR + CHECKS if out.get(k)}
+        wrong = {k: out[k] for k in FOUR + CHECKS + SEPARATION if out.get(k)}
         bad += any(out.get(k) for k in FOUR)
         total.update(wrong)
         total["vertices of valence 2"] += out["vertices of valence 2"]

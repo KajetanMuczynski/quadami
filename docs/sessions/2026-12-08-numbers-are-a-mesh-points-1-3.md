@@ -135,3 +135,26 @@ non-manifold, degenerate. I then read the hits and the sections named below.
 - That "pairs of points joined by more than one edge" and "same four corners" agree between the builders at
   non-zero values: they are zero on every fixture.
 - The pinch check: it has never fired, and there is no damage test.
+
+## Later the same day: S1 to S5 of the order-free-z track against this condition (lane P, fixtures only)
+Asked by the coordinator after `docs/research/tracks/order-free-z-for-other-tracks.md` (on `exp/order-free-z`).
+- [M from reading `tmeshquantizer.cpp` `valid()`, lines 528 to 605] The quantizer's check starts its search
+  only from critical nodes (`m_critical`). It tests S1 (another critical node at zero distance) and S2 (a point
+  of a critical edge whose line does not pass through the start). It never starts from a line, so **S3 (line
+  against line) is not tested**. Our "lines" are runs of critical edges joined straight through 4-armed nodes
+  (lines 222 to 250). A marked ring with no critical node on it is therefore searched by nothing. S5 is not
+  tested either. For S4, border edges are critical (4 of 4 on both open fixtures) but border nodes are not all
+  critical, as noted above.
+- `numbers_mesh.py` now also counts S1 to S3 on its map (a vertex is a class). [M] S1 and S2 are 0 on all 12
+  fixtures. S3 fires on exactly one: `closed` ellipsoid_0.15_0.003/quality-t150/u2, on 2 vertices where lines
+  114 and 121 touch with no shared node. At one, node 57 (an end of line 121) lies at an inner point of edge 117
+  (line 114). At the other, node 81 (line 121) and node 44 (an end of line 114) fall together. This is the
+  fixture that loses a held wall: the gate's Z1 shows "held walls removed: 1" and "held-lost 1" on it and on no
+  other fixture. That is two routes (my map, step Z's own reading) on one solve. That S3 is the cause of the lost
+  wall is [I] until the whole sets show the two always agree.
+- The two conditions are independent [M on the fixtures]. u5 passes S1 to S3 (21 critical lines, no touch) but
+  its edge graph is not simple. u2 has a simple edge graph but fails S3. Numbers that give a mesh with every
+  marked line kept need both. S1 to S5 say the map exists and keeps the lines apart. The simple-graph condition
+  says a vertex-index mesh can hold the result. Neither implies the other.
+- Not checked: S5, the whole sets, and whether all 1-of-422 Z1 failures in `closed` are S3 failures. That needs
+  `numbers_mesh.py` on the whole set, compared against the gate's Z1 lines.
