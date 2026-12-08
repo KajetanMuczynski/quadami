@@ -427,7 +427,7 @@ try:
     assert "test warning" in labels and "Copied from the original" in labels, labels
     copied = addon.copy_report_text(bpy.context)
     assert copied.startswith("Quadami report\nResult: Done\n"), copied
-    assert "follow_marks=SHARP" in copied and "target_quads=2000" in copied and "test warning" in copied, copied
+    assert "follow_marks=SHARP" in copied and "shape=ORGANIC" in copied and "target_quads=2000" in copied and "test warning" in copied, copied
     assert "Blender: " + bpy.app.version_string in copied and "Full report: " in copied, copied
     assert "Add-on build: %s\n" % build in copied, copied
     assert not installed or "Remesher build: same\n" in copied, copied
@@ -535,6 +535,13 @@ try:
     settings.adaptivity = 0.7 if adaptivity != 0.7 else 0.3
     assert addon._overlay_state() is None and "Settings changed" in panel_labels()
     settings.adaptivity = adaptivity
+    assert addon._overlay_state() == (2000, True, False)
+    # Shape > Hard Surface sends Adaptivity 0 and leaves the slider as it was.
+    settings.shape = "HARD_SURFACE"
+    assert settings.parameters()["adaptivity"] == addon.HARD_SURFACE_ADAPTIVITY and settings.adaptivity == adaptivity
+    assert addon._overlay_state() is None and "Settings changed" in panel_labels()
+    settings.shape = "ORGANIC"
+    assert settings.parameters()["adaptivity"] == adaptivity
     assert addon._overlay_state() == (2000, True, False)
     mesh.vertices[0].co.x += 0.01
     mesh.update()
