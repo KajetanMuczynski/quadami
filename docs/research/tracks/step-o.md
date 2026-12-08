@@ -92,3 +92,23 @@ Not designed further here.
 - (Settled 2026-12-08: one scale per cell, rule 2.)
 - The border is fixed in version 1, so folds caused by where step T put the wall vertices (P3) cannot move.
 - Speed: Python, one sparse solve per cell and round; the time is reported. Kajetan: it will be ported to C++.
+
+## Attribution of the fixtures' folded quads (rule written 2026-12-08 before it is run; a read-only check)
+Asked by Kajetan: are the folds made by step O? Script `tools/bench/tmesh_foldcause.py`, on the twelve fixtures,
+arms `none` and `newton` from the same maps.
+1. **A quad's identity** across the two arms: its cell and the whole-number points of its four corners in that cell's
+   map (the cells and points are the same in both arms; only places differ). Corners matched as in
+   `tmesh_foldplace.py`.
+2. **Folded**, two routes: `metrics.folded_faces`'s mask, and our own test written apart from `metrics.py`: a quad is
+   folded if at some corner the cross product of its two edges points against the quad's area vector (sum of the
+   corners' cross products), or has length zero. The two routes are reported side by side; a disagreement is listed.
+3. **Made by O**: folded with `newton` and not with `none`. **Removed by O**: the other way. **Not O**: folded in both.
+4. For each quad folded **without O**, the first of these that holds names the step:
+   a. **map (T)**: a map triangle that overlaps the quad's unit square (by bounding box in the cell's map) has area
+      zero or less. Expected none (T1 holds).
+   b. **surface**: the surface under the quad turns more than a quarter turn: some surface triangle that overlaps the
+      square has a normal at more than 90 degrees from the quad's area vector. Then no map can place the four corners
+      without a fold, whatever its distortion; the cause is the quad's size against the surface (the numbers), not O.
+   c. **placement**: otherwise. The surface under the quad turns less than a quarter turn, yet the corners fold; this
+      is what a better map (O or a later version) could change.
+   And for every folded quad: does a corner sit at a node, on a wall, or only inside (as `tmesh_foldplace.py`).
