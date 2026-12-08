@@ -2587,6 +2587,8 @@ void QuadExtractor::smoothAndProject(size_t iterations,
         // about twice that depth. Such vertices and their ring smooth tangentially.
         const char* depthEnv = getenv("AR_PROBE_ADAPT_DEPTH");
         const double depth = (depthEnv ? atof(depthEnv) : 0.5) * averageEdgeLength;
+        // Facing away by more than 120 degrees: the far wall, not a side wall at a corner
+        const double maskCos = adaptCosEnv ? adaptCos : -0.5;
         for (const auto f : movingFaces)
             faceNormals[f] = faceNormal(m_remeshedPolygons[f]);
         std::vector<char> thin(vertexCount, 0);
@@ -2606,7 +2608,12 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                         const auto& t = (*m_triangles)[hit];
                         const Vector3 n = Vector3::crossProduct((*m_vertices)[t[1]] - (*m_vertices)[t[0]],
                             (*m_vertices)[t[2]] - (*m_vertices)[t[0]]);
-                        if (Vector3::dotProduct(n, normal) < 0.0) {
+                        if (Vector3::dotProduct(n.normalized(), normal) < maskCos) {
+                            if (getenv("AR_PROBE_ADAPT_DEBUG") && k % 50 == 0)
+                                fprintf(stderr, "thin v=(%g %g %g) n=(%g %g %g) sign=%g depth=%g hit=(%g %g %g) tn=(%g %g %g)\n",
+                                    m_remeshedVertices[i].x(), m_remeshedVertices[i].y(), m_remeshedVertices[i].z(),
+                                    normal.x(), normal.y(), normal.z(), sign, depth, projected.x(), projected.y(), projected.z(),
+                                    n.normalized().x(), n.normalized().y(), n.normalized().z());
                             thin[i] = 1;
                             break;
                         }
