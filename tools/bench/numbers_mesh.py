@@ -66,7 +66,7 @@ def side_units(edges, x, chain):
     return units, nodes
 
 
-def build(dump):
+def build(dump, detail=False):
     edges, cells = dump["edges"], dump["cells"]
     x = [e[6] for e in edges]
     out = collections.Counter()
@@ -228,6 +228,24 @@ def build(dump):
     out["short cycles"] = short_cycles(len(quads), twin, vertex, corners_at, border_at, edge_sides)
     out["euler"] = V - Ecount + F
     out.update(separation(edges, dump["nodes"], x, half_unit, vertex, node_vertices))
+    comp = {}
+    for start in range(len(quads)):
+        if start in comp:
+            continue
+        comp[start] = start
+        stack = [start]
+        while stack:
+            q = stack.pop()
+            for k in range(4):
+                t = twin.get((q, k))
+                if t is not None and t[0] not in comp:
+                    comp[t[0]] = start
+                    stack.append(t[0])
+    sizes = collections.Counter(comp.values())
+    out["components"] = len(sizes)
+    out["components with 2 quads or fewer"] = sum(n <= 2 for n in sizes.values())
+    if detail:
+        return out, corners, vertex, {"quads": quads, "half_unit": half_unit, "edge_sides": edge_sides}
     return out, corners, vertex
 
 
@@ -316,7 +334,7 @@ SEPARATION = ("S1 vertices with two critical nodes", "S2 vertices with a critica
               "S3 vertices where two lines touch away from a shared node")
 CHECKS = ("T-mesh edges from a node to itself", "points made of several vertices (pinch)", "cells with unequal opposite sides", "zero cells glued inconsistently",
           "units not on one or two quad sides", "border vertices not on exactly two border edges", "units glued the same way round", "T-mesh nodes split over several vertices",
-          "vertices of valence 1", "euler differs")
+          "vertices of valence 1", "euler differs", "components with 2 quads or fewer")
 
 
 def input_euler(record):
