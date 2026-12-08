@@ -2542,7 +2542,7 @@ void QuadExtractor::smoothAndProject(size_t iterations,
     // Laplacian step unless its projection lands on a face of T turned away from the
     // vertex normal (dot < AR_PROBE_ADAPT_COS, default 0): the step crossed a thin part
     // or a gap and snapped to the other side. Such a vertex takes the tangential step
-    // from then on. AR_PROBE_ADAPT=2 also switches its quad neighbours after each round.
+    // from then on. AR_PROBE_ADAPT=2 also switches its quad neighbours (one ring, once).
     const char* adaptEnv = getenv("AR_PROBE_ADAPT");
     const int adaptMode = (!m_tangentialSmoothing && adaptEnv) ? atoi(adaptEnv) : 0;
     const char* adaptCosEnv = getenv("AR_PROBE_ADAPT_COS");
@@ -2649,7 +2649,8 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                             }
                         }
                         if (switchNow) {
-                            useTangential[i] = 1;
+                            if (!useTangential[i])
+                                useTangential[i] = 1;
                             smoothedVertices[i] = tangentialCandidates[i];
                         }
                     }
@@ -2658,12 +2659,16 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                 }
             });
         if (2 == adaptMode) {
+            // Only vertices that switched in this round pass it on to their ring, once
             std::vector<char> grown(useTangential);
             for (const auto i : moving) {
-                if (!useTangential[i])
+                if (1 != useTangential[i])
                     continue;
-                for (const auto& neighbor : neighbors[i])
-                    grown[neighbor] = 1;
+                grown[i] = 2;
+                for (const auto& neighbor : neighbors[i]) {
+                    if (!grown[neighbor])
+                        grown[neighbor] = 2;
+                }
             }
             useTangential = std::move(grown);
         }
