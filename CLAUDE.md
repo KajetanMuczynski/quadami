@@ -211,3 +211,17 @@ single-file job on top. For routine work:
 - `docs/README.md` (index) and `docs/TODO.md` ("Order at a glance", critical path) first.
 - `docs/REFERENCE.md`: pipeline map with line numbers, known performance and math issues, baseline.
 - Log each working session as a new file in `docs/sessions/` (format in its README). Never append to a shared log: one shared file made every merge conflict with every other open PR.
+
+## Research branch `exp/guide-ring-cycles` (this section exists on that branch only)
+The work on the guarantee path (part D: steps E, Z, T, S, O, X) is research, not product work, and has its own
+rules. Before anything else read `docs/research/README.md` (state, rules, how to run), then your brief in
+`docs/research/briefs/`. Where that page and the sections above disagree, that page holds on this branch.
+- No PR from this branch or from any `exp/<track>` branch, and nothing of it is merged to `master`. The PR
+  rules above (title, draft, CI, `subscribe_pr_activity`) do not apply here; CI does not run on these branches.
+- Workers push only to their own `exp/<track>`, cut from `exp/guide-ring-cycles`. The coordinator alone
+  merges into `exp/guide-ring-cycles`, and alone edits `docs/sessions/2026-12-02-plan-part-d-realization.md`.
+- A rule is written, with its lines, before its code. No line, set or arm is changed after results.
+- The quality numbers of this branch come from `tools/bench/research_gate.py`, `tmesh_runs.py` and
+  `tmesh_slice.py`, not from `ab.py` (that is the product's harness; it makes the run folders these read).
+- The blade's data is private and lives outside the repo. Nothing of it is committed, drawn or published.
+- Session log: a new file in `docs/sessions/`, as above.
