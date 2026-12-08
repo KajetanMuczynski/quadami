@@ -45,6 +45,9 @@ Three test sets: the blade (20 solves, private), `primitives` (204), `closed` (4
     cones. Stage 0 of the plan (rule V) was never built; the question is now taken by the track
     `numbers-are-a-mesh` (brief `numbers-are-a-mesh.md`).
   - 15: Z3 does not notice a winding round a marked point that is no cone (0 of 8 emulated). Open, no track.
+- Track `field-curvature-diffuse` (`--experiment field_diffuse=T`, `src/AutoRemesher/framefield.cpp`): failed on
+  the development set, 2026-12-08 (lines 1 and 4: cones +16 %, solve sets differ). Switch off: output
+  byte-identical. `docs/research/tracks/field-curvature-diffuse.md`, `docs/sessions/2026-12-08-field-curvature-diffuse.md`.
 - Stop line (plan file, "To weigh" 2, and line F): the approach is dropped if part D does not bring the blade
   clearly under 72 folded faces. Line F, folded faces summed over the blade's 20 traced solves, passes at 20 or
   fewer and fails at 42 or more (best product arm: 42). The slice's 266 is not F: it has no O and no cleanup.
