@@ -161,3 +161,10 @@ Asked by the coordinator after `docs/research/tracks/order-free-z-for-other-trac
   says a vertex-index mesh can hold the result. Neither implies the other.
 - Not checked: S5, the whole sets, and whether all 1-of-422 Z1 failures in `closed` are S3 failures. That needs
   `numbers_mesh.py` on the whole set, compared against the gate's Z1 lines.
+
+## Whole-set result (coordinator's run, 2026-12-08)
+[M, coordinator] S3 fires on 11 of the 422 `closed` solves, but Z1 fails on only 1 of them. On the blade, S3 fires
+on 8 solves and Z1 fails on none. So S3 does not always agree with Z1, and S3 is not shown to be the cause of the
+lost held wall: the co-occurrence on the u2 fixture is a coincidence or only part of the story. Open: what the
+other 18 S3 touches do to the output's marked lines. They may be touches step Z repairs, or touches that
+`numbers_mesh.py` counts wrongly (for example, two pieces of one marked curve that share no node in the dump).
