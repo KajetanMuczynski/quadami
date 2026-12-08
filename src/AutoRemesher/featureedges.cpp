@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <queue>
 #include <limits>
@@ -672,6 +673,38 @@ FeatureEdgeSet snapMarksToCreases(const FeatureEdgeSet& creases,
         return lengths > 0.0 && std::fabs(Vector3::dotProduct(u, v)) >= minCosine * lengths;
     };
 
+    // RESEARCH: crease edges count only on a component (soft edges joined
+    // at shared vertices) at least AR_SNAP_MINCREASE * reach long.
+    std::vector<char> longCrease(soft.size(), 1);
+    if (const char* minCreaseEnv = std::getenv("AR_SNAP_MINCREASE")) {
+        std::vector<size_t> parent(soft.size());
+        for (size_t i = 0; i < parent.size(); ++i)
+            parent[i] = i;
+        const std::function<size_t(size_t)> root = [&](size_t i) {
+            while (parent[i] != i)
+                i = parent[i] = parent[parent[i]];
+            return i;
+        };
+        std::vector<size_t> firstAt(vertices.size(), SIZE_MAX);
+        for (size_t i = 0; i < soft.size(); ++i) {
+            for (size_t v : { soft[i].first, soft[i].second }) {
+                if (SIZE_MAX == firstAt[v]) {
+                    firstAt[v] = i;
+                    continue;
+                }
+                const size_t x = root(firstAt[v]), y = root(i);
+                if (x != y)
+                    parent[std::max(x, y)] = std::min(x, y);
+            }
+        }
+        std::vector<double> componentLength(soft.size(), 0.0);
+        for (size_t i = 0; i < soft.size(); ++i)
+            componentLength[root(i)] += (vertices[soft[i].second] - vertices[soft[i].first]).length();
+        const double minLength = std::atof(minCreaseEnv) * reach;
+        for (size_t i = 0; i < soft.size(); ++i)
+            longCrease[i] = componentLength[root(i)] >= minLength ? 1 : 0;
+    }
+
     // Marks within reach of a crease edge along them.
     const EdgeGrid softGrid(soft, vertices, reach);
     std::vector<char> near(marks.size(), 0);
@@ -682,6 +715,8 @@ FeatureEdgeSet snapMarksToCreases(const FeatureEdgeSet& creases,
         const Vector3 direction = chainDirection(marks[m].first, marks[m].second, markAdjacency, vertices,
             kSnapDirectionWindow);
         for (size_t s : softGrid.near(middle)) {
+            if (!longCrease[s])
+                continue;
             if (pointSegmentDistance(middle, vertices[soft[s].first], vertices[soft[s].second]) > reach)
                 continue;
             if (!parallel(direction, chainDirection(soft[s].first, soft[s].second, softAdjacency, vertices,
@@ -736,6 +771,48 @@ FeatureEdgeSet snapMarksToCreases(const FeatureEdgeSet& creases,
     if (dropped.empty())
         return plain();
 
+    if (std::getenv("AR_SNAP_BORDER")) {
+        // RESEARCH: border wins: the crease edges within reach of the moved
+        // stretches, along them, are dropped and every mark stays.
+        const EdgeGrid droppedGrid(dropped, vertices, reach);
+        const auto droppedAdjacencyB = edgeAdjacency(dropped, vertices.size());
+        FeatureEdgeSet set;
+        size_t removed = 0;
+        for (size_t i = 0; i < creases.edges.size(); ++i) {
+            bool drop = false;
+            if (0 == (creases.flags[i] & FeatureEdgeSet::Hard)) {
+                const auto& e = creases.edges[i];
+                const Vector3 middle = (vertices[e.first] + vertices[e.second]) * 0.5;
+                const Vector3 direction = chainDirection(e.first, e.second, softAdjacency, vertices, kSnapDirectionWindow);
+                for (size_t d : droppedGrid.near(middle)) {
+                    if (pointSegmentDistance(middle, vertices[dropped[d].first], vertices[dropped[d].second]) > reach)
+                        continue;
+                    if (!parallel(direction, chainDirection(dropped[d].first, dropped[d].second, droppedAdjacencyB, vertices,
+                            kSnapDirectionWindow)))
+                        continue;
+                    drop = true;
+                    break;
+                }
+            }
+            if (drop) {
+                ++removed;
+                continue;
+            }
+            set.edges.push_back(creases.edges[i]);
+            set.flags.push_back(creases.flags[i]);
+        }
+        for (const auto& edge : marks) {
+            set.edges.push_back(edge);
+            set.flags.push_back(FeatureEdgeSet::Hard);
+        }
+        set.normalize();
+        if (nullptr != stats) {
+            stats->marksDropped = 0;
+            stats->creaseEdgesHardened = removed;
+        }
+        return set;
+    }
+
     // Each piece of dropped marks (a path between vertices that are not on
     // exactly two dropped marks, or a loop) is replaced by the cheapest path
     // over the mesh's edges between its ends, a crease edge costing its
@@ -756,6 +833,35 @@ FeatureEdgeSet snapMarksToCreases(const FeatureEdgeSet& creases,
         }
     }
     const auto meshAdjacency = edgeAdjacency(meshEdges, vertices.size());
+    // RESEARCH: crease-like edges (bend at least AR_SNAP_LIKE degrees, or
+    // detected) are cheap; a piece is moved only when its path is at least
+    // AR_SNAP_MINSHARE of its length on them.
+    const double likeDegrees = std::getenv("AR_SNAP_LIKE") ? std::atof(std::getenv("AR_SNAP_LIKE")) : 180.0;
+    const double minShare = std::getenv("AR_SNAP_MINSHARE") ? std::atof(std::getenv("AR_SNAP_MINSHARE")) : 0.0;
+    std::vector<std::pair<std::pair<size_t, size_t>, size_t>> edgeFaces;
+    for (size_t t = 0; t < triangles.size(); ++t) {
+        const auto& triangle = triangles[t];
+        for (size_t k = 0; k < triangle.size(); ++k) {
+            const size_t a = triangle[k], b = triangle[(k + 1) % triangle.size()];
+            edgeFaces.push_back({ { std::min(a, b), std::max(a, b) }, t });
+        }
+    }
+    std::sort(edgeFaces.begin(), edgeFaces.end());
+    std::vector<std::pair<size_t, size_t>> likeEdges;
+    const double likeCosine = qm_cos(likeDegrees * M_PI / 180.0);
+    for (size_t i = 0; i + 1 < edgeFaces.size(); ++i) {
+        if (edgeFaces[i].first != edgeFaces[i + 1].first || (i + 2 < edgeFaces.size() && edgeFaces[i + 2].first == edgeFaces[i].first))
+            continue;
+        const auto& f = triangles[edgeFaces[i].second];
+        const auto& g = triangles[edgeFaces[i + 1].second];
+        const Vector3 n = Vector3::normal(vertices[f[0]], vertices[f[1]], vertices[f[2]]);
+        const Vector3 m = Vector3::normal(vertices[g[0]], vertices[g[1]], vertices[g[2]]);
+        if (likeDegrees < 180.0 && Vector3::dotProduct(n, m) <= likeCosine)
+            likeEdges.push_back(edgeFaces[i].first);
+    }
+    const auto isLike = [&](size_t a, size_t b) {
+        return isSoft(a, b) || std::binary_search(likeEdges.begin(), likeEdges.end(), std::make_pair(std::min(a, b), std::max(a, b)));
+    };
     std::vector<double> cost(vertices.size(), std::numeric_limits<double>::infinity());
     std::vector<size_t> previous(vertices.size(), SIZE_MAX);
     std::vector<std::pair<size_t, size_t>> paths;
@@ -788,7 +894,7 @@ FeatureEdgeSet snapMarksToCreases(const FeatureEdgeSet& creases,
             }
             for (size_t next : meshAdjacency[top.second]) {
                 const double length = (vertices[next] - vertices[top.second]).length();
-                const double candidate = top.first + (isSoft(top.second, next) ? length : kCreaseSnapDetour * length);
+                const double candidate = top.first + (isLike(top.second, next) ? length : kCreaseSnapDetour * length);
                 if (!(candidate < cost[next]))
                     continue;
                 if (std::isinf(cost[next])) {
@@ -802,8 +908,18 @@ FeatureEdgeSet snapMarksToCreases(const FeatureEdgeSet& creases,
             }
         }
         if (reached) {
-            for (size_t at = to; at != from; at = previous[at])
-                paths.emplace_back(std::min(at, previous[at]), std::max(at, previous[at]));
+            std::vector<std::pair<size_t, size_t>> path;
+            double total = 0.0, like = 0.0;
+            for (size_t at = to; at != from; at = previous[at]) {
+                path.emplace_back(std::min(at, previous[at]), std::max(at, previous[at]));
+                const double length = (vertices[at] - vertices[previous[at]]).length();
+                total += length;
+                like += isLike(at, previous[at]) ? length : 0.0;
+            }
+            if (total > 0.0 && like < minShare * total)
+                reached = false;
+            else
+                paths.insert(paths.end(), path.begin(), path.end());
         }
         for (size_t t : touched) {
             cost[t] = std::numeric_limits<double>::infinity();
@@ -879,7 +995,7 @@ FeatureEdgeSet snapMarksToCreases(const FeatureEdgeSet& creases,
     }
     size_t onCrease = 0;
     for (const auto& edge : paths) {
-        onCrease += isSoft(edge.first, edge.second) ? 1 : 0;
+        onCrease += isLike(edge.first, edge.second) ? 1 : 0;
         set.edges.push_back(edge);
         set.flags.push_back(FeatureEdgeSet::Hard);
     }
