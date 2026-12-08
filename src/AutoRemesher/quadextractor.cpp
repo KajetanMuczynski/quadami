@@ -2272,6 +2272,8 @@ std::vector<char> QuadExtractor::conicalTipVertices() const
 void QuadExtractor::smoothAndProject(size_t iterations,
     const std::vector<char>* movableVertices)
 {
+    if (nullptr == movableVertices)
+        m_thinPartSmoothedVertices = 0;
     if (0 == iterations
         || m_remeshedVertices.empty()
         || m_remeshedPolygons.empty()
@@ -2382,7 +2384,7 @@ void QuadExtractor::smoothAndProject(size_t iterations,
     if (averageEdgeLength <= 0.0)
         return;
 
-    auto projectToTargetMesh = [&](const Vector3& position, Vector3* projected) {
+    auto projectToTargetMesh = [&](const Vector3& position, Vector3* projected, size_t* hitTriangle = nullptr) {
         // One list per thread, reused across queries
         static thread_local std::vector<size_t> candidates;
         for (double radius = averageEdgeLength; radius <= averageEdgeLength * 8.0; radius *= 2.0) {
@@ -2402,6 +2404,8 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                 if (distance2 < minDistance2) {
                     minDistance2 = distance2;
                     *projected = candidate;
+                    if (nullptr != hitTriangle)
+                        *hitTriangle = triangleIndex;
                 }
             }
             if (minDistance2 < std::numeric_limits<double>::max())
@@ -2539,10 +2543,27 @@ void QuadExtractor::smoothAndProject(size_t iterations,
     // (the sum of its faces' area vectors at the start of the round), so a
     // vertex slides over the surface instead of cutting the corner of a ridge
     // or crease, which the projection onto T only partly brings back.
+    //
+    // Thin-part smoothing: Laplacian, except at vertices where it loses
+    // the shape. Laplacian shrinks a cross-section thinner than about a quad
+    // and the projection then snaps it to one side, so vines, laces and ear
+    // rims thin out or vanish (research/thin-zremesher-2026-12-07.md);
+    // tangential everywhere keeps them but twists more quads elsewhere.
+    // A vertex goes tangential (with its ring of neighbours) when T is
+    // thinner than about one edge there, material or gap: a point half an
+    // edge inside or outside it along its normal is nearest a face of T
+    // turned more than 120 degrees away, the far wall. A vertex whose
+    // Laplacian step lands on a face turned away from its normal (it crossed
+    // to the far side) switches too, with its ring, from that round on.
+    const bool thinPart = m_thinPartSmoothing && !m_tangentialSmoothing;
+    const bool needNormals = m_tangentialSmoothing || thinPart;
+    // 0 Laplacian, 1 switched this round (its ring still to follow), 2 tangential
+    std::vector<char> tangentialAt(thinPart ? vertexCount : 0, 0);
+    std::vector<Vector3> tangentialSteps(thinPart ? vertexCount : 0);
     std::vector<std::vector<size_t>> vertexPolygons;
     std::vector<Vector3> unitNormals;
     std::vector<size_t> movingFaces;
-    if (m_tangentialSmoothing) {
+    if (needNormals) {
         vertexPolygons.resize(vertexCount);
         std::vector<char> faceTouched(m_remeshedPolygons.size(), 0);
         for (size_t f = 0; f < m_remeshedPolygons.size(); ++f) {
@@ -2568,10 +2589,49 @@ void QuadExtractor::smoothAndProject(size_t iterations,
         }
         return normal;
     };
-    std::vector<Vector3> faceNormals(m_tangentialSmoothing ? m_remeshedPolygons.size() : 0);
+    std::vector<Vector3> faceNormals(needNormals ? m_remeshedPolygons.size() : 0);
+    const auto triangleUnitNormal = [&](size_t triangleIndex) {
+        const auto& triangle = (*m_triangles)[triangleIndex];
+        return Vector3::crossProduct((*m_vertices)[triangle[1]] - (*m_vertices)[triangle[0]],
+            (*m_vertices)[triangle[2]] - (*m_vertices)[triangle[0]])
+            .normalized();
+    };
+    if (thinPart) {
+        const double depth = 0.5 * averageEdgeLength;
+        const double farWallCos = -0.5;
+        for (const auto f : movingFaces)
+            faceNormals[f] = faceNormal(m_remeshedPolygons[f]);
+        std::vector<char> thin(vertexCount, 0);
+        tbb::parallel_for(tbb::blocked_range<size_t>(0, moving.size()),
+            [&](const tbb::blocked_range<size_t>& range) {
+                for (size_t k = range.begin(); k != range.end(); ++k) {
+                    const size_t i = moving[k];
+                    Vector3 normal;
+                    for (const auto f : vertexPolygons[i])
+                        normal += faceNormals[f];
+                    normal = normal.normalized();
+                    for (const double side : { -1.0, 1.0 }) {
+                        Vector3 projected;
+                        size_t hit = 0;
+                        if (projectToTargetMesh(m_remeshedVertices[i] + side * depth * normal, &projected, &hit)
+                            && Vector3::dotProduct(triangleUnitNormal(hit), normal) < farWallCos) {
+                            thin[i] = 1;
+                            break;
+                        }
+                    }
+                }
+            });
+        for (const auto i : moving) {
+            if (!thin[i])
+                continue;
+            tangentialAt[i] = 2;
+            for (const auto& neighbor : neighbors[i])
+                tangentialAt[neighbor] = 2;
+        }
+    }
     for (size_t iteration = 0; iteration < iterations; ++iteration) {
         std::vector<Vector3> smoothedVertices(m_remeshedVertices);
-        if (m_tangentialSmoothing) {
+        if (needNormals) {
             for (const auto f : movingFaces)
                 faceNormals[f] = faceNormal(m_remeshedPolygons[f]);
             for (const auto i : moving) {
@@ -2601,7 +2661,12 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                         step = step - Vector3::dotProduct(step, unitNormals[i]) * unitNormals[i];
                         smoothedVertices[i] = m_remeshedVertices[i] + step;
                     } else {
-                        smoothedVertices[i] = m_remeshedVertices[i] + smoothFactor * (center - m_remeshedVertices[i]);
+                        const Vector3 step = smoothFactor * (center - m_remeshedVertices[i]);
+                        smoothedVertices[i] = m_remeshedVertices[i] + step;
+                        if (thinPart) {
+                            const Vector3 slide = step - Vector3::dotProduct(step, unitNormals[i]) * unitNormals[i];
+                            tangentialSteps[i] = m_remeshedVertices[i] + slide;
+                        }
                     }
                 }
             });
@@ -2617,11 +2682,43 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                             smoothedVertices[i] = m_remeshedVertices[i];
                         continue;
                     }
+                    if (thinPart) {
+                        size_t hit = 0;
+                        if (!tangentialAt[i]) {
+                            if (!projectToTargetMesh(smoothedVertices[i], &projected, &hit))
+                                continue;
+                            if (Vector3::dotProduct(triangleUnitNormal(hit), unitNormals[i]) >= 0.0) {
+                                smoothedVertices[i] = projected;
+                                continue;
+                            }
+                            tangentialAt[i] = 1;
+                        }
+                        smoothedVertices[i] = tangentialSteps[i];
+                    }
                     if (projectToTargetMesh(smoothedVertices[i], &projected))
                         smoothedVertices[i] = projected;
                 }
             });
+        if (thinPart) {
+            // A vertex that switched in this round takes its ring along, once
+            std::vector<char> next(tangentialAt);
+            for (const auto i : moving) {
+                if (1 != tangentialAt[i])
+                    continue;
+                next[i] = 2;
+                for (const auto& neighbor : neighbors[i]) {
+                    if (!next[neighbor])
+                        next[neighbor] = 2;
+                }
+            }
+            tangentialAt = std::move(next);
+        }
         m_remeshedVertices = std::move(smoothedVertices);
+    }
+    if (thinPart && nullptr == movableVertices) {
+        m_thinPartSmoothedVertices = 0;
+        for (const auto i : moving)
+            m_thinPartSmoothedVertices += tangentialAt[i] ? 1 : 0;
     }
 }
 

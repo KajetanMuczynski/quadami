@@ -2581,6 +2581,7 @@ bool AutoRemesher::remeshIslands()
             extractor.setInputBoundary(&ctx.inputBoundary);
             extractor.setUseQex(m_useQex);
             extractor.setTangentialSmoothing(m_tangentialQuadSmoothing);
+            extractor.setThinPartSmoothing(m_thinPartQuadSmoothing);
             extractor.setTargetQuadCount((size_t)std::max(0.0, ctx.targetQuadCount));
             extractor.setProgressHandler(
                 makeStageProgress(islandIndex, stages.parameterizeEnd, 1.0f, 1.0f));
@@ -2601,6 +2602,8 @@ bool AutoRemesher::remeshIslands()
                 // 1 when the island kept the crease slides of TODO 2.8, 0 when it
                 // had creases and finished without them, -1 without creases
                 record.set("crease_slides", (double)extractor.creaseSlides());
+                if (m_thinPartQuadSmoothing && !m_tangentialQuadSmoothing)
+                    record.set("thin_part_smoothed_vertices", (double)extractor.thinPartSmoothedVertices());
                 record.set("qex_non_quads", (double)qex.nonQuads);
                 record.set("qex_dropped_faces", (double)qex.droppedFaces);
                 record.set("qex_cut_vertices", (double)qex.cutVertices);
