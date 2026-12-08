@@ -1,8 +1,10 @@
 # 2026-12-08 · coordinator test · quad-relax-guard on the whole sets, and numbers_mesh.py against complex.py
 
 - Asked by the coordinator: test track `exp/quad-relax-guard` (head `e4ff8ea4`) on `closed`, `primitives` and the
-  blade, with the track's lines and metrics unchanged; and, as a separate job, run `numbers_mesh.py`
-  (`exp/numbers-are-a-mesh` at `072a2f84`) against `complex.py` on the same sets.
+  blade, with the track's lines and metrics unchanged. Added later, each in its own section below, on the same run
+  folders: `numbers_mesh.py` against `complex.py` (`072a2f84`) and S3 against Z1 (`c92d1e78`); step O version 1
+  (`exp/step-o` `0fd9c57`); lines-followed route P (`f2a51df8`); numbers_repair (`f5314cdd`); separation_check
+  (`b65a70d4`); critical_ends (`8ba3575f`); the acute filter on the blade (`c72358c7`); a first pass of numbers_resolve.
 - Code under test: a local merge of `origin/exp/guide-ring-cycles` (`7304756`) into `e4ff8ea4`: **no conflicts**.
   This branch (`exp/relax-wholeset`) is that merge plus this note and the scripts in
   `tools/bench/review/2026-12-08-relax-wholeset/` (new; no existing file changed). Nothing pushed to the track or
@@ -126,6 +128,51 @@ the solves that fail Z1.
   (all six replicates), `ellipsoid_0.4_0.003/quality-t500/u2#57`, `ellipsoid_0.4_0.01/fast-t150/u2#57`,
   `ellipsoid_0.4_0.03/quality-t500/u1#60`; 12 S3 vertices in all. Blade: 8 of 20 solves, 9 S3 vertices.
 
+## numbers_repair.py (`exp/numbers-are-a-mesh` at `f5314cdd`) [M]
+`numbers_repair.py RUN SET --runs --write OUT.jsonl` and `--rewrite OUT_RUN`, from that commit's tree, unchanged; then
+this branch's `tmesh_slice.py run OUT_RUN SET` (line L6). Before/after per solve from the two slices' `summary` rows.
+| set | solves | needed a repair | repaired | strips | L1 to L5 | quantizer's quads before -> after |
+|---|---:|---:|---:|---:|---|---|
+| closed | 422 | 10 | 10 | 12 | hold on 422 of 422 | 404,403 -> 405,067 |
+| primitives | 204 | 0 | 0 | 0 | hold on 204 of 204 | 606,531 -> 606,531 |
+| blade | 20 | 0 | 0 | 0 | hold on 20 of 20 | 54,356 -> 54,356 |
+- The 10 repaired solves are exactly the slice's 10 X1 failures. **L6: the slice on the repaired `closed` folder
+  extracts all 422** (X1 422 of 422, quads = the quantizer's 405,067); **none of the 10 still fails**, so the method
+  passes its L6 test. The other 412 solves' numbers and geometry are unchanged (checked record by record), and their
+  X2 is unchanged (3,765 -> 3,765). `primitives` and the blade: the rewritten traced records equal the originals
+  (dump and geometry, 204 of 204 and 20 of 20), so their slice is the one above; not run again.
+- Cost on the 10 repaired solves (quantizer's quads -> repaired, slice's folded quads):
+| solve | quads | folded |
+|---|---|---|
+| ellipsoid_0.15_0.003/fast-t150/u4 | 218 -> 284 | 10 -> 16 |
+| ellipsoid_0.15_0.003/quality-t150/u5 | 120 -> 164 | 0 -> 0 |
+| ellipsoid_0.4_0.003/fast-t150/u1 | 197 -> 257 | 31 -> 38 |
+| ellipsoid_0.4_0.003/fast-t150/u2 | 152 -> 190 | 14 -> 21 |
+| ellipsoid_0.4_0.003/fast-t500/u0 | 591 -> 614 | 21 -> 26 |
+| ellipsoid_0.4_0.003/fast-t500/u2 | 654 -> 740 | 40 -> 47 |
+| ellipsoid_0.4_0.01/fast-t150/u0 | 203 -> 231 | 11 -> 10 |
+| ellipsoid_0.4_0.03/fast-t500/u5 | 594 -> 652 | 8 -> 11 |
+| torus_0.03/quality-t150/u5 | 291 -> 444 | no extraction -> 14 |
+| torus_0.05/quality-t150/u1 | 211 -> 319 | 4 -> 4 |
+| sum | 3,231 -> 3,895 (+20.6 %) | 139 on 9 -> 187 on 10 |
+  The first 9 X1 failures extracted already (with non-manifold edges); folded on them 139 -> 173.
+
+## separation_check.py (`exp/separation-checks` at `b65a70d4`) [M]
+`review/2026-12-08-relax-wholeset/separation_cross.py` imports `separation_check.py` unchanged and crosses its flags
+per solve with Z1 (`tmesh_runs.py`), X1 and X2 (the slice), all on the same run folders.
+| set | flag | solves flagged | of them: Z1 fails / X1 fails / with folds / folded | not flagged: Z1 fails / X1 fails / with folds / folded |
+|---|---|---:|---|---|
+| closed (422) | SEP S3x | 5 | 1 / 1 / 2 / 9 | 0 / 9 / 339 / 3,895 |
+| primitives (204) | none | 0 | - | 0 / 0 / 150 / 1,671 |
+| blade (20) | SEP S3x | 8 | 0 / 0 / 8 / 89 | 0 / 0 / 12 / 177 |
+- SEP S1, S2, S3s, border-on-border, COLL, EMPTY and PINCH (PE, PR, PU) flag **no solve** on any set [M].
+- The one Z1 failure (`ellipsoid_0.15_0.003/quality-t150/u2#59`) is flagged S3x. Of the 10 X1 failures, 1 is
+  flagged (`ellipsoid_0.15_0.003/quality-t150/u5#59`); 9 are not. 3 flagged `closed` solves have neither a Z1 nor an X1
+  failure (`ellipsoid_0.4_0.003/quality-t500/u2`, `ellipsoid_0.4_0.01/fast-t150/u2`, `ellipsoid_0.4_0.03/quality-t500/u1`),
+  nor do the 8 flagged blade solves. So no flag lines up with the extractor failures; S3x catches the Z1 failure and
+  flags 11 more solves where Z1 holds. Folds: flagged solves do not carry more folds per solve than the rest
+  (closed 1.8 against 9.3, blade 11.1 against 14.8).
+
 ## lines-followed route P on the slice outputs (before relaxation) [M]
 `exp/lines-followed` at `f2a51df8`, `lines_followed.py run RUN SET OUT.jsonl --qex qex_map` from that commit's tree,
 unchanged (no `--damage`), split with `--only` as above; verdict by `review/2026-12-08-relax-wholeset/lines_claim.py`.
@@ -145,13 +192,77 @@ N, S, X or gap; a line end not whole at a critical node; a line end not whole at
   edges). The run was continued on the other solves by naming them with `--only`; the crash is a defect of that
   script on this input, not fixed here.
 
+## critical_ends (`exp/critical-ends` at `8ba3575f`, `--experiment=critical_ends=1`) [M]
+Sets made with `ab.py run 8ba3575f` with and without the switch, the README's flags (`closed`, `primitives`) and the
+pack's flags (blade, from the blade input OBJ Kajetan uploaded, its sha256 equal to the pack's input; private corpus file
+outside the repo). **Arm A equals the sets above** (`critical_ends.py same`: 422/422, 204/204 and 20/20 traced records
+the same; the blade at `21dfb4a4` also reproduces the pack 20/20), so arm A's numbers are the ones above. Arm B:
+`tmesh_runs.py`, `tmesh_slice.py`, `tmesh_relax.py` (guarded), the track's copies of `lines_followed.py` and
+`numbers_mesh.py`, `complex.py`; lines by `review/2026-12-08-relax-wholeset/ce_compare.py` (solves matched by name).
+| | closed A | closed B | primitives A = B | blade A | blade B |
+|---|---:|---:|---:|---:|---:|
+| solves with coned line ends / coned ends | 120 / 356 | | 0 / 0 | 20 / 479 | |
+| line 1: ends not whole at a node (not critical + critical) | 340 | **0** | 0 | 462 | **0** |
+| ends not whole at no node (Z loss) | 1 | 0 | 0 | 0 | 0 |
+| line 2: a mesh by both numbers_mesh.py and complex.py | 412 | 412 | 204 | 20 | 20 |
+| line 3: X1 holds | 412 | 412 | 204 | 20 | 20 |
+| line 4: stuck / Z1 / Z2 / Z4 / T1 / T1s / T2 hold | 0 / 421 / 422 / 422 / 422 / 422 / 422 | 0 / 422 / 422 / 422 / 422 / 422 / 422 | 0 / 204 / all | 0 / 20 / 20 / 19 / 20 / 20 / 20 | 0 / 20 / 20 / 20 / 20 / 20 / 20 |
+| line 5: tq_failure in B only | | 0 | 0 | | 0 |
+| paths, arcs, cells differ between arms | | 0 solves | 0 | | 0 solves |
+| critical nodes, summed | 5,716 | 6,072 | 5,384 | 2,190 | 2,669 |
+| quantizer energy, summed (solves higher / lower in B) | 65,224,209 | 65,379,313 (21 / 5) | 11,362 | 647,458 | 1,096,997 (14 / 6) |
+| quantizer's quads | 404,403 | 405,203 | 606,531 | 54,356 | 56,742 (+4.4 %) |
+| refused-invalid moves | 51,363 | 52,100 | 1,321 | 37,839 | 47,074 |
+| X2 folded quads (slice) | 3,904 | 4,067 (+4.2 %) | 1,671 | 266 | **352 (+32 %)** |
+| folded after the guarded relaxation | 802 | 830 | 85 | 40 | **80** |
+| relaxation line 1 broken (solves) | 19 | 19 | 0 | 3 | 1 |
+| stub share of held length, summed | 6.21 | 0 | 0 | 0.466 | 0 |
+- **Lines 1 to 5 hold on all three sets: by the track's decision rule this is a go** (no solve made unusable, every
+  line end on a whole point). Line 6, for Kajetan's judgement: on the blade the switch costs +4.4 % quads, +69 % summed
+  quantizer energy and +32 % folded quads in the slice (266 -> 352); after the relaxation 40 -> 80. On `closed` the cost
+  is small (+0.2 % quads, folded +4.2 %); `primitives` has no coned end and is unchanged.
+- Z1 recovers on the one `closed` solve that failed it (as on the fixtures) and Z4 on the one blade solve [M]; why is
+  not checked.
+- Route P crashed again in arm B on `torus_0.05/quality-t150/u1` (as in arm A); it and the aborted solve are not measured.
+
+## Acute filter on the blade (`exp/acute-filter` at `c72358c7`) [M]
+`ab.py run c72358c7` on the blade with the pack's flags: A0 (switch unset; reproduces the pack 20/20), Q
+(`acute_filter=quarter`), K (`acute_filter=off`). Sums over the 24 runs by `review/2026-12-08-relax-wholeset/acute_kinds.py`
+(imports `acute_filter_runs.records` unchanged); pipeline lines by `tmesh_runs.py`, `tmesh_slice.py`, `numbers_mesh.py`.
+| | A0 | Q | K |
+|---|---:|---:|---:|
+| hard length (mean-edge units, summed) | 25,006 | 25,017 | 24,208 |
+| acute-dropped length | 1,466.65 | 175.37 | 0 |
+| runs with an acute drop | 21 of 24 | 15 of 24 | 0 |
+| **runs with a traced T-mesh** | **20** | **3** | 7 |
+| of the traced: stuck / Z1 / T1 / X1 / a mesh | 0 / 20 / 20 / 20 / 20 | 0 / 3 / 3 / 3 / 3 | 0 / 7 / 7 / 7 / 7 |
+| X2 folded quads on the traced | 266 on 20 | 33 on 3 | 77 on 7 |
+- **Which kind the blade's acute corners are: mostly turnable.** Q sees 207 acute sectors: 187 turned, 5 already a
+  quarter, 11 under 15 deg, 4 of one triangle (no inner edge), 0 with no allowed edge. Unlike the fixtures (14 of 24
+  single faces, 8 slivers), 90 % here are turnable; turning them cuts acute-dropped length by 88 %, so Q's L1 would pass
+  on the blade.
+- **But Q loses the T-mesh on 17 of the 20 solves A0 traces** (reason 7, the winding contract), and traces one A0 did
+  not (`quality-t2770/u3`). That is an L2 failure on the blade (17 solves pass in A0 and fail in Q). On the 2 solves
+  traced in both, folded 19 -> 24. K (filter off) keeps the T-mesh on 7 runs only: the filter is needed on the blade, as on the
+  fixtures, and the quarter turn breaks the winding more often still.
+- Not done: why reason 7 fires in Q (which sector's turn breaks the winding). Blade outputs stay outside the repo.
+
+## numbers_resolve.py (private repo `quadami-research`, `exp/numbers-resolve` at `e9fa132`), first pass only [M]
+Run before the job moved to another runner; no slice (L7) here. `numbers_resolve.py RUN SET --write OUT.jsonl`:
+`closed` 10 of 422 need it, 10 end, 128 MILP solves, lines hold on all; added quads 350 (strip repair: 664); its summary prints `'L4 holds': 1`. `primitives` 0 of 204 and the blade 0 of 20 need it. Wall under 1 min per set.
+
 ## What would falsify this
 - Another run of these commands on the same run folders giving different counts (the step is deterministic: the
   blade's re-run is byte-identical).
 - A newly folded quad that was not bad for the guard at the start: then the cause above is wrong or incomplete.
 - A `closed` or `primitives` solve where `compare_complex.py` finds a short cycle without an extractor failure.
+- critical_ends: arm B made again giving another blade fold count (one replicate per solve, 20 solves; the +32 % is a
+  sum over 20 solves of 4 targets x 5 replicates, not re-checked by a second route).
+- Acute filter: a Q run on the blade that keeps the T-mesh where A0 does (the 17 losses are one run each).
 
 ## What I did not re-check
+- critical_ends, acute filter, numbers_repair, step O: no second route, no fresh disprover; one run per solve.
+  Why Q's winding breaks, and why critical_ends doubles the blade's folds after relaxation, are not looked at.
 - The unguarded arm (not run on the whole sets). Determinism on the public sets. More than 50 sweeps.
 - Why facing rises on `primitives` and the blade (the track's own open point on the torus fixture); its overlap with
   X2's folded count.
