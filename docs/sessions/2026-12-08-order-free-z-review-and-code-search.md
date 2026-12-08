@@ -1,0 +1,20 @@
+# 2026-12-08 · Claude (first thread, track `order-free-z`) · The step Z proof reviewed and broken; other people's code searched
+
+- Asked (Kajetan): a second reader for the proof before any code ("yes, of course"); both stages if it
+  survives; and whether no remesher has the whole path implemented.
+- Done: one fresh reviewer whose only task was to break `docs/research/tracks/order-free-z.md`. Result: the
+  proof does not stand (L3 false on the public sets; the theorem false as stated on a mesh with a border;
+  Lyon 2019's proposition 6.1 misreported by the author). Record: section 0 of the track file. The reviewer's
+  scripts: `tools/bench/review/2026-12-08-order-free/reviewer/`. No step Z code written.
+- Done: a web search for code. One complete open implementation of the same path, `komietty/metriko`
+  (MPL-2.0), read at its collapse and driver; not built (needs GCC 14; this workspace holds private data).
+  Record: `docs/research/CODE.md`.
+- Re-run by the author: the pinch counterexample; the disc check on the 250 sphere solves of `closed` (21 of
+  7,997 cells no disc); Lyon 2019 lines 815 to 823 and 1433 to 1479 read again.
+- Not re-checked by the author: the reviewer's other counts (148 regions in 140 solves, the fuzz draws, the
+  480 shuffled runs), its reading of rule C, the textbook statements (the reviewer had them through a fetch
+  tool's summaries only).
+- What would falsify the review: listed at the end of the reviewer's report (a reading of Z'3 under which
+  such an edge stays a wall; a bug shared by its two Euler counts; a pipeline rule that excludes the pinch).
+- Open, for Kajetan: repair the proof and review again, or first a probe of whether today's stuck states are
+  departures from Lyon 2019's three operators.
