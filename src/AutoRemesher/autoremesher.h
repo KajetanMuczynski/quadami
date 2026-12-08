@@ -176,6 +176,13 @@ public:
         m_tangentialQuadSmoothing = tangential;
     }
 
+    // As RemeshParameters::surfaceFit: move the vertices off the input onto
+    // the quads' best fit to it (SurfaceProjector::fit()).
+    void setSurfaceFit(bool fit)
+    {
+        m_surfaceFit = fit;
+    }
+
     // Keep the intermediate meshes, UVs and extraction connections of every
     // island for the preview getters (decimatedVertices() and the like).
     // Hosts that show no preview turn it off: on inputs with thousands of
@@ -675,6 +682,7 @@ private:
     bool m_repairInputFolds = false;
     bool m_flattenSpikes = false;
     bool m_tangentialQuadSmoothing = false;
+    bool m_surfaceFit = false;
     bool m_planOnly = false;
     std::function<bool()> m_planReadyHandler;
     long long m_planWaitUs = 0;

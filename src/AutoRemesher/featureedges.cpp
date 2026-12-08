@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <limits>
 #include <meshoptimizer.h>
+#include <samemath.h>
 #include <unordered_map>
 
 namespace AutoRemesher {
@@ -223,7 +224,7 @@ FeatureEdgeSet filterDetectedChains(const FeatureEdgeSet& set,
         return set.edges[e].first == v ? set.edges[e].second : set.edges[e].first;
     };
     // The remesher's corner test (IsotropicHalfedgeMesh::featureCorners).
-    const double cosCornerTurn = std::cos(45.0 * M_PI / 180.0);
+    const double cosCornerTurn = qm_cos(45.0 * M_PI / 180.0);
     std::vector<char> corner(vertices.size(), 0);
     for (size_t v = 0; v < vertices.size(); ++v) {
         const auto& at = edgesAtVertex[v];

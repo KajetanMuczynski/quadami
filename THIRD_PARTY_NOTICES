@@ -19,13 +19,19 @@ isotropicremesher    not stated       MIT                  thirdparty/isotropicr
 meshoptimizer        1.2              MIT                  thirdparty/meshoptimizer/      OK
   (Arseny Kapoulkine)                                      LICENSE.md
 tinyobjloader        2.0.0 (latest    MIT                  src/tiny_obj_loader.h          OK
-  (Syoyo Fujita et al.) changelog entry)                   (header comment)
+  (Syoyo Fujita et al.) changelog entry;                   (header comment)
+                       samemath pow)
 libQEx               517dcaa          GPL-3.0-or-later     thirdparty/libQEx/LICENSE,     OK
   (H.-C. Ebke et al.,  (2026-05-27),                       COPYING, README.md; changes
   RWTH Aachen)         patched                             in PATCHES.md and file headers
 OpenMesh (Core)      9.1.0            BSD-3-Clause         thirdparty/OpenMesh/LICENSE    OK
-  (RWTH Aachen)        unmodified,
-                       used by libQEx
+  (RWTH Aachen)        used by libQEx;
+                       one line patched
+                       (samemath cos)
+musl (math only)     1.2.4            MIT; parts under     thirdparty/samemath/COPYRIGHT  OK
+  (Rich Felker et al., SHA-256 7a35ea...  Sun's permissive     (README.md: files, renames,
+  Sun Microsystems,    11 functions,      notice and MIT (Arm) patches)
+  Arm Limited)         renamed qm_*
 Eigen                5.0.1            MPL-2.0, with parts  thirdparty/eigen/COPYING.*,     OK, see [1]
                                       under BSD-3-Clause,  LICENSE
                                       Apache-2.0, MINPACK

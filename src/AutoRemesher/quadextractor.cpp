@@ -45,6 +45,7 @@
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 #endif
+#include <samemath.h>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -619,7 +620,7 @@ void QuadExtractor::traceMesh()
 
     report(0.21f, "Extracting edges");
     std::cerr << "Extract edges..." << std::endl;
-    std::unordered_map<size_t, std::unordered_set<size_t>> edgeConnectMap;
+    std::map<size_t, std::set<size_t>> edgeConnectMap;
     extractEdges(connections, &edgeConnectMap);
     if (collapseShortEdges(&crossPoints, &edgeConnectMap))
         simplifyGraph(edgeConnectMap);
@@ -674,7 +675,7 @@ void QuadExtractor::traceMesh()
 }
 
 void QuadExtractor::extractEdges(const std::set<std::pair<size_t, size_t>>& connections,
-    std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap)
+    std::map<size_t, std::set<size_t>>* edgeConnectMap)
 {
     auto& graph = *edgeConnectMap;
     for (const auto& it : connections) {
@@ -684,7 +685,7 @@ void QuadExtractor::extractEdges(const std::set<std::pair<size_t, size_t>>& conn
     simplifyGraph(graph);
 }
 
-void QuadExtractor::simplifyGraph(std::unordered_map<size_t, std::unordered_set<size_t>>& graph)
+void QuadExtractor::simplifyGraph(std::map<size_t, std::set<size_t>>& graph)
 {
     for (;;) {
         std::unordered_map<size_t, std::pair<size_t, size_t>> delayPairs;
@@ -716,10 +717,10 @@ void QuadExtractor::simplifyGraph(std::unordered_map<size_t, std::unordered_set<
 }
 
 bool QuadExtractor::removeSingleEndpoints(std::vector<Vector3>* crossPoints,
-    std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap)
+    std::map<size_t, std::set<size_t>>* edgeConnectMap)
 {
     bool removed = false;
-    std::unordered_map<size_t, std::unordered_set<size_t>>& graph = *edgeConnectMap;
+    std::map<size_t, std::set<size_t>>& graph = *edgeConnectMap;
     std::vector<size_t> endpoints;
     for (auto it = graph.begin(); it != graph.end(); ++it) {
         if (it->second.size() != 1)
@@ -748,7 +749,7 @@ bool QuadExtractor::removeSingleEndpoints(std::vector<Vector3>* crossPoints,
 }
 
 bool QuadExtractor::collapseTriangles(std::vector<Vector3>* crossPoints,
-    std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap)
+    std::map<size_t, std::set<size_t>>* edgeConnectMap)
 {
     auto& graph = *edgeConnectMap;
 
@@ -810,7 +811,7 @@ bool QuadExtractor::collapseTriangles(std::vector<Vector3>* crossPoints,
 }
 
 bool QuadExtractor::collapseShortEdges(std::vector<Vector3>* crossPoints,
-    std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap)
+    std::map<size_t, std::set<size_t>>* edgeConnectMap)
 {
     double totalLength = 0.0;
     size_t edgeCount = 0;
@@ -840,7 +841,7 @@ bool QuadExtractor::collapseShortEdges(std::vector<Vector3>* crossPoints,
 }
 
 void QuadExtractor::collapseEdge(std::vector<Vector3>* crossPoints,
-    std::unordered_map<size_t, std::unordered_set<size_t>>* edgeConnectMap,
+    std::map<size_t, std::set<size_t>>* edgeConnectMap,
     const std::pair<size_t, size_t>& edge)
 {
     auto findSecondNeighbors = edgeConnectMap->find(edge.second);
@@ -870,7 +871,7 @@ void QuadExtractor::collapseEdge(std::vector<Vector3>* crossPoints,
 
 void QuadExtractor::extractMesh(std::vector<Vector3>& points,
     const std::vector<size_t>& pointSourceTriangles,
-    std::unordered_map<size_t, std::unordered_set<size_t>>& edgeConnectMap,
+    std::map<size_t, std::set<size_t>>& edgeConnectMap,
     std::vector<std::vector<size_t>>* quads)
 {
     std::unordered_map<size_t, Vector3> triangleNormals;
@@ -1306,8 +1307,12 @@ void QuadExtractor::extractConnections(std::vector<Vector3>* crossPoints,
                         }
                     }
                     for (const auto& segment : segments) {
-                        addConnection(addCrossPoint(segment[0].position3, triangleIndex),
-                            addCrossPoint(segment[1].position3, triangleIndex),
+                        // C++ leaves argument order unspecified (GCC evaluated right to
+                        // left, Clang left to right) and it numbers the cross points:
+                        // add the end point first, as the GCC build always did.
+                        size_t toPointIndex = addCrossPoint(segment[1].position3, triangleIndex);
+                        size_t fromPointIndex = addCrossPoint(segment[0].position3, triangleIndex);
+                        addConnection(fromPointIndex, toPointIndex,
                             triangleIndex, (int)i, targetIt.first);
                     }
                 }
@@ -1325,7 +1330,7 @@ void QuadExtractor::holdSingularLines(std::vector<Vector3>* crossPoints,
 
     const size_t ringCount = 10;
     const size_t maxWalkSteps = 32;
-    const double aheadCosineThreshold = std::cos(M_PI * 30.0 / 180.0);
+    const double aheadCosineThreshold = qm_cos(M_PI * 30.0 / 180.0);
     const double parallelCosineThreshold = 0.9;
 
     auto makeEdge = [](size_t first, size_t second) {
@@ -1336,7 +1341,7 @@ void QuadExtractor::holdSingularLines(std::vector<Vector3>* crossPoints,
     for (size_t i = 0; i < crossPoints->size(); ++i)
         crossPointMap.insert({ (*crossPoints)[i], i });
 
-    std::unordered_map<size_t, std::unordered_set<size_t>> branchesOfPoint;
+    std::map<size_t, std::set<size_t>> branchesOfPoint;
     for (const auto& connection : *connections) {
         branchesOfPoint[connection.first].insert(connection.second);
         branchesOfPoint[connection.second].insert(connection.first);
@@ -2033,7 +2038,7 @@ void QuadExtractor::searchBoundaries(const std::set<std::pair<size_t, size_t>>& 
 {
     std::cerr << "Searching boundaries..." << std::endl;
 
-    std::unordered_map<size_t, std::unordered_set<size_t>> nextMap;
+    std::map<size_t, std::set<size_t>> nextMap;
     for (const auto& it : halfEdges) {
         if (halfEdges.end() != halfEdges.find({ it.second, it.first }))
             continue;
@@ -2317,10 +2322,10 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                 locked[v] = 1;
     }
 
-    // Neighbours of the points that move only. Each set gets its insertions in
-    // the same order as when every point had one, so it lists them in the
-    // same order and the averages below add up in the same order.
-    std::vector<std::unordered_set<size_t>> neighbors(vertexCount);
+    // Neighbours of the points that move only, in index order: the averages
+    // below add up in that order, the same with every standard library (an
+    // unordered_set lists them in an order of its library's own, TODO 2.9).
+    std::vector<std::set<size_t>> neighbors(vertexCount);
     for (const auto& face : m_remeshedPolygons) {
         for (size_t i = 0; i < face.size(); ++i) {
             size_t j = (i + 1) % face.size();
@@ -2630,7 +2635,7 @@ void QuadExtractor::splitSixEdgeFaces()
             [](const std::vector<size_t>& face) { return 6 == face.size(); }))
         return;
 
-    std::unordered_map<size_t, std::unordered_set<size_t>> vertexNeighbors;
+    std::map<size_t, std::set<size_t>> vertexNeighbors;
     for (const auto& face : m_remeshedPolygons) {
         for (size_t i = 0; i < face.size(); ++i) {
             size_t j = (i + 1) % face.size();
@@ -5164,7 +5169,7 @@ void QuadExtractor::splitSevenEdgeFaces()
             [](const std::vector<size_t>& face) { return 7 == face.size(); }))
         return;
 
-    std::unordered_map<size_t, std::unordered_set<size_t>> vertexNeighbors;
+    std::map<size_t, std::set<size_t>> vertexNeighbors;
     for (const auto& face : m_remeshedPolygons) {
         for (size_t i = 0; i < face.size(); ++i) {
             size_t j = (i + 1) % face.size();
@@ -5583,6 +5588,11 @@ size_t QuadExtractor::foldedOrTwistedFaceCount(const std::vector<Vector3>& posit
     const std::vector<std::vector<size_t>>& polygons)
 {
     return AutoRemesher::foldedOrTwistedFaceCount(positions, polygons);
+}
+
+bool QuadExtractor::isFoldedOrTwisted(const std::vector<Vector3>& positions, const std::vector<size_t>& face)
+{
+    return AutoRemesher::isFoldedOrTwistedFace(positions, face, true);
 }
 
 size_t QuadExtractor::foldedFaceCount(const std::vector<Vector3>& positions,

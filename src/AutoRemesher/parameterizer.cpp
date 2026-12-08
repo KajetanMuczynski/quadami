@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <samemath.h>
 #include <tbb/blocked_range.h>
 #include <tbb/combinable.h>
 #include <tbb/parallel_for.h>
@@ -110,8 +111,8 @@ namespace {
             return;
         const double floor = .001 * total / (2.0 * mesh.faceCount()), maxRho = std::sqrt(maxAspectRatio);
         for (size_t f = 0; f < mesh.faceCount(); ++f) {
-            double rho = std::pow((alongV[f] + floor) / (alongU[f] + floor), .25);
-            rho = std::pow(rho, anisotropy);
+            double rho = qm_pow((alongV[f] + floor) / (alongU[f] + floor), .25);
+            rho = qm_pow(rho, anisotropy);
             rho = std::max(1.0 / maxRho, std::min(maxRho, rho));
             (*scalingU)[f] = rho;
             (*scalingV)[f] = 1.0 / rho;
@@ -151,7 +152,7 @@ std::vector<double> Parameterizer::computeFaceScalingField(const std::vector<Vec
                             cosAngle = 1.0;
                         else if (cosAngle < -1.0)
                             cosAngle = -1.0;
-                        double curvature = std::acos(cosAngle) / distance;
+                        double curvature = qm_acos(cosAngle) / distance;
                         if (curvature > maxCurvature)
                             maxCurvature = curvature;
                     }
@@ -180,7 +181,7 @@ std::vector<double> Parameterizer::computeFaceScalingField(const std::vector<Vec
                 double normalized = faceCurvature / averageCurvature;
                 if (normalized < 1e-3)
                     normalized = 1e-3;
-                double multiplier = std::pow(normalized, -m_adaptivity);
+                double multiplier = qm_pow(normalized, -m_adaptivity);
                 if (multiplier < minRatio)
                     multiplier = minRatio;
                 else if (multiplier > maxRatio)

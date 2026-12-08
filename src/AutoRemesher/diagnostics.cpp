@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <samemath.h>
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -249,7 +250,7 @@ std::vector<std::pair<std::string, double>> summarizeDiagnostics(
                 sizeErrorSquared += area * error * error;
             }
             const double islandRescale = valueOf(record, "continuous_rescale", 0);
-            if (islandRescale > 0 && (!(rescale > 0) || std::fabs(std::log(islandRescale)) > std::fabs(std::log(rescale))))
+            if (islandRescale > 0 && (!(rescale > 0) || std::fabs(qm_log(islandRescale)) > std::fabs(qm_log(rescale))))
                 rescale = islandRescale;
         } else if (record.stage == "surface_projection") {
             projected += valueOf(record, "projected", 0);

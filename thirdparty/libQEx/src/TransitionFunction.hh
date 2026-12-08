@@ -26,10 +26,32 @@
 #include <vector>
 #include <complex>
 #include <assert.h>
+#include <samemath.h>
 
 #define ROUND_TF(x) ((x)<0?int((x)-0.5):int((x)+0.5))
 
 namespace QEx {
+
+// Quadami (PATCHES.md 14): the rotation of a transition function in quarter turns, and the rotation
+// itself, without std::log, std::pow or complex division, whose last bits differ between
+// libstdc++, libc++ and the MSVC library. arg(a / b) = atan2(Im(a conj b), Re(a conj b)), and i^r
+// is exact.
+inline int quarterTurns(const std::complex<double>& a, const std::complex<double>& b)
+{
+    const double re = a.real() * b.real() + a.imag() * b.imag();
+    const double im = a.imag() * b.real() - a.real() * b.imag();
+    return ROUND_TF(2.0 * qm_atan2(im, re) / M_PI);
+}
+
+inline std::complex<double> rotateQuarterTurns(const std::complex<double>& z, int r)
+{
+    switch (((r % 4) + 4) % 4) {
+    case 1: return std::complex<double>(-z.imag(), z.real());
+    case 2: return std::complex<double>(-z.real(), -z.imag());
+    case 3: return std::complex<double>(z.imag(), -z.real());
+    default: return z;
+    }
+}
 
 // Transition Function for Integer-Grid-Mappings
 template<class TransitionTypeT>
@@ -173,10 +195,10 @@ class TransitionFunctionT {
             Complex r1(_uv1_mapped[0], _uv1_mapped[1]);
 
             // compute rotational part via complex numbers
-            r = ROUND_TF(2.0*std::log((r0-r1)/(l0-l1)).imag()/M_PI);
+            r = quarterTurns(r0-r1, l0-l1);
             r = ((r % 4) + 4) % 4; // assure that r is between 0 and 3
             // compute translational part
-            Complex t = r0 - std::pow(Complex(0, 1), r) * l0;
+            Complex t = r0 - rotateQuarterTurns(l0, r);
             // store translational part
             tu = ROUND_TF(t.real());
             tv = ROUND_TF(t.imag());

@@ -25,6 +25,7 @@
 #include <cmath>
 #include "isotropicremesher.h"
 #include "isotropichalfedgemesh.h"
+#include <samemath.h>
 
 IsotropicRemesher::~IsotropicRemesher()
 {
@@ -427,7 +428,7 @@ void IsotropicRemesher::splitLongEdges(double maxEdgeLengthSquared)
             double t1 = nextHalfedge->startVertex->targetEdgeLength;
             if (t0 > 0.0 && t1 > 0.0) {
                 double edgeTarget = (t0 + t1) * 0.5;
-                edgeMaxLenSq = std::pow(4.0 / 3.0 * edgeTarget, 2);
+                edgeMaxLenSq = qm_pow(4.0 / 3.0 * edgeTarget, 2);
             }
             if (lengthSquared > edgeMaxLenSq) {
                 m_halfedgeMesh->breakEdge(halfedge);
@@ -466,8 +467,8 @@ void IsotropicRemesher::collapseShortEdges(double minEdgeLengthSquared, double m
             double t1 = nextHalfedge->startVertex->targetEdgeLength;
             if (t0 > 0.0 && t1 > 0.0) {
                 double edgeTarget = (t0 + t1) * 0.5;
-                edgeMinLenSq = std::pow(4.0 / 5.0 * edgeTarget, 2);
-                edgeMaxLenSq = std::pow(4.0 / 3.0 * edgeTarget, 2);
+                edgeMinLenSq = qm_pow(4.0 / 5.0 * edgeTarget, 2);
+                edgeMaxLenSq = qm_pow(4.0 / 3.0 * edgeTarget, 2);
             }
             if (lengthSquared < edgeMinLenSq) {
                 if (!halfedge->startVertex->featured && !nextHalfedge->startVertex->featured &&

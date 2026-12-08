@@ -25,6 +25,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <samemath.h>
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 
@@ -73,7 +74,7 @@ namespace {
         // p2 = (0, 1, -1, 0) s, m1 = (1, 0, 0, -1) s, m2 = (0, 1, 1, 0) s.
         double x = (j[0] + j[3]) * s, y = (j[1] - j[2]) * s;
         double u = (j[0] - j[3]) * s, v = (j[1] + j[2]) * s;
-        const double r = std::hypot(x, y), q = std::hypot(u, v);
+        const double r = qm_hypot(x, y), q = qm_hypot(u, v);
         if (r > 0.0) {
             x /= r;
             y /= r;
@@ -95,7 +96,7 @@ namespace {
         basis.col(3) << -s * v, s * u, s * u, s * v;
         const Eigen::Matrix4d rotated = basis.transpose() * (*hessian) * basis;
         const double p = rotated(0, 0), w = .5 * (rotated(0, 1) + rotated(1, 0)), t = rotated(1, 1);
-        const double mean = .5 * (p + t), half = std::hypot(.5 * (p - t), w);
+        const double mean = .5 * (p + t), half = qm_hypot(.5 * (p - t), w);
         const double larger = mean + half, smaller = mean - half;
         Eigen::Matrix4d clamped = Eigen::Matrix4d::Zero();
         if (smaller >= 0.0) {
