@@ -1,0 +1,232 @@
+# Track `order-free-z`: a step Z with no order in it. Design and proof, to be read before any code
+
+Branch `exp/order-free-z`, cut from `exp/guide-ring-cycles` at `6464e0b8`. 2026-12-08. Nothing of step Z's code
+is changed by this note. Labels: [M] measured, [C] checked by a second route, [I] inferred. In the proof:
+[P] proved here, [T] a textbook theorem cited from memory and not opened today, [G] a gap, named.
+
+## 1. Verdict
+- The order dependence has one measured cause, and it is not the one in the brief. My hypothesis there (the
+  stuck strip is "not simple" in Myles 2014's sense, and Myles' order would cure it) is withdrawn: nothing
+  measured supports it.
+- Cause [M], [C]: a fold. In one solve of 646 a fibre (the set of points laid onto one point of the layout)
+  crosses the same zero strip twice. Step Z hands a zero strip's triangles to its neighbour, the neighbour
+  can be a zero strip too, and a strip that has grown this way across a fold can no longer be read.
+- Design: never hand anything to a zero strip. For every unit of every zero strip, work out from the T-mesh
+  and the numbers alone which cell of non-zero size it ends up in, cut each strip only inside its own
+  untouched region, and merge nodes one layout point at a time inside a small disc. No step looks at what
+  another step did, so there is no order to get wrong.
+- Proof: under four assumptions on the numbers, each counted (all four hold on 646 of 646 solves), the
+  procedure ends and every cell of non-zero size comes out as a disc with the border the layout says. Myles'
+  valence conditions are not needed for that; they are about whether the result is a mesh, which is the
+  track `numbers-are-a-mesh`.
+- Cost: a second rewrite of step Z. It buys the proof, not better numbers on our sets (they pass already).
+
+## 2. What was measured
+Probes, both new, both read the quantizer's dump with code of their own:
+`tools/bench/review/2026-12-08-order-free/classes.py` and `fold_orders.py`.
+
+| | Blade (20) | `primitives` (204) | `closed` (422) |
+|---|---|---|---|
+| Zero strips | 1,011 | 2,572 | 3,320 |
+| Fibres through 1 / 2 / 3 / 4 zero strips | 3,652 / 36 / 0 / 0 | 18,244 / 79 / 0 / 0 | 17,435 / 239 / 17 / 2 |
+| Fibres that cross one strip twice (a fold) | 0 | 0 | 1 |
+| Classes that hold two or more nodes | 1,832 | 5,036 | 5,518 |
+| A1 to A4 hold | 20 | 204 | 422 |
+The one fold is in `closed` `ellipsoid_0.4_0.003/fast-t150/u4`, the one solve that depends on the order.
+There the fibre from cell 55's edge 121 goes through strip 54, strip 33, strip 34 and strip 54 again to cell
+39's edge 120, round critical node 91, a node with two walls ([I]: read off the sides of cells 33, 34 and 54
+in the dump; the probe finds one fibre of four strips with a fold in this solve [M]).
+
+The same solve under 200 shuffled orders, rule V1 off, one order each [M]:
+| | Ends | Stuck |
+|---|---|---|
+| Strip 54 (the folded one) handled before strips 33 and 34 | 76 | 0 |
+| Strip 33 or 34 handled first | 44 | 80 |
+All 80 are stuck while strip 54 is read ("a strip whose ends are not two points"). With V1 on, 47 of the 200
+are stuck. So the order matters exactly through the folded strip: an intervention on the cause, which is the
+second route the evidence rule asks for. [C]
+Why reading fails [I], from the code (`read_strip`): a strip's ends are found as the border vertices pinned
+at the layout point of its lowest and highest lattice point. Along a fold two heights of the strip are one
+layout point, and once the strip has taken over a neighbour, a second pinned vertex of that point is on its
+border.
+Not the cause: 177 strips in 143 `closed` solves have a line that meets one class twice, and none of those
+solves is stuck in any order tried (which kinds of strips these are was not looked at).
+
+## 3. Words
+- Lattice point: a T-mesh node, or a whole place inside a T-mesh edge of length 2 or more.
+- Unit: a piece of length 1 of a T-mesh edge. Zero unit quad: one unit of a zero strip (size 0 by h, h > 0);
+  it has two long unit edges, one on each long side of the strip.
+- Three things lay lattice points onto each other: an edge of length zero (its ends), a zero strip at every
+  whole height (the two points at that height: a rung), a cell of size zero both ways (its whole border).
+  A class is a set of lattice points laid onto each other; in the layout it is one point.
+- Fibre: zero unit quads joined across long unit edges, z_1, ..., z_k, between unit edges e_0, ..., e_k
+  (e_0 on a cell P, e_k on a cell Q, both of non-zero size, or the mesh border). In the layout all of
+  e_0, ..., e_k are one unit edge between P and Q.
+- Kept wall of a fibre: the one e_j that stays. Then z_1..z_j go to P and z_(j+1)..z_k go to Q: their target.
+
+## 4. Assumptions on the numbers, each refused with a message if it fails
+| | Assumption | What fails without it | Holds on |
+|---|---|---|---|
+| A0 | Opposite sides of every cell have equal length | there is no layout | 646 of 646 (the quantizer's own rule) |
+| A1 | Every class is a tree: its rungs and zero edges, with cells of size zero both ways filled in, hold no closed path | a piece of surface, or a handle, would go to one point | 646 of 646 [M] |
+| A2 | No closed chain of zero unit quads (Myles 2014's zero loop) | a fibre with no end: a tube of width zero | 646 of 646 [M] |
+| A4 | Every fibre has an end on a cell of non-zero size | a zero strip between two mesh borders | 646 of 646 [M] |
+A3 (at most one critical node in a class: Campen 2015's "singularities kept apart") is not needed for the
+proof. It is needed for a weaker promise, that each cone stays at its own vertex. 646 of 646 [M].
+Not assumed: any valence. A layout point where one or two walls meet is allowed here.
+
+## 5. The procedure
+Input: the mesh after step E, the T-mesh on it (cells as discs of triangles, edges as paths, nodes as
+vertices), the whole numbers.
+- Z'0. Check A0, A1, A2, A4 on the T-mesh and the numbers. Stop with the reason if one fails.
+- Z'1, no geometry. Build the fibres. For each choose the kept wall by rule C. Every zero unit quad now has
+  its target, a cell of non-zero size.
+- Z'2, cuts, each inside one zero strip as step E left it. In a strip, at every whole height where the unit
+  below and the unit above have different targets, cut a rung from one long side to the other. A rung ends
+  at the node at that height if the side has one; otherwise at a vertex inside the right T-mesh edge's path,
+  the same vertex for the cell on the other side of that edge, heights in order along the path (the path is
+  split where it has too few vertices). Rungs of one strip are cut from the bottom up, each in the piece
+  above the last.
+- Z'3, labels. Every piece of every strip gets its target. Rungs and zero edges with one cell on both sides
+  are no walls any more.
+- Z'4, one class at a time, in a disc round it that meets no other class's disc. What is left of the class
+  is a tree of walls of length zero (and cells of size zero both ways). If two or more walls of non-zero
+  length end on it at different vertices and it is a node of the layout: choose a centre (the critical node
+  if the class has one), lead every such wall to the centre by a path inside the disc, in the order they
+  cross the disc's border, and give the triangles between two neighbouring paths to the cell the border
+  arc between them lies in. If the layout point is no node (two walls, no cone), the two walls are joined
+  by one path. Cells of size zero both ways are inside these discs and are given out with them.
+- Z'5. Read every cell and check the lines (as now: Z1, Z2, Z4).
+Rule C, the choice of the kept wall. The proof holds for any choice; this one is for marked lines and cones:
+(1) a held unit edge, if the fibre has exactly one (with several, the first is kept and the others are
+counted as lost, as rule R5 does now); (2) else a unit edge that ends at the class's critical node, if one
+does; (3) else the same position as the fibre of the unit below, if that fibre has the same strips;
+(4) else the wall on the cell with the lower index.
+Deterministic: strips, fibres and classes are taken by index. Another enumeration gives other paths, never
+another outcome of "does it end".
+
+## 6. Theorem and proof
+Theorem. If A0, A1, A2 and A4 hold, Z'0 to Z'4 end, and afterwards every cell of size w by h, w and h not
+zero, is an open disc whose border is 2(w + h) unit walls in the cyclic order of the layout, each two
+neighbours meeting in one vertex; every triangle is in exactly one such cell; no wall of length zero is left.
+
+L1, cuts [P]. In a triangulated disc, after a point is put inside every triangle and on every inner edge, any
+two border vertices are joined by a path that meets the border only at its ends; it cuts the disc into two
+discs. Proof: every triangle's inner point is joined to the inner points of its neighbours through the point
+on their common edge, and the triangles of a disc are connected across inner edges, so the inner points are
+connected; every border vertex is a corner of a triangle and so joined to its inner point. Take a shortest
+such path. That a simple arc across a disc gives two discs is [T] (the polygonal Jordan curve theorem).
+Today's refinement (Q6) splits inner edges only, and "a cut with nothing below it" is the case this lemma's
+inner points remove. [G1]: a zero strip whose closure touches itself (a ring) is a disc only when unfolded;
+the lemma is used on the unfolded disc, and the code must build that.
+
+L2, fibres [P]. Every zero unit quad lies on exactly one fibre, and under A2 and A4 every fibre is a finite
+path with an end on a cell of non-zero size. Proof: a zero unit quad has exactly two long unit edges; a unit
+edge has exactly two sides, each a cell or the mesh border. So "joined across a long unit edge" has degree at
+most two, and its components are paths or closed chains. A2 excludes closed chains. A path ends at a unit
+edge whose other side is not a zero unit quad: a cell of non-zero size or the border (a cell of size zero
+both ways has no unit edge). A4 gives the end on a cell.
+
+L3, after Z'3 [P, with T]. For a cell P of non-zero size let D_P be P with all pieces whose target is P.
+(a) Glued only along unit walls, D_P is a disc: every piece is a disc (L1), is glued to the piece before it
+in its fibre, or to P, along one unit wall, and has at most one piece glued to its far wall; a disc glued to
+a disc along an arc of both borders is a disc [T]. (b) Walking round D_P one meets, for each unit edge of
+P's border in order, the kept wall of its fibre (the far wall of the last piece), and between two
+neighbouring kept walls a walk through the rungs and zero edges of one class: the class of the lattice
+point between the two unit edges. (c) By A1 that class is a tree, so the walk reduces to the one path in
+the tree between its ends; what cancels are rungs and zero edges with P on both sides, met forth and back,
+and closing such a slit from its root keeps a disc [T]. So after Z'3 every triangle of a zero strip is in
+some D_P, and the walls are: the kept walls, and inside every class a tree of walls of length zero.
+
+L4, the disc round a class [T, P]. A class with what lies on it (its zero edges, rungs, cells of size zero
+both ways) is a connected piece K of the mesh with no closed path that is not filled (A1). A regular
+neighbourhood N of K (the triangles that touch K, after the triangles round K are subdivided twice) is a
+compact surface with border that contracts onto K [T: Rourke, Sanderson 1972, chapter 3]. Its first
+homology is that of K, which is zero, and the only compact connected surface with border and no first
+homology is the disc [T: the classification of surfaces]. Neighbourhoods of different classes can be chosen
+apart, since classes are apart [T]. [G2]: at the mesh border N is a half disc; the argument is the same but
+not written out. [G3]: "subdivided twice" is the textbook's sufficient condition; the code needs a concrete
+rule (split every edge that leaves K, then every edge joining two of the new points) and a check that N
+is a disc.
+
+L5, the order round a class [P]. Walk once round the border of N. By L3(b) one passes, in turn, a kept wall,
+then stays inside one D_P until the next kept wall, and so on; each stay is one passage of P's border
+through the layout point (a corner of P, or a point on a side of P). Each unit edge of the layout at this
+point has exactly one kept wall, so it is crossed once. Two cells that follow each other on this walk are
+the two cells of the kept wall between them, which is how the layout joins cells round a point. The border
+of N is one circle (L4), so the cells and unit edges round the layout point form one cycle, in the order met.
+(So that the layout is a surface at this point follows from A1; it is not assumed.)
+
+L6, the star [P]. In a triangulated disc with m border vertices and a vertex inside, after refinement there
+are m paths from the border vertices to the inner vertex that meet only there. Proof: the first path exists
+by the argument of L1; cut along it; the disc is still a disc, with the centre now on its border; every
+further path is a cut between two border vertices of the piece that holds its start (L1).
+
+Proof of the theorem. Ends: Z'1 is a finite computation (L2). Z'2 makes at most one cut per whole height of
+each strip, each possible by L1 inside a region no other step has touched. Z'4 handles each class once, in a
+disc (L4), with at most one star (L6). Nothing is repeated and nothing waits for anything else. Correct:
+after Z'3 the walls are as in L3. In Z'4, inside N, D_P's part is, for each passage, the region between the
+border arc of that passage, the two kept walls and the tree path; it is replaced by the wedge between the
+same arc and two neighbouring paths of the star: a disc for a disc along the same arc, so each D_P stays an
+open disc [T]. Its border is now kept wall, path to the centre, path from the centre, next kept wall: two
+neighbouring unit walls meet in the centre, and the paths are part of those walls, so no wall of length zero
+is left. By L5 the order is the layout's. Every triangle of N lies in one wedge. Where the layout point is
+no node, the star with two paths is one wall passing through. ∎
+
+What the proof does not say.
+- [G4] That a cell's border has enough vertices for step T to place them at distinct places (a unit wall
+  that is one mesh edge, between two lattice points, is fine; a side whose walls have fewer vertices than
+  lattice points is not). The path splitting in Z'2 covers rungs' ends only.
+- [G5] Anything about doubles: this is about triangles, paths and labels.
+- [G6] That marked lines stay on walls. Rule C keeps what can be kept; a marked piece of length zero inside
+  a class is kept only if a star path runs along it. Line Z1 measures it, as now.
+- [G7] Quality: where the kept walls run decides how well the quads follow the field. Not measured.
+- The proof is an argument on paper, written in one sitting and read by nobody else. It should be read by
+  someone who did not write it before code is built on it.
+
+## 7. What it costs, and a way to stage it
+Today, per solve of `closed` [M, from the per-solve counts at `3aceaa1a`]: 7.9 zero strips, 1.8 cuts, 17.9
+contractions of a zero stretch between two nodes, 6.3 refinements. The contractions are where today's code
+can give up ("a zero stretch between two nodes that cannot move", "a wall beside a zero stretch") and where
+nothing is proved. In the design: about as many cuts (a rung only where targets differ), and at most as many
+stars as contractions.
+- Stage 1: Z'0 to Z'3 (fibres, targets, rungs inside untouched strips), with today's contraction kept for
+  the classes. Removes the order between strips, and with it the fold. The proof covers this stage up to L3.
+- Stage 2: Z'4 (discs and stars) in place of the contraction. Completes the proof; it is the larger part.
+What stays of `tmesh_zero.py`: the mesh edits (splits, walls, labels), the path search, the reading and the
+lines. What goes: strips handled one after the other, the reading of a strip by pins, rules V1 and V2.
+
+## 8. Papers
+- Myles 2014, section 7.2 (text of the PDF, 7 Dec) and the supplement (text of the PDF Kajetan attached, all 4
+  pages, today; figures not seen). Used: the zero loop (A2). Not used: the order of proposition 3 (it orders
+  his collapses of chains on the T-mesh; here nothing is ordered) and the valences of proposition 4 (they
+  are what his joins of faces and vertices need; a star in a disc needs none).
+- Campen 2015 section 5 (7 Dec): A3. Lyon 2019 section 6.1 and A.3, Heistermann 2023 appendix A (7 Dec): they
+  re-embed arcs one at a time and give no proof that this ends; the latter says the result depends on order.
+- Rourke, Sanderson 1972, Introduction to Piecewise-Linear Topology: cited from memory for regular
+  neighbourhoods; not held, not opened. The statement used should be checked in the book.
+- Is the design in a held paper? Not looked for beyond the passages above. A keyword search of the held
+  texts for "fibre", "decomposition" or "regular neighbourhood" was not run.
+
+## 9. Lines, proposed for the day it is coded (lane R; not final until an addendum fixes them)
+- Zr: a solve that fails A0, A1, A2 or A4 is refused with the reason, and no other solve is.
+- Zo: the result is the same, bit for bit, when the T-mesh's cells and edges are numbered in another order
+  (the stress arm: shuffled numbering in place of shuffled strip order).
+- Z1, Z2, Z4, T1, T1s, T2 and the slice's S1t, X1 as now; G against the last frozen commit.
+- The fold solve ends; reported: cuts, stars, refinements, triangles, against today's.
+
+## 10. What would falsify this
+- A solve where A0, A1, A2, A4 hold and a cut, a disc or a star cannot be made.
+- A class whose neighbourhood, built by the concrete rule, is no disc although A1 holds.
+- A cell that comes out with another border than the layout's although the steps ran.
+- A second cause of order dependence: a solve without a fold that is stuck in some order of today's code.
+
+## 11. What I did not re-check
+- The proof by a second reader, and the textbook statements against the books.
+- Whether the two probes agree with step Z's own layout (`tmesh_zero.layout`) class by class; they were
+  written separately and compared on counts only (one fold, in the solve already known).
+- The fold's fibre by hand beyond the dump of cells 33, 34, 54 (the chain was derived from their sides and
+  matches the probe's "deepest fibre 4").
+- V1 on: which strip is being read when it is stuck (the probe's attribution is off there; only the count,
+  47 of 200, is reported).
+- That a fold is the only way a strip grows into something unreadable: shown on one solve.
