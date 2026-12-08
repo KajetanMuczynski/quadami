@@ -54,6 +54,10 @@ Three test sets: the blade (20 solves, private), `primitives` (204), `closed` (4
   MPL-2.0 files `src/AutoRemesher/injectiverounding.*`): failed on the development set, 2026-12-08; off the
   guarantee path (the T-mesh is traced before rounding). Switch off: output byte-identical.
   `docs/research/tracks/injective-rounding.md`, `docs/sessions/2026-12-08-results-injective-rounding.md`.
+- Marked lines (track `lines-followed`, `f2a51df8`, `docs/sessions/2026-12-08-lines-followed.md`): on the fixtures
+  every grid unit of a held line gives a quad edge (check in the parameter map; unconfirmed, fresh disprover
+  pending); 14 of 15 line ends off the grid are reduced ends (Campen 2015 section 9.1, as found on 2026-12-02);
+  the critical-ends track is testing.
 - Stop line (plan file, "To weigh" 2, and line F): the approach is dropped if part D does not bring the blade
   clearly under 72 folded faces. Line F, folded faces summed over the blade's 20 traced solves, passes at 20 or
   fewer and fails at 42 or more (best product arm: 42). The slice's 266 is not F: it has no O and no cleanup.
