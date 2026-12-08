@@ -627,8 +627,11 @@ namespace {
     // `borders` (research, TODO 5.7): a border edge counts as an edge of the
     // sector too, so a sector between two border edges, or between a border
     // edge and a hard one, is found and its border edges are let go as well.
+    //
+    // `skip` (track acute-filter): sectors whose first hard corner is marked
+    // there were given a quarter turn (quarterAcuteSectors) and make no apex.
     std::vector<char> acuteSectorCorners(const SurfaceMesh& mesh, const std::vector<char>& hardCorners,
-        double quadEdgeLength, bool borders = false)
+        double quadEdgeLength, bool borders = false, const std::vector<char>* skip = nullptr)
     {
         constexpr double maximumAcuteAngle = 0.25 * M_PI;
         constexpr double minimumReachAngle = M_PI / 6.0;
@@ -667,7 +670,7 @@ namespace {
                 c = next;
             }
             // A sliver sector would reach far: no further than at 30 degrees.
-            if (closed)
+            if (closed && !(nullptr != skip && (*skip)[c0]))
                 apexes.emplace_back(mesh.cornerVertex(c0), quadEdgeLength / std::sin(std::max(angle, minimumReachAngle)));
         }
         if (apexes.empty())
@@ -686,6 +689,150 @@ namespace {
             }
         }
         return acute;
+    }
+
+    // Track acute-filter (research, docs/research/tracks/acute-filter.md, rule
+    // acute-filter-1; --experiment acute_filter=quarter). An acute sector (the
+    // walk of acuteSectorCorners, without borders) of at least 15 degrees gets
+    // the quarter-turn count of a 90 degree sector: where its count differs,
+    // one inner edge of the sector's fan is re-rounded by the difference (the
+    // one whose field turn is closest to rounding that way, not re-rounded yet,
+    // far end on no hard edge), which moves a cone from the apex to that far
+    // end. Returns, per corner, 1 at the first hard corner of each sector that
+    // now has the count (those sectors make no apex for the reach test).
+    std::vector<char> quarterAcuteSectors(const SurfaceMesh& mesh, const std::vector<Vector3>& field,
+        const std::vector<Vector3>& normals, const std::vector<char>& hardCorners, std::vector<int>* rotation,
+        std::vector<char>* rerounded, DiagnosticRecord* record)
+    {
+        constexpr double maximumAcuteAngle = 0.25 * M_PI;
+        constexpr double minimumAngle = M_PI / 12.0;
+        const double quarter = .5 * M_PI;
+        const size_t none = SurfaceMesh::npos;
+        const size_t corners = mesh.cornerCount();
+        // Read on the cube's right-angle sectors (AUTOREMESHER_ACUTE_DEBUG,
+        // 14 of 14 print 1), before any result of the arm.
+        constexpr int targetCount = 1;
+        const bool debug = nullptr != std::getenv("AUTOREMESHER_ACUTE_DEBUG");
+        const auto cornerAngle = [&](size_t c) {
+            const Vector3& p = mesh.position(mesh.cornerVertex(c));
+            const Vector3 a = mesh.position(mesh.cornerVertex(mesh.nextCorner(c))) - p;
+            const Vector3 b = mesh.position(mesh.cornerVertex(mesh.previousCorner(c))) - p;
+            const double lengths = a.length() * b.length();
+            if (lengths <= 0.0)
+                return 0.0;
+            return std::acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(a, b) / lengths)));
+        };
+        const auto edgeAngle = [&](size_t face, const Vector3& edge) {
+            const Vector3 u = field[face], v = Vector3::crossProduct(normals[face], u);
+            return std::atan2(Vector3::dotProduct(edge, v), Vector3::dotProduct(edge, u));
+        };
+        const auto residual = [&](size_t c) {
+            const Vector3 edge = mesh.edgeVector(c);
+            const double turn = edgeAngle(mesh.cornerFace(c), edge) - edgeAngle(mesh.cornerFace(mesh.oppositeCorner(c)), edge)
+                + quarter * (*rotation)[c];
+            return std::remainder(turn, 2.0 * M_PI);
+        };
+        const auto axis = [&](size_t face, const Vector3& direction) {
+            return (int)(std::lround(edgeAngle(face, direction) / quarter) % 4 + 4) % 4;
+        };
+        std::vector<char> onHard(mesh.vertexCount(), 0);
+        for (size_t c = 0; c < corners; ++c)
+            if (hardCorners[c]) {
+                onHard[mesh.cornerVertex(c)] = 1;
+                onHard[mesh.cornerVertex(mesh.nextCorner(c))] = 1;
+            }
+        std::vector<char> fixed(corners, 0);
+        size_t sectors = 0, alreadyQuarter = 0, turned = 0, under = 0, noInner = 0, noAllowed = 0;
+        for (size_t c0 = 0; c0 < corners; ++c0) {
+            if (!hardCorners[c0] || mesh.isBoundaryCorner(c0))
+                continue;
+            // The same walk as acuteSectorCorners: faces of c0 .. c, closed
+            // by the hard edge of previousCorner(c).
+            std::vector<size_t> walk;
+            double angle = 0.0;
+            size_t c = c0;
+            bool closed = false;
+            for (size_t steps = 0; steps < corners; ++steps) {
+                angle += cornerAngle(c);
+                walk.push_back(c);
+                const size_t next = mesh.oppositeCorner(mesh.previousCorner(c));
+                if (debug && angle >= maximumAcuteAngle && angle > 0.44 * M_PI && angle < 0.56 * M_PI && none != next && hardCorners[next]) {
+                    // Right-angle sectors (cube corners): print their count, the
+                    // way the target count was read (plan, section 1).
+                    int sum = 0;
+                    for (size_t i = 0; i + 1 < walk.size(); ++i)
+                        sum += (*rotation)[mesh.previousCorner(walk[i])];
+                    const int in = axis(mesh.cornerFace(c0), mesh.edgeVector(c0));
+                    const int out = axis(mesh.cornerFace(c), -mesh.edgeVector(mesh.previousCorner(c)));
+                    std::cerr << "acute filter: right sector count " << ((out - in - sum) % 4 + 4) % 4 << std::endl;
+                }
+                if (angle >= maximumAcuteAngle)
+                    break;
+                if (none == next)
+                    break;
+                if (hardCorners[next]) {
+                    closed = true;
+                    break;
+                }
+                c = next;
+            }
+            if (!closed || angle >= maximumAcuteAngle)
+                continue;
+            ++sectors;
+            if (angle < minimumAngle) {
+                ++under;
+                continue;
+            }
+            int sum = 0;
+            for (size_t i = 0; i + 1 < walk.size(); ++i)
+                sum += (*rotation)[mesh.previousCorner(walk[i])];
+            const int in = axis(mesh.cornerFace(c0), mesh.edgeVector(c0));
+            const int out = axis(mesh.cornerFace(c), -mesh.edgeVector(mesh.previousCorner(c)));
+            const int count = ((out - in - sum) % 4 + 4) % 4;
+            const int difference = ((targetCount - count) % 4 + 4) % 4;
+            if (0 == difference) {
+                ++alreadyQuarter;
+                fixed[c0] = 1;
+                continue;
+            }
+            if (walk.size() < 2) {
+                ++noInner;
+                continue;
+            }
+            const int change = 3 == difference ? -1 : difference;
+            size_t best = none;
+            double bestCost = 0.0;
+            for (size_t i = 0; i + 1 < walk.size(); ++i) {
+                const size_t inner = mesh.previousCorner(walk[i]);
+                if ((*rerounded)[inner] || onHard[mesh.cornerVertex(inner)])
+                    continue;
+                const double cost = std::fabs(residual(inner) + quarter * change);
+                if (none == best || cost < bestCost) {
+                    best = inner;
+                    bestCost = cost;
+                }
+            }
+            if (none == best) {
+                ++noAllowed;
+                continue;
+            }
+            const size_t opposite = mesh.oppositeCorner(best);
+            (*rotation)[best] = (((*rotation)[best] + change) % 4 + 4) % 4;
+            (*rotation)[opposite] = (4 - (*rotation)[best]) % 4;
+            (*rerounded)[best] = (*rerounded)[opposite] = 1;
+            fixed[c0] = 1;
+            ++turned;
+            if (debug)
+                std::cerr << "acute filter: sector " << angle * 180.0 / M_PI << " deg, count " << count << ", turned "
+                          << change << ", cost " << bestCost << std::endl;
+        }
+        record->set("sectors", (double)sectors);
+        record->set("already_quarter", (double)alreadyQuarter);
+        record->set("turned", (double)turned);
+        record->set("under_15_deg", (double)under);
+        record->set("no_inner_edge", (double)noInner);
+        record->set("no_allowed_edge", (double)noAllowed);
+        return fixed;
     }
 
     // What became of T's hard edges (`hardCorners`, the FeatureEdgeSet): an isoline
@@ -2738,7 +2885,20 @@ bool QuadParameterizer::parameterize(const std::vector<Vector3>& vertices,
         &rotation, &rerounded);
     for (size_t c = 0; c < corners; ++c)
         rerounded[c] = rerounded[c] || followed[c];
-    std::vector<char> acute = acuteSectorCorners(mesh, hardCorners, scale, nullptr != std::getenv("AUTOREMESHER_ACUTE_BORDERS"));
+    // Track acute-filter (research): unset as before; `quarter` gives acute
+    // sectors a quarter turn first (rule acute-filter-1); `off` drops no edge
+    // as acute (control arm K).
+    const char* acuteFilter = std::getenv("AUTOREMESHER_ACUTE_FILTER");
+    const std::string acuteMode = nullptr != acuteFilter ? acuteFilter : "";
+    std::vector<char> quarterFixed;
+    if ("quarter" == acuteMode) {
+        DiagnosticRecord record("acute_sectors");
+        quarterFixed = quarterAcuteSectors(mesh, result->field, normals, hardCorners, &rotation, &rerounded, &record);
+        result->diagnostics.push_back(std::move(record));
+    }
+    std::vector<char> acute = "off" == acuteMode ? std::vector<char>(corners, 0)
+        : acuteSectorCorners(mesh, hardCorners, scale, nullptr != std::getenv("AUTOREMESHER_ACUTE_BORDERS"),
+            quarterFixed.empty() ? nullptr : &quarterFixed);
     {
         size_t acuteBorder = 0;
         for (size_t c = 0; c < corners; ++c)
