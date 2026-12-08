@@ -143,6 +143,8 @@ flags. Each holds `source.json` with the commit and flags. Wall times, build of 
 3 min, `primitives` 6.5 min (beside other jobs); then `tmesh_runs.py` 5.5 and 11 min, `tmesh_slice.py` 7.5 and
 14 min (one core each, run side by side).
 Check the traced records against the twelve fixtures (same record number; only `input` and `*_seconds` may differ).
+A comparison of whole `stages.jsonl` files from builds before and after `56785454` skips the `frame_field` fields
+`align_deg`, `dirichlet`, `field_diffuse`, `diffused_faces` and `solves`: written since then even with the switch off.
 
 The UV sphere was changed on 2026-12-08 (Kajetan's decision, after results): Blender writes its triangles in a new
 order on every run and the remesher's output depends on it, so `make_primitives.py` now writes them in a fixed
