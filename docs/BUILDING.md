@@ -17,13 +17,12 @@ called Quadami (the add-on, its panel, its zip).
 
 ## What gets built
 
-| Part | Build system | Needs Qt | Shipped |
-|---|---|---|---|
-| Remesher `autoremesher-cli` (the core behind a command line) | CMake, top-level `CMakeLists.txt` | No | Yes, inside the add-on zip |
-| Blender add-on zip `quadami-<version>-<platform>.zip` | `addon/package.py` | No | Yes |
-| Core tests (`tests/`) | CMake, `-DAUTOREMESHER_BUILD_TESTS=ON` | No | No |
-| Desktop app `autoremesher` (AutoRemesher's original GUI, with a headless mode) | qmake, `autoremesher.pro` | Yes | No (development only) |
-| Benchmark drivers (`tools/bench/`) | `tools/bench/build.sh` | Partly | No |
+| Part | Build system | Shipped |
+|---|---|---|
+| Remesher `autoremesher-cli` (the core behind a command line) | CMake, top-level `CMakeLists.txt` | Yes, inside the add-on zip |
+| Blender add-on zip `quadami-<version>-<platform>.zip` | `addon/package.py` | Yes |
+| Core tests (`tests/`) | CMake, `-DAUTOREMESHER_BUILD_TESTS=ON` | No |
+| Benchmark drivers (`tools/bench/`) | `tools/bench/build.sh` | No |
 
 The remesher must be built for the same operating system and CPU as the Blender that runs it.
 
@@ -117,35 +116,6 @@ ctest --test-dir build/cli --output-on-failure
 Build all targets before `ctest`: a test whose executable was not built is reported as failed. The
 add-on's own tests (worker against a built remesher, and a headless Blender check) are described in
 [addon/README.md](../addon/README.md#tests).
-
-## Desktop app (development only)
-
-AutoRemesher's Qt GUI is kept for development: it shows the pipeline's intermediate stages, and its
-headless mode is used by the benchmark tools. It is built and smoke-tested by CI on Linux but not
-packaged. Running it with no arguments opens the GUI.
-
-Linux (Ubuntu 24.04, Qt 5.15):
-
-```
-sudo apt install build-essential qt5-qmake qtbase5-dev libqt5opengl5-dev qttools5-dev-tools libqt5svg5-dev libtbb-dev libgl1-mesa-dev
-mkdir -p build/app && cd build/app
-qmake ../../autoremesher.pro
-nice -n 10 make -j2
-```
-
-The binary is `build/app/autoremesher`. Without `libqt5opengl5-dev` qmake fails with
-"Unknown module(s) in QT: opengl". Headless use, with no display needed:
-
-```
-QT_QPA_PLATFORM=offscreen build/app/autoremesher -i in.obj -o out.obj --target-quads 2000
-```
-
-Other flags: `--report`, `--edge-scaling`, `--sharp-edge`, `--smooth-normal`, `--adaptivity`,
-`--anisotropy` (see `src/main.cpp`).
-
-Windows and macOS builds of the desktop app follow AutoRemesher's original instructions (Qt 5.15 with
-`qmake` and `nmake` on MSVC, Qt 6 from MSYS2, or Homebrew `qt@5` on macOS); they are not built by CI
-here and may need fixes.
 
 ## Command line
 

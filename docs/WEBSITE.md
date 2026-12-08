@@ -71,7 +71,7 @@ For completeness, the questions Kajetan should see answered there, with what I w
 ## Privacy guard
 
 The gallery set in `tools/bench/corpus.json` may only use public-license or procedural meshes;
-`tools/bench/tests/test_gallery_set.py` (run in CI by `qt-app`) fails if an entry points anywhere
+`tools/bench/tests/test_gallery_set.py` (run in CI by `bench`) fails if an entry points anywhere
 else or at a mesh flagged unclear in [gallery/README.md](gallery/README.md#sources-and-licenses).
 That is the only enforcement: the private sculpts never enter the repo, and the gallery script reads
 only the set.

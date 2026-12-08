@@ -29,7 +29,7 @@
 namespace AutoRemesher {
 namespace Cli {
 
-    // Polygons are fan-triangulated as the Qt app does (tinyobjloader);
+    // Polygons are fan-triangulated as upstream's app did (tinyobjloader);
     // normals, UVs, groups and materials are ignored.  Line elements (`l a b
     // c ...`) are marked edges: each consecutive pair goes into featureEdges
     // (RemeshRequest::featureEdges).  Indices are passed on unchecked:

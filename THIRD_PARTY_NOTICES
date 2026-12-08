@@ -12,8 +12,7 @@ question, see the note.
 Component            Version          License              Path                          GPL-3+
 -------------------------------------------------------------------------------------------
 AutoRemesher         1.2.0 (4a49f82)  MIT                  LICENSE-MIT-upstream;          OK
-  (upstream, Jeremy Hu)                                    src/, include/, shaders/,
-                                                           resources/ (file headers)
+  (upstream, Jeremy Hu)                                    src/, include/ (file headers)
 isotropicremesher    not stated       MIT                  thirdparty/isotropicremesher/  OK
   (Jeremy Hu)                                              LICENSE
 meshoptimizer        1.2              MIT                  thirdparty/meshoptimizer/      OK
@@ -35,17 +34,6 @@ musl (math only)     1.2.4            MIT; parts under     thirdparty/samemath/C
 Eigen                5.0.1            MPL-2.0, with parts  thirdparty/eigen/COPYING.*,     OK, see [1]
                                       under BSD-3-Clause,  LICENSE
                                       Apache-2.0, MINPACK
-Intel TBB            2017.0           Apache-2.0           thirdparty/tbb/LICENSE         OK, see [2]
-                     (interface 9100)
-QtAwesome            not stated       MIT                  thirdparty/QtAwesome/          OK
-  (Rick Blommers)                                          LICENSE.md
-Font Awesome font    4.7.0            SIL OFL (font),      thirdparty/QtAwesome/QtAwesome/ REVIEW [3]
-  (Dave Gandy)                        CC BY 3.0            fonts/fontawesome-4.7.0.ttf
-                                      (pictograms), per
-                                      QtAwesome LICENSE.md
-QtWaitingSpinner     not stated       MIT                  thirdparty/QtWaitingSpinner/   OK
-  (Alexander Turkin,                                       LICENSE
-  William Hallatt)
 -------------------------------------------------------------------------------------------
 
 [1] Eigen. COPYING.README: primarily MPL-2.0, with some files under BSD or other
@@ -67,26 +55,17 @@ QtWaitingSpinner     not stated       MIT                  thirdparty/QtWaitingS
       (note in the file). Not used by this project.
     - bench/btl/ (benchmark harness, not compiled): GPL-2.0-or-later file headers.
 
-[2] Intel TBB 2017 is linked only by the win32-msvc build (autoremesher.pro). Linux links
-    the system oneTBB (libtbb.so.12, Apache-2.0), macOS Homebrew oneTBB, MinGW the MSYS2
-    oneTBB. Apache-2.0 is compatible with GPLv3 but not with GPLv2-only. The bundled copy has
-    no NOTICE file.
+Not in this tree: oneTBB (Apache-2.0), fetched at build time. The Blender add-on zips (Linux,
+Windows and macOS) link it statically; its LICENSE.txt and third-party-programs.txt go into the
+zip's licenses/ (CMakeLists.txt). Upstream's Qt desktop app and the libraries only it used (Qt,
+QtAwesome with the Font Awesome font, QtWaitingSpinner, a vendored Intel TBB 2017 for its Windows
+build) were removed from this tree on 2026-12-08.
 
-[3] Font Awesome 4.7.0. The font is compiled into the app through QtAwesome.qrc. The OFL
-    text itself is not bundled, and QtAwesome's LICENSE.md only names the licenses and links
-    them. Whether a font under SIL OFL and pictograms under CC BY 3.0 can ship inside a
-    GPL-3.0-or-later binary has not been checked; left for review rather than guessed.
-    Attribution as given there: "Font Awesome by Dave Gandy - http://fortawesome.github.com/Font-Awesome".
-
-Not bundled in the Qt app (linked from the system at build time): Qt 5.15 / Qt 6, oneTBB,
-zlib, OpenGL. The Blender add-on zips (Linux, Windows and macOS) link oneTBB statically; its
-LICENSE.txt and third-party-programs.txt go into the zip's licenses/ (CMakeLists.txt).
-
-Note: ACKNOWLEDGEMENTS.html (shown in the app's About box) is inherited from upstream and
-lists libraries that are not in this tree (CoMISo, libigl, CGAL, Geogram, OpenVDB, OpenEXR,
-c-blosc, clapack, quad_cover and others). libQEx and OpenMesh, also listed there, have been in
-this tree since 2026-10-21 (rows above). It does not describe what this fork ships; this file
-does.
+Note: ACKNOWLEDGEMENTS.html (shown in the About box of upstream's desktop app) is inherited
+from upstream and lists libraries that are not in this tree (CoMISo, libigl, CGAL, Geogram,
+OpenVDB, OpenEXR, c-blosc, clapack, quad_cover, Qt and others). libQEx and OpenMesh, also
+listed there, have been in this tree since 2026-10-21 (rows above). It does not describe what
+this fork ships; this file does.
 
 Development tools in tools/bench/ are this project's own (GPL-3.0-or-later). They download
 test meshes and Python packages at run time; none are bundled. Mesh licenses are listed in

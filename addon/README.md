@@ -18,7 +18,7 @@ This file is for building and packaging. **Using** the add-on: [docs/USER-GUIDE.
   code side is `src/AutoRemesher/remesh.h`) and nothing else: target quads, adaptivity and sharp
   edge angle, and in a collapsed *Advanced* section resolution (Quality or
   Fast), anisotropy, edge scaling and smooth normal angle. Ranges and defaults
-  are the Qt app's; the tooltips describe the measured effect of each. The
+  are those of AutoRemesher's original app; the tooltips describe the measured effect of each. The
   default target is 5000 quads, not the CLI's 50000, so a first click on a
   laptop finishes quickly.
 - **Remesh** reads the evaluated mesh (modifiers applied, object space; with
@@ -103,7 +103,7 @@ This file is for building and packaging. **Using** the add-on: [docs/USER-GUIDE.
 
 There is no Python binding of the C++ interface yet (TODO G1), so the worker
 is a separate program, `autoremesher-cli`: the remeshing core behind a
-command line, without Qt (`src/cli/`, built with CMake from the top-level
+command line (`src/cli/`, built with CMake from the top-level
 `CMakeLists.txt`). `worker.py` wraps it (plain Python + numpy, no `bpy`, so
 it is testable without Blender):
 
@@ -120,10 +120,6 @@ autoremesher-cli -i input.obj -o output.obj --report-json report.json --stdin-co
 | Blender dies | its end of the pipe closes, the worker reads EOF and cancels itself |
 | result | the OBJ the CLI writes, plus `--report-json` (schema `autoremesher.remesh-result`) |
 | version check | the report's `interface_version` must be 1.x |
-
-The Qt app's headless mode (`autoremesher -i ... -o ...`) takes the same
-arguments and shares the `--stdin-control` code, so it still works as a
-worker, but it needs Qt at run time.
 
 The add-on looks for the CLI in this order: *Remesher executable* in its
 preferences, `$AUTOREMESHER_EXECUTABLE`, the copy bundled in the add-on's
@@ -206,7 +202,7 @@ same Linux (glibc) as the machine it was built on.
    `nice -n 10`, two jobs; refuses while another build runs), installs it to
    `build/cli-install` and prints the zip's path,
    `build/addon/quadami-<version>-linux-x64.zip`, with the CLI inside.
-   Build dependencies: CMake, a C++17 compiler, `libtbb-dev`. No Qt.
+   Build dependencies: CMake, a C++17 compiler, `libtbb-dev`.
 3. **Install the zip.** Blender: *Edit > Preferences > Get Extensions*, the
    small down-arrow at the top right, *Install from Disk...*, pick the zip.
    (Dragging the zip onto the Blender window works too.)

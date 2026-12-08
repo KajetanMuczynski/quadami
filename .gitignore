@@ -35,19 +35,13 @@
 build/
 build2/
 build-tests/
-obj/
 
 # Generated build artifacts
-.qmake.stash
 Makefile
-Makefile.Debug
-Makefile.Release
 build.log
-qrc_*.cpp
 
 .DS_Store
 
-moc/
 # Python
 __pycache__/
 

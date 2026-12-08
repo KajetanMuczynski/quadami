@@ -44,7 +44,7 @@ jobs:
   # request that changes only documentation. Fail-closed: documentation is docs/ and the
   # Markdown files at the top level or directly in addon/, nothing else (Markdown in
   # thirdparty/ or addon/quadami/ can end up in the zip); a rename counts as both its paths.
-  # The decision is ci/docs_only.sh, tested in qt-app (ci/tests). Tags, the nightly run and
+  # The decision is ci/docs_only.sh, tested in bench (ci/tests). Tags, the nightly run and
   # manual runs always run the macOS job.
   changes:
     name: changes
@@ -101,9 +101,9 @@ jobs:
       - name: Check for changes
         run: git diff --ignore-space-at-eol --exit-code
 
-  # The Qt app (qmake) and the ar_bench driver, each smoke-tested on a sphere.
-  qt-app:
-    name: qt-app (linux)
+  # The ar_bench driver (smoke-tested on a sphere), the bench tools' and the CI scripts' tests.
+  bench:
+    name: bench (linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -111,27 +111,15 @@ jobs:
         with:
           persist-credentials: false
 
-      # Only what autoremesher.pro uses (QT += core widgets opengl): no Qt tools or SVG.
       - name: Install dependencies
         run: |
-          ci/apt_install.sh build-essential cmake qt5-qmake qtbase5-dev libqt5opengl5-dev \
-            libtbb-dev libgl1-mesa-dev
-          g++ --version | head -n 1; qmake --version | tail -n 1; cmake --version | head -n 1
+          ci/apt_install.sh build-essential cmake libtbb-dev
+          g++ --version | head -n 1; cmake --version | head -n 1
 
-      - name: Build Qt app
-        run: |
-          mkdir -p build/app
-          cd build/app
-          qmake ../../autoremesher.pro
-          make -j"$(nproc)"
-
-      - name: Build Qt-free core (ar_bench)
+      - name: Build core (ar_bench)
         run: |
           cmake -S tools/bench/bench -B build/core -DAR_SOURCE_DIR="$GITHUB_WORKSPACE"
           cmake --build build/core -j"$(nproc)"
-
-      - name: Smoke test, Qt app headless
-        run: ci/smoke_test.sh build/app/autoremesher build/smoke-app
 
       - name: Smoke test, core
         run: ci/smoke_test.sh build/core/ar_bench build/smoke-core
@@ -154,11 +142,10 @@ jobs:
         with:
           name: smoke-output
           path: |
-            build/smoke-app/
             build/smoke-core/
           if-no-files-found: ignore
 
-  # The core, the Qt-free CLI (autoremesher-cli) and the Blender add-on on Linux,
+  # The core, the CLI (autoremesher-cli) and the Blender add-on on Linux,
   # Windows and macOS, all on one build per platform, the one that ships: build the
   # core, CLI and core tests with CMake, run the core tests and the output gate, run
   # the add-on's worker tests against the CLI, package the extension zip with the CLI
@@ -527,7 +514,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [changes, format, qt-app, addon, addon-macos, same-bits, site]
+    needs: [changes, format, bench, addon, addon-macos, same-bits, site]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

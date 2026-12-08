@@ -362,8 +362,8 @@ if __name__ == "__main__":
 
 
 class OtherApp(unittest.TestCase):
-    """`run --app`: another remesher's binary through the Qt app's headless interface (upstream
-    AutoRemesher 1.2.0), with the peak RSS from /usr/bin/time and an optional requested count."""
+    """`run --app`: another remesher's binary through upstream AutoRemesher 1.2.0's Qt app
+    interface (headless), with the peak RSS from /usr/bin/time and an optional requested count."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

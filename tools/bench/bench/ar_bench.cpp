@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Qt-free benchmark driver for the AutoRemesher core (src/AutoRemesher).
+// Benchmark driver for the AutoRemesher core (src/AutoRemesher).
 //
-// Runs the same AutoRemesher::remesh() call the Qt app's headless mode makes
-// (QuadMeshGenerator::generate) with the same OBJ loader, and writes a JSON
+// Runs the same AutoRemesher::remesh() call upstream's Qt app made in headless
+// mode (QuadMeshGenerator::generate) with the same OBJ loader, and writes a JSON
 // record with wall/CPU time, peak RSS (overall and per pipeline step), the
 // core's own phase report, the result counts and parametrization-level checks
 // (flipped / degenerate UV triangles of the integer-grid map).

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Qt-free benchmark build of the AutoRemesher core. Not an upstream build file:
-# it compiles the same core sources the qmake app links (src/AutoRemesher plus
-# thirdparty isotropicremesher and meshoptimizer) with the same release flags
-# (autoremesher.pro, unix:!macx block) so timings match the shipped binary.
+# Benchmark build of the AutoRemesher core. Not an upstream build file:
+# it compiles the core sources of any checkout (src/AutoRemesher plus
+# thirdparty isotropicremesher and meshoptimizer) with the release flags of the
+# top-level CMakeLists.txt (x86-64 block) so timings match the shipped binary.
 #
 #   cmake -S tools/bench/bench -B build -DAR_SOURCE_DIR=.   (from the repo root)
 cmake_minimum_required(VERSION 3.16)

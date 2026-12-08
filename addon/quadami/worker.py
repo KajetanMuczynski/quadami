@@ -17,12 +17,10 @@
 """Run one remesh in a separate process and collect its result.
 
 No bpy in here, so the same code runs inside Blender and in plain Python
-(tests, scripts). The worker process is the Qt-free AutoRemesher CLI
+(tests, scripts). The worker process is the AutoRemesher CLI
 (src/cli), bundled with the add-on in bin/ when it was packaged with one:
 
     autoremesher-cli -i in.obj -o out.obj --report-json report.json --stdin-control ...
-
-The Qt app's headless mode takes the same arguments and also works.
 
 - progress: the CLI prints "42% done. <step>" lines on stdout;
 - cancel: write "cancel" to its stdin; the core stops at its next cancel point,
@@ -340,14 +338,14 @@ def _version_output(executable):
 
 def worker_build_id(executable):
     """The build id `executable --version` reports, or None (a build from
-    before build ids, the Qt app, or a program that does not run)."""
+    before build ids, or a program that does not run)."""
     match = re.search(r"\(build ([^,)]+)", _version_output(executable))
     return match.group(1).strip() if match else None
 
 
 def worker_interface(executable):
     """(major, minor) of the remesh interface `executable --version` reports,
-    or None (a build from before it said so, or the Qt app)."""
+    or None (a build from before it said so)."""
     match = re.search(r"remesh interface (\d+)\.(\d+)", _version_output(executable))
     return (int(match.group(1)), int(match.group(2))) if match else None
 
@@ -355,14 +353,11 @@ def worker_interface(executable):
 def worker_environment(environ):
     """The worker's environment: Blender's, minus what would confuse the CLI.
 
-    The configured executable may be the Qt app, so Qt always gets the
-    offscreen platform. Inside a Snap (Blender's is one), library paths into
-    the snap are dropped, so the worker loads the system TBB (and Qt) it was
-    built against. LD_LIBRARY_PATH is colon-separated on every platform that
+    Inside a Snap (Blender's is one), library paths into the snap are
+    dropped, so the worker loads the system libraries it was built against. LD_LIBRARY_PATH is colon-separated on every platform that
     reads it, so it is split on ":" and not os.pathsep (";" on Windows).
     """
     env = dict(environ)
-    env["QT_QPA_PLATFORM"] = "offscreen"
     snap = env.get("SNAP")
     if snap and "LD_LIBRARY_PATH" in env:
         kept = [p for p in env["LD_LIBRARY_PATH"].split(":")

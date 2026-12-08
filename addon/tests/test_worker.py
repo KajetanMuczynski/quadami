@@ -16,7 +16,7 @@
 
 """Tests of the add-on's worker side, without Blender.
 
-Needs numpy and a built CLI (CMakeLists.txt; the Qt app's headless mode works too):
+Needs numpy and a built CLI (CMakeLists.txt):
 
     AUTOREMESHER_EXECUTABLE=build/cli/autoremesher-cli python3 -m unittest discover -s addon/tests -v
 """
@@ -661,9 +661,8 @@ class StallTest(unittest.TestCase):
 class EnvironmentTest(unittest.TestCase):
     def test_snap_library_paths_dropped(self):
         env = worker.worker_environment({
-            "SNAP": "/snap/blender/7802", "QT_QPA_PLATFORM": "wayland",
+            "SNAP": "/snap/blender/7802",
             "LD_LIBRARY_PATH": "/snap/blender/7802/lib:/opt/x/lib:/snap/blender/7802"})
-        self.assertEqual(env["QT_QPA_PLATFORM"], "offscreen")
         self.assertEqual(env["LD_LIBRARY_PATH"], "/opt/x/lib")
         env = worker.worker_environment({"SNAP": "/snap/blender/7802", "LD_LIBRARY_PATH": "/snap/blender/7802/lib"})
         self.assertNotIn("LD_LIBRARY_PATH", env)

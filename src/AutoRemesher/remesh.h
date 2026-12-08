@@ -28,8 +28,8 @@
 #include <utility>
 #include <vector>
 
-// The stable interface between the remeshing core and its hosts (the Qt app,
-// the Blender add-on's worker process, benchmarks and tests).  Everything in
+// The stable interface between the remeshing core and its hosts (the Blender
+// add-on's worker process, benchmarks and tests).  Everything in
 // this header is versioned: adding an optional field is a minor version,
 // anything that breaks a caller is a major version.  The engine class in
 // <AutoRemesher/AutoRemesher> and the stage classes are not part of it.

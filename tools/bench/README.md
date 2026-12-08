@@ -1,16 +1,16 @@
 # Bench and baseline scripts
 
 Build, corpus and measurement scripts behind the 1.2 baseline (plan: `research/baseline-and-profiling.md`
-and REFERENCE §4.1). Tested on Ubuntu 24.04 x86_64, GCC 13.3, CMake 3.28, Qt 5.15.13, oneTBB 2021.11,
+and REFERENCE §4.1). Tested on Ubuntu 24.04 x86_64, GCC 13.3, CMake 3.28, oneTBB 2021.11,
 Python 3.12. Meshes, outputs and builds never go into the repo; everything is written to a work
 directory you choose.
 
 | File | What it does |
 |---|---|
 | `ab.py` | **A/B harness** for quality: builds `autoremesher-cli` from a git ref, runs it over a mesh set (optionally with 1-ulp replicates), adds metrics and topology, and compares two runs as Markdown tables. `lane` says how much A/B a change needs. See [A/B a change](#ab-a-change) and [Test lanes](#test-lanes). |
-| `build.sh <work>` | apt deps (skip with `SKIP_APT=1`; `JOBS=2` to keep a laptop cool), out-of-tree qmake build of the Qt app, the Qt-free `ar_bench` build of the same core, and a Python venv. Builds this checkout unless `AR_SOURCE_DIR` points elsewhere. |
-| `bench/ar_bench.cpp` | Qt-free driver for time and memory: same OBJ loader and `AutoRemesher::remesh()` call as the app's headless mode; writes JSON with wall/CPU time, peak RSS (overall and per pipeline step), the core's phase report, result counts and UV flip checks on the integer-grid map; `--stage-diagnostics` writes the core's per-stage records (solver sizes and times, rounding passes). |
-| `bench/CMakeLists.txt` | Builds `ar_bench` from a source tree (`-DAR_SOURCE_DIR`) with the `.pro` release flags (`-O3 -flto -funroll-loops -march=x86-64-v2`). |
+| `build.sh <work>` | apt deps (skip with `SKIP_APT=1`; `JOBS=2` to keep a laptop cool), the `ar_bench` build of the core, and a Python venv. Builds this checkout unless `AR_SOURCE_DIR` points elsewhere; a tree with an `autoremesher.pro` (upstream AutoRemesher, or this fork before the Qt GUI was removed) also gets its Qt app, for `ab.py run --app`. |
+| `bench/ar_bench.cpp` | Driver for time and memory: same OBJ loader and `AutoRemesher::remesh()` call as upstream's app in headless mode; writes JSON with wall/CPU time, peak RSS (overall and per pipeline step), the core's phase report, result counts and UV flip checks on the integer-grid map; `--stage-diagnostics` writes the core's per-stage records (solver sizes and times, rounding passes). |
+| `bench/CMakeLists.txt` | Builds `ar_bench` from a source tree (`-DAR_SOURCE_DIR`) with the release flags of the top-level `CMakeLists.txt` (`-O3 -flto -funroll-loops -march=x86-64-v2`). |
 | `fetch_meshes.sh <meshes>` + `meshes.tsv` | Downloads the 12 external meshes (pinned commit of github.com/odedstein/meshes, ~170 MB) and verifies SHA-256. Per-mesh license and attribution are in `meshes.tsv`. |
 | `fetch_external.py` + `external.json` | Downloads the `external` set (20 public meshes: full body, creatures, high-genus props, cloth, leaf cards, multi-part props, scans; CC0/CC BY/CC BY-SA, pinned by commit and SHA-256), converts OBJ, PLY and glTF to triangle OBJ and writes a topology check. Licenses and credits: docs/EXTERNAL-MESHES.md. Test-only meshes use the same tool with a manifest outside the repo (`--manifest`, `AR_CORPUS`). |
 | `fetch_external.py` + `external_thin.json` | Downloads the `external_thin` set (6 public meshes with parts thinner than a quad: bow string, wings, insect legs, single-sided cloth, flowers, relief; TODO 4.1). No default targets: `lane` skips it, `run` needs `--targets`. Draco sources need `pip install DracoPy`. |
@@ -43,7 +43,7 @@ directory you choose.
 | `claims.py` | Aggregates per REFERENCE claim (stage shares, M1/M2 counts, P3 correlations and scaling slopes, thread/ladder/allocator/adaptivity comparisons). |
 | `experiments.sh` | Thread sweep (P1), input-size ladder (P4/P6), allocator swap (P5), adaptivity off (M7), perf profiles. |
 | `relax_probe.py` | Offline probe: smooths the outputs of an `ab.py` run folder in Python (tangential Laplace or parallelogram rule, optional crease snap and bend lock) and measures both sides, to see whether a post-extraction smoothing has headroom before building it (TODO 2.8). |
-| `tests/` | Python tests of the bench tools (`python -m unittest discover -s tools/bench/tests`; run in CI by `qt-app`). |
+| `tests/` | Python tests of the bench tools (`python -m unittest discover -s tools/bench/tests`; run in CI by `bench`). |
 | `perf_buckets.py` | Groups a `perf report` listing into allocator / containers / solver / remesher / extractor buckets. |
 
 The counters-only `probes.patch` and the CHOLMOD experiment patch were retired on 2026-10-20: they no
@@ -163,10 +163,10 @@ between 1-ulp copies on master). So:
   Do add them when the effect is small next to the spread: `compare` prints, per metric, how many
   runs are fully separated and the median coefficient of variation over A's replicates.
 
-The Qt CLI (what the Blender bridge calls) runs headless only with an offscreen Qt platform:
-`QT_QPA_PLATFORM=offscreen $W/app/autoremesher --input in.obj --output out.obj --report r.txt
---target-quads 10000`. Without it, on a machine with no display, it aborts (exit 134). `--report`
-holds only totals; the per-step phase report goes to stderr.
+Upstream's Qt app (built by `build.sh` from an upstream tree; what the old Blender bridge calls) runs
+headless only with an offscreen Qt platform: `QT_QPA_PLATFORM=offscreen $W/app/autoremesher --input
+in.obj --output out.obj --report r.txt --target-quads 10000`. Without it, on a machine with no display,
+it aborts (exit 134). `--report` holds only totals; the per-step phase report goes to stderr.
 
 ## Test lanes
 
