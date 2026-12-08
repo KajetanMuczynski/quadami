@@ -82,3 +82,15 @@ whether anything real remains is open; if something is lost, I expect it in N (z
 ## How to run
     python3 tools/bench/lines_followed.py run RUN_DIR SET OUT.jsonl --qex PATH/qex_map
     python3 tools/bench/lines_followed.py summary OUT.jsonl
+
+## After the first run (2026-12-08, added after results; lines 1 to 4 above unchanged)
+- **Fix round 1 (code defect, route P):** whole points given twice (the shared end of two walls) were merged
+  before sorting, so a point and its copy could end up side by side and count as a `gap` of length 0. Merged
+  after sorting now; the gaps were all of that kind (2 to 6 per `closed` solve, 0 after). No round left.
+- **Measures added after results (reported, not pass lines):** per open piece of H, the stretch before its
+  first and after its last whole point (*stub*), its share of H's length, what the end vertex is in the T-mesh
+  (critical node, node that is not critical, no node), and a 3D look at the quad edge out of the end-most
+  whole point (cosine with the stub). Cross edges split into those joining two different pieces of H.
+- **The damage control as written was wrong once, the route right:** on ellipsoid t150 u2 deleting the two
+  quads of the first expected edge removed 2 expected edges, because those two quads share two edges (a
+  vertex of valence 2 on H). Line 2's "exactly one more" did not foresee that.
