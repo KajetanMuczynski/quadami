@@ -85,6 +85,8 @@ class Zero:
         self.reembed_all = False   # the comparison arm of addendum 12: N3 for every chain at the end
         self.orders = ORDERS       # addendum 14, V2: how many orders of the strips are tried
         self.first_order = 0       # its stress arm: the order tried first (0: by index)
+        self.hairpin_first = True  # rule H1 (docs/research/tracks/order-free-z.md, 0c); off for controls only
+        self.hair = frozenset()
         self.attempt, self.stuck_in = 0, []
         self.start()
 
@@ -1156,11 +1158,12 @@ class Zero:
     def handle(self, c, waiting=()):
         """One zero strip and the contraction of its cuts. Addendum 13, V1 (receiver first): every zero strip
         not yet handled that lies across both of its sides is handled before it, because a strip handed into
-        a strip that surrounds it leaves that strip with a wall that has it on both sides."""
+        a strip that surrounds it leaves that strip with a wall that has it on both sides. Rule H1b: not for
+        a hairpin strip, which must be read before the strips inside its bend are handed to it."""
         if c in self.handled:
             return
         mine = self.members(c)
-        if mine:
+        if mine and c not in self.hair:
             a, d, _ = self.read_strip(c, mine)
             for r in sorted(self.across(c, a) & self.across(c, d)):
                 if r in self.handled or 0 not in self.size[r] or self.size[r] == (0, 0):
@@ -1174,6 +1177,18 @@ class Zero:
         self.strip(c)
         self.settle()
 
+    def hairpins(self, strips):
+        """Rule H1: the zero strips two of whose units lie on the same two layout points. Read from the
+        layout alone (the strip's line as N4 takes it), so it does not depend on what was handled."""
+        out = set()
+        for c in strips:
+            w, h = self.size[c]
+            line = [self.find(p) for p in (self.sides[c][1] if w == 0 else self.sides[c][0])]
+            units = [frozenset(u) for u in zip(line[:-1], line[1:])]
+            if len(set(units)) < len(units):
+                out.add(c)
+        return frozenset(out)
+
     def strip_order(self):
         """Addendum 14, V2: the strips by index, reversed, or shuffled with the attempt's number as seed."""
         strips = [c for c in range(len(self.cells)) if 0 in self.size[c] and self.size[c] != (0, 0)]
@@ -1182,6 +1197,15 @@ class Zero:
         elif self.attempt > 1:
             random.Random(self.attempt).shuffle(strips)
         return strips
+
+    def hairpins_first(self, strips):
+        """Rule H1a: the hairpin strips first; they keep their order among themselves, and so do the others.
+        Applied to whatever order is given (fix round 1 of H1: it was inside strip_order, which the restart
+        control replaces). The counter is written only where there is a hairpin strip."""
+        self.hair = self.hairpins(strips) if self.hairpin_first else frozenset()
+        if self.hair:
+            self.count["hairpin strips (H1)"] = len(self.hair)
+        return [c for c in strips if c in self.hair] + [c for c in strips if c not in self.hair]
 
     def run(self):
         """Returns None, or the reason the solve is stuck. Addendum 14, V2: when an order of the strips is
@@ -1209,7 +1233,7 @@ class Zero:
                     self.strip(c)
             self.settle()
             self.handled = set()
-            for c in self.strip_order():
+            for c in self.hairpins_first(self.strip_order()):
                 self.handle(c)
             if self.reembed_all:
                 self.touched = set(self.wall)
@@ -1537,6 +1561,7 @@ def options(thing, argv):
             thing.first_order = int(argv[argv.index("--first-order") + 1])
         if "--orders" in argv:
             thing.orders = int(argv[argv.index("--orders") + 1])
+        thing.hairpin_first = "--no-hairpin-first" not in argv                   # the control of rule H1
     else:
         if "--floor" in argv:                                                    # stress arm of addenda 13 and 14
             thing.floor = float(argv[argv.index("--floor") + 1])
