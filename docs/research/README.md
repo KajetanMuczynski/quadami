@@ -70,13 +70,37 @@ Three test sets: the blade (20 solves, private), `primitives` (204), `closed` (4
     python3 tools/bench/tmesh_slice.py run RUN_DIR SET OUT.jsonl --qex PATH/qex_map   # the slice
     python3 tools/bench/review/2026-12-08-slice/complex.py RUN_DIR SET            # is the quad complex a mesh?
 The fixtures unpack with `research_gate.unpack_fixtures(target)` (the gate does it itself). Python needs numpy,
-scipy and, for `metrics.py`, libigl. `qex_map` is built by the command in the head of `bench/qex_map.cpp`
-against `libautoremesher_qex.a` of any CMake build of this repo.
-The whole sets are not in the repo. A run folder holds `source.json` with the commit and the CLI flags it was
-made with (`primitives`: commit `21dfb4a4`, flags `--experiment=continuous_retarget=1 --experiment=tmesh=1
---experiment=tmesh_quantize=1 --experiment=tmesh_geometry=1`; `closed`: the same flags at `ee2726bf`), made by
-`tools/bench/ab.py run` with 5 replicates (tools/bench/README, "A/B a change"). Not re-made since; whoever
-re-makes them first checks a few rows against the fixtures.
+scipy and, for `metrics.py` (which `tmesh_slice.py` imports for X2), libigl; a bare `python3` has none of them, so
+use a venv (`$P` below). `qex_map` is built by the command in the head of `bench/qex_map.cpp` against
+`libautoremesher_qex.a` of any CMake build of this repo, e.g. the one `ab.py` leaves in `$AR_WORK/builds/<key>/build/`.
+
+### Re-making the whole sets
+The whole sets are not in the repo. RUN_DIR above is an `ab.py` run folder, `$AR_WORK/runs/<key>+<flags hash>`,
+and SET is `closed` or `primitives`. Re-made on 2026-12-08 in a 4-core cloud container (Ubuntu 24.04, Python
+3.13, bpy 5.3.0) from the repo root:
+
+    export AR_WORK=~/ar-work; P=$AR_WORK/venv/bin/python     # any folder outside the repo; ~1 GB
+    sudo apt-get install libtbb-dev                          # ab.py's CMake build needs TBB's CMake config
+    uv venv -p 3.13 $AR_WORK/venv && uv pip install -p $P numpy scipy libigl scikit-image manifold3d bpy
+    tools/bench/fetch_meshes.sh $AR_WORK/meshes              # make_synthetic.py reads spot.obj even for `closed`
+    $P tools/bench/make_synthetic.py --downloads $AR_WORK/meshes/downloads --out $AR_WORK/meshes/synthetic
+    $P tools/bench/make_primitives.py --out $AR_WORK/meshes/primitives
+    F="--cli-arg=--experiment=continuous_retarget=1 --cli-arg=--experiment=tmesh=1 --cli-arg=--experiment=tmesh_quantize=1 --cli-arg=--experiment=tmesh_geometry=1"
+    nice -n 10 $P tools/bench/ab.py run ee2726bf85ae --set closed --replicates 5 --no-metrics --jobs 2 $F
+    nice -n 10 $P tools/bench/ab.py run 21dfb4a447c9 --set primitives --replicates 5 --no-metrics --jobs 2 $F
+
+The run folders must be `c8f36b10f274+e4f180e8` (`closed`, 468 runs, 422 solves with a dump) and
+`7d1b6062a7c5+e4f180e8` (`primitives`, 204 runs and solves); another name means another source tree or other
+flags. Each holds `source.json` with the commit and flags. Wall times, build of about 1.5 min included: `closed`
+3 min, `primitives` 6.5 min (beside other jobs); then `tmesh_runs.py` 5.5 and 11 min, `tmesh_slice.py` 7.5 and
+14 min (one core each, run side by side).
+Check the traced records against the twelve fixtures (same record number; only `input` and `*_seconds` may differ).
+
+The UV sphere was changed on 2026-12-08 (Kajetan's decision, after results): Blender writes its triangles in a new
+order on every run and the remesher's output depends on it, so `make_primitives.py` now writes them in a fixed
+order (only for the UV sphere; the other 16 files are as before). Its 12 solves and its fixture are new; the
+other 192 `primitives` solves and all 422 `closed` solves match the 2026-12-06 sets. Results of the re-made sets:
+`docs/sessions/2026-12-08-regenerated-test-sets.md`.
 
 ## Open decisions (Kajetan's)
 - Whether this branch moves to a private repository, and where the list of what may be new should live (not in
