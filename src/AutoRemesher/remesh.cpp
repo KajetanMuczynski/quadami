@@ -1537,6 +1537,12 @@ static RemeshResult runRemesh(const RemeshRequest& request,
         // For front ends that add their own hint under the warning.
         report.diagnostics.push_back({ "thin_parts_warned", warned ? 1.0 : 0.0 });
     }
+    for (const auto& it : report.diagnostics) {
+        // Retries skipped for size (highTargetRetryQuads in autoremesher.cpp).
+        if (it.first == "high_target_retry_skipped_islands" && it.second > 0.0)
+            report.warnings.push_back("A part above 200,000 target quads was not run again after a failed "
+                                      "check, to save time and memory: lower Target Quads to let Quadami retry it");
+    }
     warnAboutFloor(report, parameters.targetQuadCount);
     return finish(RemeshStatus::Ok, std::string());
 }
