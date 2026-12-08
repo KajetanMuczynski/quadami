@@ -251,6 +251,49 @@ the same; the blade at `21dfb4a4` also reproduces the pack 20/20), so arm A's nu
 Run before the job moved to another runner; no slice (L7) here. `numbers_resolve.py RUN SET --write OUT.jsonl`:
 `closed` 10 of 422 need it, 10 end, 128 MILP solves, lines hold on all; added quads 350 (strip repair: 664); its summary prints `'L4 holds': 1`. `primitives` 0 of 204 and the blade 0 of 20 need it. Wall under 1 min per set.
 
+## Line audit (private repo `quadami-research`, `exp/line-audit` at `eb8f8e92`) on the three sets [M]
+Command of its note: CLI built at `eb8f8e92`; every solve of the three run folders run again with
+`AUTOREMESHER_CREASE_DUMP` by `line_audit_sets.py` (same input, target, resolution and `cli_args` as `ab.py` used;
+the blade with the pack's flags, `marked_fallback=off` among them); then `line_audit.py audit RUN OUT --qex QEX`
+(blade with `--inputs`), split by `--only` mesh prefixes; `line_audit_sum.py` sums the rows per set (shards may
+overlap, the first row of a solve counts). Traced solves equal the sets' own: 422 of 468, 204 of 204, 20 of 24 (the
+blade's 4 untraced are the pack's 4). Lengths in T mean edges, summed over solves. Tables (`line_audit.py table`):
+project files `quad-relax-guard/wholeset/line-audit/`; the blade's under `private/relax-wholeset/line-audit/` only.
+
+| place | closed | primitives | blade |
+|---|---:|---:|---:|
+| hard length, traced solves | 18,476.0 | 15,674.3 | 20,847.8 |
+| held | 15,273.5 | 15,664.4 | 19,725.8 |
+| 1. acute filter | 2,721.4 (14.7 %) | 9.9 | 1,105.3 (5.3 %) |
+| of it bound / collateral reach | 955.6 / 1,765.8 (65 % collateral) | 9.9 / 0 | 241.0 / 864.3 (78 % collateral) |
+| of it apex on one line (deg 2) / junction | 1,857.5 / 863.9 | 9.9 / 0 | 41.1 / 1,064.2 |
+| acute sectors: count, one face | 689, 615 | 6, 6 | 131, 9 |
+| sector origin: input-acute / made, input not acute / made, no feature near or none in input | 0 / 2 / 687 | 0 / 0 / 6 | 102 / 16 / 13 |
+| misaligned | 481.1 | 0 | 16.7 |
+| 2. T-mesh not built: runs (reason) | 46 (2: 20, 7: 26) | 0 | 4 (7: 4) |
+| their hard / acute length (first cover call) | 5,671.7 / 1,090.4 | 0 | 4,158.4 / 361.4 |
+| 3. product rules before T: marked lost (route 1) | no marks | no marks | 133.0 of 15,864.6 marked; 130.6 within 0.5, 2.4 within 1, 0 beyond 1 mean edge of T's guide |
+| 4. reduced ends (end stub, share x held) | 370.9 on 120 runs | 0 | 413.2 on 20 runs |
+| 5. inside held lines (uncovered inside) | 0 | 0 | 0 |
+| held quad edges, bad (line-audit-4) | 10,346, 6 on 3 runs | 8,520, 0 | 12,356, 0 |
+| lines 1 / 2 / 3 hold | 422 / 422 / 422 | 204 / 204 / 204 | 20 / 20 / 20 |
+| line 4: holds / fails / no H or X fails | 207 / **3** / 212 | 120 / 0 / 84 | 20 / 0 / 0 |
+
+- **Line 4 fails on 3 `closed` solves** (`ellipsoid_0.15_0.003` fast-t150 u4 and quality-t150 u5,
+  `ellipsoid_0.4_0.01` fast-t150 u0). Second route [C], `line4_probe.py` (lists every quad edge used by more than
+  two quads without the on-H test): on each, the extractor's quads contain back-to-back duplicates (the same four
+  corners in opposite winding), so their edges are used by 4 quads; 6 of the 9 such edges
+  lie on H (the 6 bad edges B counts). Nothing is lost from the line there; the output is non-manifold at those quads. Damage controls caught on
+  all 210 `closed` solves with B edges.
+- The blade's acute sectors are mostly real acute input corners (102 of 131), only 9 of one face, and 96 % of the acute length has its apex at a
+  junction; yet
+  78 % of the acute length is collateral reach. So the note's falsifier ("real acute input corners with no
+  collateral") does not fire: the reach finding is not a `closed` artefact [M]. The "one-triangle rim spike"
+  mechanism is `closed`-only (615 of 689 one-face sectors there, 9 of 131 on the blade).
+- Product rules: route 1's 133 mean edges on the blade lie within 1 mean edge of T's guide, all of it: displacement
+  by the remesh, as on the `guides` meshes, not a loss (the second route of the line-audit note, same code). [I] The
+  density rule cleared no run's marks here (route 1's loss is 0.8 % of the marked length).
+
 ## What would falsify this
 - Another run of these commands on the same run folders giving different counts (the step is deterministic: the
   blade's re-run is byte-identical).
@@ -260,7 +303,12 @@ Run before the job moved to another runner; no slice (L7) here. `numbers_resolve
   sum over 20 solves of 4 targets x 5 replicates, not re-checked by a second route).
 - Acute filter: a Q run on the blade that keeps the T-mesh where A0 does (the 17 losses are one run each).
 
+- Line audit: another `line_audit.py audit` on these dump runs giving other sums; a held quad edge without two
+  quads on a solve where `line4_probe.py` finds no duplicate quads.
+
 ## What I did not re-check
+- Line audit: one dump run per solve (the `ab.py` replicates are the inputs, not a re-run); no fresh disprover; why
+  the extractor emits duplicate quads on 3 `closed` solves, and whether X1 should catch them.
 - critical_ends, acute filter, numbers_repair, step O: no second route, no fresh disprover; one run per solve.
   Why Q's winding breaks, and why critical_ends doubles the blade's folds after relaxation, are not looked at.
 - The unguarded arm (not run on the whole sets). Determinism on the public sets. More than 50 sweeps.
