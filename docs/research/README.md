@@ -49,7 +49,14 @@ Three test sets: the blade (20 solves, private), `primitives` (204), `closed` (4
   clearly under 72 folded faces. Line F, folded faces summed over the blade's 20 traced solves, passes at 20 or
   fewer and fails at 42 or more (best product arm: 42). The slice's 266 is not F: it has no O and no cleanup.
 - Track `order-free-z` (brief `order-free-step-z.md`) is Kajetan's own, worked in his chat outside this project.
-  No thread here touches it or `tools/bench/tmesh_zero.py` unless he says so.
+  No thread here touches it or `tools/bench/tmesh_zero.py` unless he says so. State (2026-12-08, `43f76bd5`):
+  design written, proof broken in review, no code (`docs/research/tracks/order-free-z.md`, section 0; lemma L3
+  false on the public sets, and the theorem false on a mesh with a border without one more assumption). Open
+  decision with Kajetan: repair the proof and review it again, or first a lane P probe of whether today's stuck
+  states are where `tmesh_zero.py` departs from Lyon 2019's operators.
+- On synthetic whole numbers that pass A0 to A4 and A3, today's step Z is stuck in every order on 11 of 44
+  draws ("a zero stretch between two nodes that cannot move"); never with the quantizer's numbers on the public
+  sets. Unconfirmed (one reviewer, one script: `tools/bench/review/2026-12-08-order-free/reviewer/`).
 
 ## Rules
 1. Lanes (addendum 15). P, probe: no pipeline change, no addendum, result labelled unconfirmed. D, defect or

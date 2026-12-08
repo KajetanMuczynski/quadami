@@ -34,7 +34,9 @@ figures not seen; the main paper's section 7.2 read on 2026-12-07)
 - Our inputs break the valence condition often: critical nodes with two walls or fewer are 137 of 2,190 on the
   blade, 48 of 5,384 on `primitives`, 560 of 5,716 on `closed` (`review/2026-12-07-papers/separated.py`).
 - Lyon 2019 (section 6, A.3) and Heistermann 2023 (appendix A) give no order; the latter says its result
-  depends on the order.
+  depends on the order. Lyon 2019 does claim a proof that its operators never get stuck and end
+  (proposition 6.1, appendix A.3), under its free-boundary separation test, which includes a border condition
+  (section 5.2) that this branch checks nowhere (`docs/research/tracks/order-free-z.md`, section 0).
 
 ## First hypothesis, not tested [I]
 Myles' order is "collapse a simple chain; repeat". Step Z's order is by index. "A strip whose ends are not two
