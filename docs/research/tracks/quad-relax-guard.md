@@ -71,3 +71,16 @@ this is tested: held vertices slide along their line (one unknown on the segment
 ## How to run
     python3 tools/bench/tmesh_relax.py run RUN_DIR SET OUT.jsonl --qex PATH/qex_map [--arm unguarded] [--keep DIR]
     python3 tools/bench/tmesh_relax.py summary OUT.jsonl
+
+## After the first run (2026-12-08, added after results; lines 1 to 5 above unchanged)
+- **Line 2's cover is a defective line, kept as written and reported as failed.** On a curved held line the
+  quad edges are chords of the triangle polyline, so their midpoints are off H by the sagitta (prim_cone_open:
+  54 of 54 border quad edges have both ends held, 31 midpoints off H, sagitta up to 0.048 of the edge, chords
+  0.998 of H's length; `/tmp` probe, numbers from `tmesh_relax.py` functions). It fails on every curved line.
+- **quad-relax-guard-2b (added after results, reported, not a pass line).** The same idea measured along H:
+  for each quad edge with both ends held, the length along H between its ends (shortest path in H's graph),
+  summed, against H's length within 1e-6. `inf` when the two ends are on pieces of H that do not meet.
+- Fix rounds used (code defects, both before the run reported in the note): 1, the pure-Python port of the
+  squares divided by 1 instead of sum |w|^2 = 2 (found because its quality numbers differed from the first
+  numpy version; after the fix they agree, 170 vs 171 moves refused on prim_cone_open); 2, a solve with no
+  held line crashed the held test (empty H). No fix round left.
