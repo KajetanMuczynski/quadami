@@ -78,7 +78,7 @@ Re-implementing a method from its paper does not copy code, so the source reposi
 | Blossom-V (optional libSatsuma dependency) | research/evaluation only, no redistribution | [P] | **NO**: build with `-DSATSUMA_ENABLE_BLOSSOM5=0` | extr §3.2 |
 | quadwild-bimdf | GPL-3.0; depends on vcglib (GPL-3.0), **CoMISo**, OpenMesh, libigl, lemon, xfield_tracer (GPL-3.0), lpsolve | [P] | **GPL3-ONLY** (through CoMISo); keep Gurobi and Blossom-V off | extr §3.2 |
 | QuadWild (original) | GPL-3.0-or-later (LICENSE is GPLv3; header of `components/quad_from_patches/quad_from_patches.h` says "or any later version", one header sampled 2026-10-14); quantization needs Gurobi | [P] | OK-GPL3 without Gurobi; Gurobi **NO** | extr §3.1; consolidation thread |
-| Metriko (QGP pipeline) | MPL-2.0 | [P] LICENSE | OK-MIT (check per-file "Incompatible With Secondary Licenses") | param §3.2 |
+| Metriko (`github.com/komietty/metriko`, QGP pipeline, pinned to commit `7932da98`) | MPL-2.0; no file carries the "Incompatible With Secondary Licenses" notice (checked by grep, 2026-12-08) | [P] LICENSE, file headers | OK-MIT; keep the MPL header on any copied file | param §3.2, `docs/research/CODE.md` |
 | FSCQ (Liang, Du, Fu 2025) | GPL-3.0, needs Gurobi, ships precompiled `.so` | [P] | **NO** as shipped; ideas only | extr §3.3 |
 | Generalized Motorcycle Graph | BSD-3 | [P] | OK-MIT | extr §3.4 |
 | Gurobi, CPLEX | commercial | [P] | **NO** | param §3.1, perf §0 |
