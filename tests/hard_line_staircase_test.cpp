@@ -24,7 +24,9 @@
 // line's own next edge (an ear), so T kept the line at the input's
 // resolution with a kink at every step, and the quads folded along it
 // (research/face-sets-fallback-2026-12-06.md).  A hard line on a crease
-// still stays on the input's crease.
+// still stays on the input's crease.  A scan's noise bends the faces along
+// the line steeply at single pairs, both ways; a crease bends one way, so
+// the sign of the bend tells them apart.
 
 #include <AutoRemesher/FeatureEdges>
 #include <AutoRemesher/IsotropicRemesher>
@@ -46,16 +48,16 @@ bool check(bool ok, const char* what)
     return ok;
 }
 
-// An n x n grid of unit squares on a gently curved, slightly noisy sheet, each square split
-// into two triangles along alternating diagonals.
-void sheet(size_t n, std::vector<Vector3>* vertices, Faces* triangles)
+// An n x n grid of unit squares on a gently curved, noisy sheet (noise up to `noise` edges),
+// each square split into two triangles along alternating diagonals.
+void sheet(size_t n, std::vector<Vector3>* vertices, Faces* triangles, double noise = 0.2)
 {
     for (size_t j = 0; j <= n; ++j)
         for (size_t i = 0; i <= n; ++i) {
             const double x = (double)i, y = (double)j;
-            // Scan-like noise of a fifth of an edge, from a fixed hash.
-            const double noise = 0.2 * (std::fmod(std::sin(12.9898 * x + 78.233 * y) * 43758.5453, 1.0));
-            vertices->push_back(Vector3(x, y, 0.002 * ((x - 0.5 * n) * (x - 0.5 * n) + (y - 0.5 * n) * (y - 0.5 * n)) + noise));
+            // Scan-like noise, from a fixed hash.
+            const double z = noise * (std::fmod(std::sin(12.9898 * x + 78.233 * y) * 43758.5453, 1.0));
+            vertices->push_back(Vector3(x, y, 0.002 * ((x - 0.5 * n) * (x - 0.5 * n) + (y - 0.5 * n) * (y - 0.5 * n)) + z));
         }
     const auto at = [n](size_t i, size_t j) { return j * (n + 1) + i; };
     for (size_t j = 0; j < n; ++j)
@@ -128,14 +130,30 @@ LineStats lineStats(const std::vector<Vector3>& vertices, const Faces& triangles
     return stats;
 }
 
-bool staircaseIsCoarsened()
+bool staircaseIsCoarsened(double noise)
 {
-    std::printf("a staircase hard line on a noisy smooth sheet, T edge 6 input edges\n");
+    std::printf("a staircase hard line on a smooth sheet with noise up to %.1f edges, T edge 6 input edges\n", noise);
     std::vector<Vector3> vertices;
     Faces triangles;
-    sheet(80, &vertices, &triangles);
+    sheet(80, &vertices, &triangles, noise);
     const FeatureEdgeSet line = staircase(vertices, triangles, 0.45, 19.3, FeatureEdgeSet::Hard);
     const LineStats input = lineStats(vertices, triangles, line);
+    // How many of the line's input edges have faces bending by more than
+    // 40 degrees across them: the steep pairs a scan's noise leaves.
+    size_t steep = 0;
+    {
+        std::map<std::pair<size_t, size_t>, std::vector<Vector3>> normals;
+        for (const auto& f : triangles) {
+            const Vector3 normal = Vector3::normal(vertices[f[0]], vertices[f[1]], vertices[f[2]]);
+            for (size_t k = 0; k < 3; ++k)
+                normals[{ std::min(f[k], f[(k + 1) % 3]), std::max(f[k], f[(k + 1) % 3]) }].push_back(normal);
+        }
+        for (const auto& edge : line.edges) {
+            const auto& pair = normals[edge];
+            steep += 2 == pair.size() && Vector3::dotProduct(pair[0], pair[1]) < std::cos(40.0 * M_PI / 180.0) ? 1 : 0;
+        }
+    }
+    std::printf("  %zu of %zu input line edges bend by more than 40 degrees\n", steep, input.edges);
     AutoRemesher::IsotropicRemesher remesher(vertices, triangles);
     remesher.setTargetEdgeLength(6.0);
     remesher.setFeatureEdges(line);
@@ -153,20 +171,23 @@ bool staircaseIsCoarsened()
     return ok;
 }
 
-bool creaseLineStaysOnCrease()
+bool creaseLineStaysOnCrease(double degrees)
 {
-    // The same kind of staircase, but the sheet is folded along it by
-    // 90 degrees: a hard mark on a crease keeps its corners and stays on
-    // the input's line.
-    std::printf("a staircase hard line on a 90 degree crease\n");
+    // The same kind of staircase, but the sheet is folded along it: a hard
+    // mark on a crease keeps its corners and stays on the input's line,
+    // also where the fold is shallow enough for a scan's noise to reach it
+    // (the noise bends both ways, a crease one way).
+    std::printf("a staircase hard line on a %.0f degree crease\n", degrees);
     std::vector<Vector3> vertices;
     Faces triangles;
     sheet(40, &vertices, &triangles);
     const FeatureEdgeSet line = staircase(vertices, triangles, 0.0, 20.2, FeatureEdgeSet::Hard);
-    // Fold along y = 20 (the line's middle row): z rises with y beyond it.
+    // Fold along y = 20 (the line's middle row): beyond it the sheet turns
+    // up by `degrees`.
+    const double c = std::cos(degrees * M_PI / 180.0), s = std::sin(degrees * M_PI / 180.0);
     for (auto& v : vertices)
         if (v.y() > 20.0)
-            v = Vector3(v.x(), 20.0, v.z() + (v.y() - 20.0));
+            v = Vector3(v.x(), 20.0 + c * (v.y() - 20.0) - s * v.z(), v.z() * c + s * (v.y() - 20.0));
     AutoRemesher::IsotropicRemesher remesher(vertices, triangles);
     remesher.setTargetEdgeLength(4.0);
     remesher.setFeatureEdges(line);
@@ -196,8 +217,12 @@ bool creaseLineStaysOnCrease()
 int main()
 {
     int failures = 0;
-    failures += staircaseIsCoarsened() ? 0 : 1;
-    failures += creaseLineStaysOnCrease() ? 0 : 1;
+    failures += staircaseIsCoarsened(0.2) ? 0 : 1;
+    // A scan's noise: before, the steep pairs made a third of the line
+    // corners, which kept their kinks (TODO 5.4, washington).
+    failures += staircaseIsCoarsened(0.5) ? 0 : 1;
+    failures += creaseLineStaysOnCrease(90.0) ? 0 : 1;
+    failures += creaseLineStaysOnCrease(60.0) ? 0 : 1;
     std::printf("%s\n", 0 == failures ? "all passed" : "FAILED");
     return 0 == failures ? 0 : 1;
 }

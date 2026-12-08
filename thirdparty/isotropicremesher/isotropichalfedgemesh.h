@@ -35,10 +35,12 @@ public:
     // Bit of Halfedge::featureFlags for a hard (user-marked) edge; the same
     // bit as AutoRemesher::FeatureEdgeSet::Hard.
     static const unsigned char kHardFeature = 0x1;
-    // Hard edges between faces up to this far apart (cos 40 degrees) count
-    // as drawn on a smooth surface (isSmoothHardChainVertex): sculpt noise
-    // along a guide loop reaches 42 degrees at the 99th percentile on a
-    // 140k-triangle head, marked creases of hard-surface models are steeper.
+    // Hard edges whose faces bend by up to this much (cos 40 degrees), as
+    // the mean of the signed bend along the line, count as drawn on a
+    // smooth surface (isSmoothHardChainVertex): sculpt noise along a guide
+    // loop reaches 42 degrees at the 99th percentile on a 140k-triangle
+    // head but bends both ways, marked creases of hard-surface models bend
+    // one way and are steeper.
     static constexpr double kMinSmoothChainNormalDot = 0.76604444;
 
     struct Halfedge;
@@ -118,9 +120,9 @@ public:
     void breakEdge(Halfedge *halfedge);
     bool collapseEdge(Halfedge *halfedge, double maxEdgeLengthSquared);
     // On exactly two feature edges, both hard, marked smoothHardLine (the
-    // faces along the line on the remesh's input are within
-    // kMinSmoothChainNormalDot of each other, judged by the median over a few
-    // vertices of the line, featureCorners), and neither frozen, a corner nor
+    // faces along the line on the remesh's input bend by less than
+    // kMinSmoothChainNormalDot, judged by the mean signed bend over
+    // a few vertices of the line, featureCorners), and neither frozen, a corner nor
     // pinned: a point of a hard line drawn on a smooth surface, such as a
     // guide loop (TODO 5.7) or a face set border (TODO 5.4). A path of mesh edges
     // zigzags at the input's edge scale; kept as it is, each kink becomes a

@@ -1217,20 +1217,28 @@ std::vector<IsotropicHalfedgeMesh::Vertex *> IsotropicHalfedgeMesh::splitFacesOn
 void IsotropicHalfedgeMesh::markSmoothHardLines()
 {
     // Per vertex on exactly two hard edges, both between two faces: the
-    // smallest cosine between the faces across either edge.  A decimated
-    // dense input leaves single steep pairs along a line on a smooth
-    // surface (washington: 10 % above 40 degrees), a crease is steep all
-    // along, so the median over the vertex and up to kSmoothLineWindow line
-    // neighbours each way decides.
+    // mean of the signed angles between the faces across the two edges
+    // (positive one way round the edge, negative the other), and its mean
+    // over the vertex and up to kSmoothLineWindow line neighbours each way.
+    // A crease bends one way all along, so its angles add up; a line drawn
+    // on a smooth but noisy surface bends both ways, so they cancel.  Below
+    // kMinSmoothChainNormalDot the line is smooth.  The unsigned angle
+    // (the median over the window of the steeper of the two, before) took a
+    // scan's noise for creases: washington belt at 1k quads had 159 of T's
+    // 470 line vertices as corners, kinked, with the quads folding on them
+    // (TODO 5.4).  A median of the signed angles would not do either: where
+    // most pairs bend steeply, they cluster near plus and minus the same
+    // angle and the median is one of them.
     const int kSmoothLineWindow = 3;
-    std::unordered_map<Vertex *, double> cosines;
+    const double maxSmoothAngle = std::acos(kMinSmoothChainNormalDot);
+    std::unordered_map<Vertex *, double> angles;
     for (Vertex *vertex = m_firstVertex; nullptr != vertex; vertex = vertex->nextVertex) {
         vertex->smoothHardLine = false;
         if (vertex->removed || vertex->featured || vertex->pinned)
             continue;
         size_t degree = 0;
         bool usable = true;
-        double cosine = 1.0;
+        double angle = 0.0;
         iterateVertexHalfedges(vertex, [&](Halfedge *halfedge) {
             if (!halfedge->feature)
                 return true;
@@ -1244,24 +1252,30 @@ void IsotropicHalfedgeMesh::markSmoothHardLines()
             const Halfedge *opposite = halfedge->oppositeHalfedge;
             const Vector3 oppositeNormal = Vector3::normal(opposite->previousHalfedge->startVertex->position,
                 opposite->startVertex->position, opposite->nextHalfedge->startVertex->position);
-            cosine = std::min(cosine, Vector3::dotProduct(normal, oppositeNormal));
+            // The same sign from either halfedge of the edge: swapping the
+            // faces turns both the cross product and the edge round.
+            const Vector3 edge = halfedge->nextHalfedge->startVertex->position - halfedge->startVertex->position;
+            const double bend = std::acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(normal, oppositeNormal))));
+            angle += 0.5 * (Vector3::dotProduct(Vector3::crossProduct(normal, oppositeNormal), edge) < 0.0 ? -bend : bend);
             return true;
         });
         if (usable && 2 == degree)
-            cosines[vertex] = cosine;
+            angles[vertex] = angle;
     }
-    for (const auto& item : cosines) {
-        std::vector<double> window(1, item.second);
+    for (const auto& item : angles) {
+        double sum = item.second;
+        size_t count = 1;
         Vertex *ends[2] = { nullptr, nullptr };
         featureDegree(item.first, &ends[0], &ends[1]);
         for (Vertex *start : ends) {
             Vertex *previous = item.first;
             Vertex *current = start;
             for (int step = 0; step < kSmoothLineWindow && nullptr != current; ++step) {
-                const auto found = cosines.find(current);
-                if (found == cosines.end())
+                const auto found = angles.find(current);
+                if (found == angles.end())
                     break;
-                window.push_back(found->second);
+                sum += found->second;
+                ++count;
                 Vertex *next[2] = { nullptr, nullptr };
                 featureDegree(current, &next[0], &next[1]);
                 Vertex *following = next[0] == previous ? next[1] : next[0];
@@ -1269,8 +1283,7 @@ void IsotropicHalfedgeMesh::markSmoothHardLines()
                 current = following;
             }
         }
-        std::nth_element(window.begin(), window.begin() + window.size() / 2, window.end());
-        item.first->smoothHardLine = window[window.size() / 2] >= kMinSmoothChainNormalDot;
+        item.first->smoothHardLine = std::fabs(sum / (double)count) < maxSmoothAngle;
     }
 }
 
