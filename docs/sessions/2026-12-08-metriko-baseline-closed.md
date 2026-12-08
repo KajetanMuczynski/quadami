@@ -1,5 +1,5 @@
 # 2026-12-08 · thread metriko-baseline · metriko on set `closed` (lane P, unconfirmed)
-- Repos/commits: quadami `exp/metriko-baseline` (from `exp/guide-ring-cycles` at `6464e0b`); metriko
+- Repos/commits: quadami `exp/metriko-baseline` (from `exp/guide-ring-cycles` at `6464e0b`) (branch deleted 2026-12-08 at Kajetan's request; its content is commit `6f1e113` of `exp/guide-ring-cycles`); metriko
   `7932da98f2850924540bbac6fbb6bce736ebb23a` (github.com/komietty/metriko, MPL-2.0), cloned outside the repo.
 - Track file and lines (written before the runs): `docs/research/tracks/metriko-baseline.md`.
 - Clean container: nothing from the blade pack or `private-sculpts` was read. No metriko code is in the repo.

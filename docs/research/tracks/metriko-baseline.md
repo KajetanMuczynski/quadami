@@ -1,7 +1,7 @@
 # Track metriko-baseline (lane P, probe)
 
 Asked by Kajetan on 2026-12-08 (input "other people's code for our path", point 2). Worker branch
-`exp/metriko-baseline`, cut from `exp/guide-ring-cycles` at `6464e0b`. What metriko is and how it was read:
+`exp/metriko-baseline`, cut from `exp/guide-ring-cycles` at `6464e0b` (branch deleted 2026-12-08 at Kajetan's request; its content is commit `6f1e113` of `exp/guide-ring-cycles`). What metriko is and how it was read:
 `docs/research/CODE.md` (on `exp/order-free-z`, commits `b68c0b05`, `908838e6`).
 
 Question: does an independent full implementation of the same path (github.com/komietty/metriko, MPL-2.0,

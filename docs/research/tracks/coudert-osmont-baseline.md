@@ -2,7 +2,7 @@
 
 Asked by Kajetan on 2026-12-08 (approved in the project chat; worker thread "Run Coudert-Osmont baseline on
 closed set"). Worker branch `exp/coudert-osmont-baseline`, cut from `exp/guide-ring-cycles` at `2f38d46`.
-Mirrors track `metriko-baseline` (branch `exp/metriko-baseline`).
+Mirrors track `metriko-baseline` (branch `exp/metriko-baseline`) (branch deleted 2026-12-08 at Kajetan's request; its content is commit `6f1e113` of `exp/guide-ring-cycles`).
 
 Question: does the published quantizer of Coudert-Osmont et al. 2024, "Quad Mesh Quantization Without a T-Mesh"
 (CGF 43(1)), end on our `closed` meshes when given the map our own pipeline solves before rounding, and what

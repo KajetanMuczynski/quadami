@@ -48,6 +48,8 @@ Three test sets: the blade (20 solves, private), `primitives` (204), `closed` (4
 - Track `field-curvature-diffuse` (`--experiment field_diffuse=T`, `src/AutoRemesher/framefield.cpp`): failed on
   the development set, 2026-12-08 (lines 1 and 4: cones +16 %, solve sets differ). Switch off: output
   byte-identical. `docs/research/tracks/field-curvature-diffuse.md`, `docs/sessions/2026-12-08-field-curvature-diffuse.md`.
+  Round 2 failed too (cones −4.7 %, line needed −10 %; poles after pairing rose 955 → 981); last round
+  (`docs/sessions/2026-12-08-field-curvature-diffuse-round2.md`).
 - Track `injective-rounding` (`--experiment injective_rounding=one|batch`, adapted from Directional and SaddlePoint,
   MPL-2.0 files `src/AutoRemesher/injectiverounding.*`): failed on the development set, 2026-12-08; off the
   guarantee path (the T-mesh is traced before rounding). Switch off: output byte-identical.
