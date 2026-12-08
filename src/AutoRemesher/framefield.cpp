@@ -358,7 +358,16 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
     };
 
     std::vector<double> solved;
-    const size_t iterations = diffuseTime >= 0.0 ? 1 : 5;
+    // Round 2 of the track (--experiment field_diffuse_solves=N, 1 to 5):
+    // with field_diffuse, N solves, the later ones aiming at the previous
+    // solution as without it.
+    size_t diffuseSolves = 1;
+    if (const char* solvesText = std::getenv("AUTOREMESHER_FIELD_DIFFUSE_SOLVES")) {
+        const int value = std::atoi(solvesText);
+        if (value >= 1 && value <= 5)
+            diffuseSolves = (size_t)value;
+    }
+    const size_t iterations = diffuseTime >= 0.0 ? diffuseSolves : 5;
     for (size_t iteration = 0; iteration < iterations; ++iteration) {
         size_t rowIndex = 0;
         for (size_t f = 0; f < faces; ++f)
