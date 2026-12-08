@@ -13,8 +13,17 @@ quads have a shortest edge under 0.54 of their longest. On the fixtures: 30 such
 ## What is asked
 Version 1 (lane R, its own plan file `docs/research/tracks/step-o.md` before code):
 - Per cell, the inner vertices move; every border vertex stays where step T put it (nodes on whole numbers,
-  wall vertices on their side). Energy: symmetric Dirichlet of each map triangle against its surface triangle
-  (in cells: `reference` in `maps.out`, already scaled), not against the equilateral triangle of the repair.
+  wall vertices on their side). Energy (Kajetan, 2026-12-08): symmetric Dirichlet of each map triangle against
+  its SURFACE triangle laid flat, the reference of line T1f, not the equilateral triangle of the repair. Build it
+  from `place3` (the three 3D points of the triangle's corners) exactly as `tmesh_floor.py` does,
+  `flat(*(place3[x] for x in t))`, and scale it by that script's one factor per solve, sqrt(mapped area /
+  surface area) summed over all cells. `tmesh_floor.py` does not judge surface triangles of no area; say in the
+  plan file, before code, what version 1 does with them.
+  Do NOT use `reference` from `maps.out` in version 1. That is the 4th entry of each `self.out` row in
+  `tmesh_cellmap.py` (`(cell, uv, local, reference, vertex_of, place3, fixed, on_side)`): the triangle's corners
+  in the product's continuous map (`tuv` times `g["unit"]`, in cells, cut like `local`). It carries the field's
+  alignment and sizing, but the continuous map can itself have folded triangles, where this energy is not
+  defined. It is a candidate for a later version, with that case handled.
 - Every step is kept only if every triangle of the cell keeps a positive area (exact sign where the float
   area is small, as `tmesh_repair.shen_energy` does) and the cell's energy falls.
 - Lines: O1 no triangle of area zero or less after, and no cell's energy above its start; O2 the border

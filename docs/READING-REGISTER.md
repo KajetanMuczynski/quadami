@@ -66,3 +66,6 @@ Notes: `docs/sessions/2026-12-06-reading-three-debts.md`. In one line each:
 | Chen 2017 and Kotnyek 2002 (circuits of bi-directed networks, binet matrices) | cited by Heistermann 2023 for the fact that a circuit passes a node at most twice; not opened |
 | Hemmecke, Onn, Weismantel 2007; Smith and Schaefer 2015 (Smith 2015); Born, Schmidt, Kobbelt 2021 | an abstract or a search result only |
 | Coudert-Osmont et al. 2024, Quad Mesh Quantization Without a T-Mesh, doi:10.1111/cgf.14928 | a web search result only (2026-12-08, `docs/research/CODE.md`); not held, not read |
+| Corman and Crane 2025, Rectangular Surface Parametrization | not held, not read; named in `docs/LICENSES.md` as the repository that carries Coudert-Osmont 2024's code (its README read for the licence only, 2026-12-08) |
+| Knöppel 2013 (cross field) and Bouaziz 2012 (shape-up projections) | not opened in this branch; named in `docs/research/CODE.md` as metriko's steps 1 and 7b, from metriko's code |
+| Liu et al. 2021 (surface multigrid), Gillespie, Springborn, Crane 2021 (CEPS), Coiffier-Corman 2023 (moving frames), Dielen et al. 2021, Nagar and Raman 2018, Ray 2025 | not opened in this branch; licence rows of `docs/LICENSES.md` (older research threads, on master), cited for their code's licence only |
