@@ -26,6 +26,7 @@
 #include <vector>
 #include "double.h"
 #include "vector2.h"
+#include <samemath.h>
 
 #ifndef M_PI
 #define M_PI           3.14159265358979323846
@@ -183,7 +184,7 @@ public:
         else if (dot >= 1.0)
             return 0;
         else
-            return std::acos(dot);
+            return qm_acos(dot);
     }
     
     inline bool isZero() const

@@ -37,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 22;
+const int InterfaceVersionMinor = 23;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -132,6 +132,13 @@ struct RemeshParameters {
     // Quads.  Off: no island gets more than its share (and the small-island
     // floor).
     bool raiseIslands = true;
+    // Since 1.23.  After the projection onto the input, move each vertex
+    // along its normal so the quads fit the input in least squares instead
+    // of passing through it (SurfaceProjector::fit()): a flat quad then sits
+    // across a curve or crease instead of cutting its inside.  The faces do
+    // not change; vertices end up to half a mean edge off the input.  Off:
+    // every vertex lies on the input, as before.
+    bool surfaceFit = false;
 };
 
 struct RemeshRequest {

@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include "isotropichalfedgemesh.h"
+#include <samemath.h>
 
 namespace {
 
@@ -689,7 +690,7 @@ bool IsotropicHalfedgeMesh::flipEdge(Halfedge *halfedge, bool ear)
     int bottomValence = (int)vertexValence(bottomVertex, &isBottomBoundary);
     
     auto deviation = [](int valence, bool isBoundary) {
-        return std::pow(valence - (isBoundary ? 4 : 6), 2);
+        return qm_pow(valence - (isBoundary ? 4 : 6), 2);
     };
     
     int oldDeviation = deviation(topValence, isTopBoundary) +
@@ -1292,7 +1293,7 @@ void IsotropicHalfedgeMesh::featureCorners()
     // A corner where the chain turns by more than this, the design's 45
     // degrees (research/crease-preservation-2026-10-26.md, 5.1): sliding
     // past it would cut the corner off.
-    const double maxChainTurnCosine = std::cos(45.0 * M_PI / 180.0);
+    const double maxChainTurnCosine = qm_cos(45.0 * M_PI / 180.0);
     markSmoothHardLines();
     for (Vertex *vertex = m_firstVertex; nullptr != vertex; vertex = vertex->nextVertex) {
         if (vertex->removed)

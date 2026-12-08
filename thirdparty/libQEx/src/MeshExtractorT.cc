@@ -34,6 +34,7 @@
 
 #include <math.h>
 #include <cmath>
+#include <samemath.h>
 #include <sstream>
 #include <iostream>
 #include <map>
@@ -284,10 +285,10 @@ void MeshExtractorT<TMeshT>::extract_transition_functions(const std::vector<doub
             Complex r1 = uv_as_complex(heh1, _uv_coords);
 
             // compute rotational part via complex numbers
-            int r = ROUND_QME(2.0*std::log((r0-r1)/(l0-l1)).imag()/M_PI);
+            int r = quarterTurns(r0-r1, l0-l1);
             r = ((r % 4) + 4) % 4; // assure that r is between 0 and 3
             // compute translational part
-            const Complex t = r0 - std::pow(Complex(0, 1), r) * l0;
+            const Complex t = r0 - rotateQuarterTurns(l0, r);
             // push back new transition function
             tf_[e_it->idx()] = TF(r, ROUND_QME(t.real()), ROUND_QME(t.imag()));
 
@@ -414,7 +415,7 @@ void MeshExtractorT<TMeshT>::consistent_truncation(
 
         // update u to correct precision
         double max_v = max_u_abs + max_trans_abs + 1;
-        max_v = pow(2.0, std::ceil(log(max_v) / log(2.0)) + 1);
+        max_v = qm_pow(2.0, std::ceil(qm_log(max_v) / qm_log(2.0)) + 1);
 
         // clear critical bits of start vertex
         CVIHIter vih_it = tri_mesh_.cvih_iter(*v_it);
@@ -1096,7 +1097,7 @@ construct_local_edge_information_vertex(GridVertex& _gv, const std::vector<doubl
 #endif
                 neg_angleSum = 0;
             }
-            const double angle = std::acos((sector_left.dot(sector_right)) / (sector_left.norm() * sector_right.norm()));
+            const double angle = qm_acos((sector_left.dot(sector_right)) / (sector_left.norm() * sector_right.norm()));
             pos_angleSum += angle;
 #ifndef NDEBUG
             angleSumErrorLog << "  Positive triangle with angle " << angle << std::endl;
@@ -1104,7 +1105,7 @@ construct_local_edge_information_vertex(GridVertex& _gv, const std::vector<doubl
 #endif
 
         } else if (orientation == ORI_CW) { // negative triangle
-            const double angle = std::acos((sector_left.dot(sector_right)) / (sector_left.norm() * sector_right.norm()));
+            const double angle = qm_acos((sector_left.dot(sector_right)) / (sector_left.norm() * sector_right.norm()));
 #ifndef NDEBUG
             angleSumErrorLog << "  Negative triangle with angle " << angle << std::endl;
 #endif

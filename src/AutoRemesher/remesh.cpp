@@ -36,6 +36,7 @@
 #include <locale>
 #include <memory>
 #include <numeric>
+#include <samemath.h>
 #include <sstream>
 #include <unordered_map>
 #if defined(__has_include)
@@ -486,7 +487,7 @@ void discountCreaseDiagonalQuads(const std::vector<double>& positions, const std
         if (2 != faceNormals.size() || faceNormals[0].isZero() || faceNormals[1].isZero())
             continue;
         const double cosine = std::max(-1.0, std::min(1.0, Vector3::dotProduct(faceNormals[0], faceNormals[1])));
-        crease[i] = isSharpNormalAngle(std::acos(cosine), 90.0) ? 1 : 0;
+        crease[i] = isSharpNormalAngle(qm_acos(cosine), 90.0) ? 1 : 0;
     }
     for (const auto& hit : hits) {
         if (crease[std::lower_bound(candidates.begin(), candidates.end(), hit.first) - candidates.begin()])
@@ -978,7 +979,7 @@ namespace {
             return;
         // Two significant digits.
         const double expected = (1.0 + share) * (double)targetQuads;
-        const double step = std::pow(10.0, std::floor(std::log10(std::max(expected, 1.0))) - 1.0);
+        const double step = qm_pow(10.0, std::floor(qm_log10(std::max(expected, 1.0))) - 1.0);
         report.warnings.push_back(std::to_string((long long)raised)
             + (1.0 == raised ? " small part was" : " small parts were")
             + " each given a minimum of quads (up to 32) so they keep their shape, which can raise the result up "
@@ -1115,6 +1116,7 @@ static std::unique_ptr<::AutoRemesher::AutoRemesher> makeEngine(const RemeshRequ
     engine.setKeepParts(parameters.keepParts);
     engine.setRaiseIslands(parameters.raiseIslands);
     engine.setTangentialQuadSmoothing(QuadSmoothing::Tangential == parameters.quadSmoothing);
+    engine.setSurfaceFit(parameters.surfaceFit);
     engine.setTrianglesPerQuad(MeshResolution::Fast == parameters.resolution
             ? ::AutoRemesher::FastTrianglesPerQuad
             : ::AutoRemesher::QualityTrianglesPerQuad);
@@ -1525,7 +1527,7 @@ static RemeshResult runRemesh(const RemeshRequest& request,
                 // finer T shows thinner parts, so it is a first step, not the count
                 // that clears the warning: on a vine-covered sword it came out at
                 // 1.6-2.1 times the count asked for at every count from 3,000 to 75,000.
-                const double step = std::pow(10.0, std::floor(std::log10(std::max(needed, 1.0))) - 1.0);
+                const double step = qm_pow(10.0, std::floor(qm_log10(std::max(needed, 1.0))) - 1.0);
                 text += "At least "
                     + std::to_string((long long)(std::ceil(needed / step) * step))
                     + " target quads (an estimate) would fit a quad across about half of it, but each raise "
@@ -1654,6 +1656,7 @@ std::string toJson(const RemeshResult& result)
         << ", \"symmetry\": " << jsonString(symmetryText(parameters))
         << ", \"keep_parts\": " << (parameters.keepParts ? "true" : "false")
         << ", \"raise_islands\": " << (parameters.raiseIslands ? "true" : "false")
+        << ", \"surface_fit\": " << (parameters.surfaceFit ? "true" : "false")
         << "},\n";
     out << "  \"input\": {"
         << "\"vertices\": " << jsonCount(report.inputVertexCount)

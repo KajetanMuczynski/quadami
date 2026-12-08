@@ -65,6 +65,7 @@ PARAMETER_FLAGS = {
     "smooth_normal_degrees": "--smooth-normal",
     "resolution": "--resolution",
     "quad_smoothing": "--quad-smoothing",
+    "surface_fit": "--surface-fit",
 }
 
 # Options of one run that are not panel settings -> CLI flag.  repair_folds

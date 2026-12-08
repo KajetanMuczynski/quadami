@@ -29,6 +29,9 @@ copyright = [
   "2001-2025 Eigen authors",
   "2016-2026 Arseny Kapoulkine",
   "2012-2018 Syoyo Fujita and many contributors",
+  "2005-2020 Rich Felker, et al.",
+  "1993 Sun Microsystems, Inc.",
+  "2018 Arm Limited",
 ]
 
 [permissions]

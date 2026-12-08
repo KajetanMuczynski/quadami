@@ -114,6 +114,49 @@ public:
     RelaxResult relax(std::vector<Vector3>* points, const std::vector<std::vector<size_t>>& faces,
         size_t iterations, const std::vector<char>* pinned = nullptr) const;
 
+    struct FitResult {
+        // Vertices the fit may move: used, not on the boundary, not pinned,
+        // not on an input crease.
+        size_t free = 0;
+        // Input samples, and those matched to a facing output face within a
+        // mean edge (the last iteration's count).
+        size_t samples = 0;
+        size_t matched = 0;
+        // Free vertices whose offset is held under half the mean edge by
+        // the input in front of or behind them (a quarter of the gap).
+        size_t thicknessCapped = 0;
+        // Over all iterations: offsets drawn back because a face would fold
+        // or twist, or would cross another face it did not cross before.
+        size_t foldReverted = 0;
+        size_t crossingReverted = 0;
+        // Vertices that end off their start, mean and largest offset of
+        // those, in mean edges.
+        size_t moved = 0;
+        double meanOffset = 0.0;
+        double maxOffset = 0.0;
+    };
+
+    // Since interface 1.23 (RemeshParameters::surfaceFit).  Run after
+    // project() and relax(), on a projector of the island's own input.  The
+    // vertices so far lie on the input, so a flat quad cuts the inside of
+    // every curve and crease it spans.  This moves each free vertex along
+    // its normal (so the layout cannot slide) by the offsets that best fit
+    // the quads to the input in least squares, Hoppe et al. 1993 "Mesh
+    // Optimization" with one unknown per vertex: points sampled on the
+    // input, each matched to the closest output face facing its way, pull
+    // that face's corners, and a spring between neighbouring offsets keeps
+    // them smooth.  `iterations` rounds re-match the samples.  Offsets stay
+    // under half the mean edge and a quarter of the distance, along the
+    // normal either way, to the next input surface (the other side of a thin
+    // part, the far wall of a groove); offsets that fold or twist a face, or make it cross a face
+    // it did not cross before, are halved back towards the last accepted
+    // ones.  Boundary vertices (and so the seam of a mirrored half), vertices
+    // on an input crease and those flagged in `pinned` stay.
+    // `obstacles`, when given, is the surface those distances are measured
+    // to instead of this one (the whole input, so other parts count too).
+    FitResult fit(std::vector<Vector3>* points, const std::vector<std::vector<size_t>>& faces, size_t iterations,
+        const std::vector<char>* pinned = nullptr, const SurfaceProjector* obstacles = nullptr) const;
+
     // Distance from `position` to the closest point of the surface, whichever
     // way its face points; `maxDistance` when nothing is closer.
     double distance(const Vector3& position, double maxDistance) const;
@@ -127,9 +170,13 @@ private:
 
     void buildEdgeTree(EdgeTree* edgeTree) const;
     bool closestFacingPoint(const Vector3& position, const Vector3& normal, double maxDistance,
-        Vector3* closest, Vector3* closestNormal) const;
+        Vector3* closest, Vector3* closestNormal, size_t* closestTriangle = nullptr) const;
     bool closestEdgePoint(const EdgeTree& edgeTree, const Vector3& position, double maxDistance,
         Vector3* closest) const;
+    // Distance along the ray from `origin` in unit `direction` to the first
+    // input triangle it passes through farther than `minDistance`;
+    // `maxDistance` when none is nearer.
+    double rayDistance(const Vector3& origin, const Vector3& direction, double minDistance, double maxDistance) const;
 
     const std::vector<Vector3>* m_vertices = nullptr;
     const std::vector<std::vector<size_t>>* m_triangles = nullptr;

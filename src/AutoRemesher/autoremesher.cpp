@@ -85,6 +85,7 @@
 #include <cfloat>
 #include <meshoptimizer.h>
 #include <numeric>
+#include <samemath.h>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -155,6 +156,9 @@ namespace {
     // Rounds of tangential smoothing after the surface projection (TODO 2.8),
     // the extractor's own count.
     const size_t surfaceRelaxIterations = 5;
+    // Rounds of SurfaceProjector::fit(), each matching the input samples
+    // to the moved quads again.
+    const size_t surfaceFitIterations = 3;
 
     // The area share of a small island (an eye, a button) can be a handful of
     // triangles. The isotropic remesher then shrinks it to a few triangles and
@@ -739,7 +743,7 @@ namespace {
     {
         std::vector<double> x(vertices.size(), 0.0);
         for (size_t v = 0; v < x.size(); ++v)
-            x[v] = (*weight)[v] > 0.0 ? std::log((*sum)[v] / (*weight)[v]) : 0.0;
+            x[v] = (*weight)[v] > 0.0 ? qm_log((*sum)[v] / (*weight)[v]) : 0.0;
         std::vector<std::vector<size_t>> ring(vertices.size());
         for (const auto& t : triangles) {
             for (size_t k = 0; k < 3; ++k) {
@@ -770,13 +774,13 @@ namespace {
             if (!(faceEdges[f] > 0.0))
                 continue;
             before += area / (faceEdges[f] * faceEdges[f]);
-            const double edge = std::exp((x[t[0]] + x[t[1]] + x[t[2]]) / 3.0);
+            const double edge = qm_exp((x[t[0]] + x[t[1]] + x[t[2]]) / 3.0);
             after += area / (edge * edge);
         }
         const double factor = before > 0.0 ? std::sqrt(after / before) : 1.0;
         for (size_t v = 0; v < x.size(); ++v) {
             if ((*weight)[v] > 0.0)
-                (*sum)[v] = factor * std::exp(x[v]) * (*weight)[v];
+                (*sum)[v] = factor * qm_exp(x[v]) * (*weight)[v];
         }
     }
     // The plan's edge at the vertices of one input island, from the edges at
@@ -1005,7 +1009,7 @@ namespace {
             for (size_t k = 0; k < 3; ++k) {
                 const size_t a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3];
                 const Vector3 u = vertices[b] - vertices[a], w = vertices[c] - vertices[a];
-                angleSum[a] += std::atan2(Vector3::crossProduct(u, w).length(), Vector3::dotProduct(u, w));
+                angleSum[a] += qm_atan2(Vector3::crossProduct(u, w).length(), Vector3::dotProduct(u, w));
                 ++edgeFaces[key(a, b)];
                 neighbours[a].push_back(b);
                 vertexTriangles[a].push_back(i);
@@ -1670,7 +1674,7 @@ void AutoRemesher::resample(std::vector<Vector3>& vertices,
                             continue;
                         double cosine = Vector3::dotProduct(normals[v], normals[u]);
                         cosine = std::max(-1.0, std::min(1.0, cosine));
-                        weightedCurvature += std::acos(cosine);
+                        weightedCurvature += qm_acos(cosine);
                         totalWeight += length;
                     }
                     if (totalWeight > epsilon)
@@ -2414,6 +2418,30 @@ bool AutoRemesher::remeshIslands()
     const IslandStages stages = islandStages(planInRun);
 
     // Decimates and isotropically remeshes the island in place.
+    // The quad vertices on T's hard edges (guides, marks): relax() and
+    // fit() keep them (TODO 5.7).
+    const auto pinnedOnHardEdges = [&](const IslandContext& ctx, const IslandRun& run,
+                                       const std::vector<Vector3>& positions) {
+        std::vector<char> pinned;
+        if (!run.isotropicFeatureEdges.empty()) {
+            const double meanLength = featureEdgeLength(run.isotropicFeatureEdges, ctx.vertices)
+                / run.isotropicFeatureEdges.size();
+            pinned = pointsOnFeatureEdges(positions, run.isotropicFeatureEdges, ctx.vertices,
+                FeatureEdgeSet::Hard, QuadExtractor::kPinnedToleranceOfEdge * meanLength);
+        }
+        return pinned;
+    };
+    // The island's sharp edges, numbered as the input.
+    const auto inputCreases = [&](const IslandContext& ctx) {
+        FeatureEdgeSet creases;
+        const FeatureEdgeSet islandCreases = islandFeatureEdges(ctx);
+        for (const auto& edge : islandCreases.edges)
+            creases.edges.emplace_back(ctx.inputVertices[edge.first], ctx.inputVertices[edge.second]);
+        creases.flags = islandCreases.flags;
+        creases.normalize();
+        return creases;
+    };
+
     const auto resampleIsland = [&](size_t islandIndex, IslandContext& ctx, IslandRun& run,
                                     DecimationStats* stats) {
         throwIfCancelled();
@@ -2595,24 +2623,11 @@ bool AutoRemesher::remeshIslands()
                 const auto finishOnInput = [&](std::vector<Vector3>* positions,
                                                const std::vector<std::vector<size_t>>& quads,
                                                std::vector<DiagnosticRecord>* records) {
-                    // The quad vertices on T's hard edges (guides, marks) before
-                    // projection moves them: relax() keeps them (TODO 5.7).
-                    std::vector<char> pinned;
-                    if (!run.isotropicFeatureEdges.empty()) {
-                        const double meanLength = featureEdgeLength(run.isotropicFeatureEdges, vertices)
-                            / run.isotropicFeatureEdges.size();
-                        pinned = pointsOnFeatureEdges(*positions, run.isotropicFeatureEdges, vertices,
-                            FeatureEdgeSet::Hard, QuadExtractor::kPinnedToleranceOfEdge * meanLength);
-                    }
+                    const std::vector<char> pinned = pinnedOnHardEdges(ctx, run, *positions);
                     // The extractor leaves the output on T; this puts it on the
                     // island's own input faces (TODO 2.8).
                     const auto projectStart = std::chrono::high_resolution_clock::now();
-                    FeatureEdgeSet creases;
-                    const FeatureEdgeSet islandCreases = islandFeatureEdges(ctx);
-                    for (const auto& edge : islandCreases.edges)
-                        creases.edges.emplace_back(ctx.inputVertices[edge.first], ctx.inputVertices[edge.second]);
-                    creases.flags = islandCreases.flags;
-                    creases.normalize();
+                    const FeatureEdgeSet creases = inputCreases(ctx);
                     SurfaceProjector projector(ctx.enveloped ? &ctx.envelopeVertices : &m_vertices,
                         ctx.enveloped ? &ctx.envelopeTriangles : &trianglesIslands[islandIndex], &creases);
                     const auto projection = projector.project(positions, quads);
@@ -3900,6 +3915,44 @@ bool AutoRemesher::remeshIslands()
             run.capturedExtractedConnectionMoved.begin(),
             run.capturedExtractedConnectionMoved.end());
         m_isotropicExtractedConnectionMoved.resize(m_isotropicExtractedConnections.size(), 0);
+    }
+    // Off the input onto the best fit of the quads to it
+    // (RemeshParameters::surfaceFit, TODO 2.8), once every island's result is
+    // chosen, so no choice above (crease slides, retries, fallbacks) measures
+    // fitted positions.  Not on an enveloped island, whose quads may span
+    // gaps of the input.
+    if (m_surfaceFit) {
+        // Every part of the input, so that no part's offsets run into another.
+        std::vector<std::vector<size_t>> allInputTriangles;
+        for (const auto& islandTriangles : trianglesIslands)
+            allInputTriangles.insert(allInputTriangles.end(), islandTriangles.begin(), islandTriangles.end());
+        const SurfaceProjector wholeInput(&m_vertices, &allInputTriangles);
+        tbb::parallel_for(tbb::blocked_range<size_t>(0, islandRuns.size()), [&](const tbb::blocked_range<size_t>& range) {
+            for (size_t i = range.begin(); i != range.end(); ++i) {
+                auto& run = islandRuns[i];
+                const auto& ctx = islandContexes[i];
+                if (!run.extracted || run.remeshedQuads.empty() || ctx.enveloped || ctx.leftOut)
+                    continue;
+                const auto fitStart = std::chrono::high_resolution_clock::now();
+                const std::vector<char> pinned = pinnedOnHardEdges(ctx, run, run.remeshedVertices);
+                const FeatureEdgeSet creases = inputCreases(ctx);
+                const SurfaceProjector projector(&m_vertices, &trianglesIslands[i], &creases);
+                const auto fitted = projector.fit(&run.remeshedVertices, run.remeshedQuads, surfaceFitIterations, &pinned,
+                    trianglesIslands.size() > 1 ? &wholeInput : nullptr);
+                DiagnosticRecord record("surface_fit");
+                record.set("free", (double)fitted.free);
+                record.set("samples", (double)fitted.samples);
+                record.set("matched", (double)fitted.matched);
+                record.set("thickness_capped", (double)fitted.thicknessCapped);
+                record.set("fold_reverted", (double)fitted.foldReverted);
+                record.set("crossing_reverted", (double)fitted.crossingReverted);
+                record.set("moved", (double)fitted.moved);
+                record.set("mean_offset_edges", fitted.meanOffset);
+                record.set("max_offset_edges", fitted.maxOffset);
+                record.set("seconds", std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - fitStart).count());
+                run.diagnostics.push_back(std::move(record));
+            }
+        });
     }
     m_remeshedIslands.clear();
     m_remeshedIslands.reserve(islandRuns.size());

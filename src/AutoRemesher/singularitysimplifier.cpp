@@ -29,7 +29,9 @@
 #include <cstdlib>
 #include <deque>
 #include <iostream>
+#include <samemath.h>
 #include <set>
+#include <tuple>
 #include <utility>
 
 namespace AutoRemesher {
@@ -56,7 +58,7 @@ namespace {
 
     double angleInFrame(const Vector3& vector, const Frame& frame)
     {
-        return std::atan2(Vector3::dotProduct(vector, frame.v), Vector3::dotProduct(vector, frame.u));
+        return qm_atan2(Vector3::dotProduct(vector, frame.v), Vector3::dotProduct(vector, frame.u));
     }
 
     // Membership over mesh-sized indices with O(1) clear(): an index is a
@@ -240,7 +242,7 @@ void SingularitySimplifier::buildFramesAndConnection()
         const Frame frame = frameForFace(m_mesh, f);
         m_frameU[f] = frame.u;
         m_frameV[f] = frame.v;
-        m_angles[f] = std::atan2(Vector3::dotProduct((*m_field)[f], frame.v),
+        m_angles[f] = qm_atan2(Vector3::dotProduct((*m_field)[f], frame.v),
             Vector3::dotProduct((*m_field)[f], frame.u));
     }
     m_connection.assign(corners, 0.0);
@@ -257,7 +259,7 @@ void SingularitySimplifier::buildFramesAndConnection()
             continue;
         const size_t f = m_mesh.cornerFace(c), g = m_mesh.cornerFace(other);
         const Vector3 edge = m_mesh.edgeVector(c);
-        m_connection[c] = std::atan2(Vector3::dotProduct(edge, m_frameV[g]), Vector3::dotProduct(edge, m_frameU[g])) - std::atan2(Vector3::dotProduct(edge, m_frameV[f]), Vector3::dotProduct(edge, m_frameU[f]));
+        m_connection[c] = qm_atan2(Vector3::dotProduct(edge, m_frameV[g]), Vector3::dotProduct(edge, m_frameU[g])) - qm_atan2(Vector3::dotProduct(edge, m_frameV[f]), Vector3::dotProduct(edge, m_frameU[f]));
         // Concave sharp edges only (normalAngle > 0), as before the set:
         // freezing the convex ones too keeps cones from reaching the convex
         // corners they belong to (inferred), and measured worse (TODO 2.6:
@@ -479,7 +481,7 @@ bool SingularitySimplifier::cancelPair(size_t first, size_t second, size_t hops,
         return false;
     }
     for (size_t f : freeFaces)
-        (*m_field)[f] = std::cos(m_angles[f]) * m_frameU[f] + std::sin(m_angles[f]) * m_frameV[f];
+        (*m_field)[f] = qm_cos(m_angles[f]) * m_frameU[f] + qm_sin(m_angles[f]) * m_frameV[f];
     return true;
 }
 
@@ -544,7 +546,9 @@ void SingularitySimplifier::simplify()
                     consider(owner[f], owner[g], distance[f] + distance[g]);
             }
         }
-        std::sort(candidates.begin(), candidates.end(), [](const Candidate& x, const Candidate& y) { return x.hops < y.hops; });
+        // Ties broken by the pair: std::sort leaves equal keys in an order that differs between
+        // libstdc++, libc++ and the MSVC library, and so did the simplified field (TODO 2.9a).
+        std::sort(candidates.begin(), candidates.end(), [](const Candidate& x, const Candidate& y) { return std::tie(x.hops, x.a, x.b) < std::tie(y.hops, y.a, y.b); });
         std::vector<char> used(singular.size(), 0);
         // A protected cone stays where it is: it takes part in no pair.
         std::vector<char> isProtected(singular.size(), 0);
