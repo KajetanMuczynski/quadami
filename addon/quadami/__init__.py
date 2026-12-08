@@ -777,13 +777,24 @@ class OBJECT_OT_remesh_quads(bpy.types.Operator):
         return _poll_blocked(cls, context)
 
     def invoke(self, context, event):
-        # A stray extra zero in Target Quads can exhaust the machine's memory.
+        # A stray extra zero in Target Quads can exhaust the machine's memory,
+        # and a run that needs more than is free swaps until the computer
+        # freezes or the system stops the remesher.
         target = _settings(context).target_quads
+        needed = worker.peak_memory_bytes(target)
+        available = worker.available_memory_bytes()
+        if available is not None and needed > available:
+            return context.window_manager.invoke_confirm(
+                self, event, title="Not enough free memory for %s quads" % format(target, ","),
+                message="This needs about %.1f GB of memory, but only %.1f GB is free now. "
+                        "The computer may freeze or the remesher may be stopped: close other "
+                        "programs or lower Target Quads." % (needed / 1e9, available / 1e9),
+                confirm_text="Remesh Anyway", icon="WARNING")
         if target > worker.LARGE_TARGET_QUADS:
             return context.window_manager.invoke_confirm(
                 self, event, title="Remesh to %s quads?" % format(target, ","),
                 message="This needs about %.1f GB of memory and can take a long time."
-                        % (target * worker.PEAK_BYTES_PER_QUAD / 1e9),
+                        % (needed / 1e9),
                 confirm_text="Remesh", icon="WARNING")
         return self.execute(context)
 

@@ -122,6 +122,30 @@ class TargetLimitTest(unittest.TestCase):
         self.assertLess(worker.LARGE_TARGET_QUADS, worker.MAXIMUM_TARGET_QUADS)
 
 
+class AvailableMemoryTest(unittest.TestCase):
+    def test_meminfo(self):
+        text = "MemTotal:       16000000 kB\nMemFree:          300000 kB\nMemAvailable:    2700000 kB\n"
+        self.assertEqual(worker._meminfo_available(text), 2700000 * 1024)
+        self.assertIsNone(worker._meminfo_available("MemTotal: 1 kB\n"))
+
+    def test_vm_stat(self):
+        text = ("Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+                "Pages free:                               1000.\n"
+                "Pages active:                             9999.\n"
+                "Pages inactive:                           2000.\n"
+                "Pages speculative:                         300.\n"
+                "Pages purgeable:                            40.\n")
+        self.assertEqual(worker._vm_stat_available(text), 3340 * 16384)
+        self.assertIsNone(worker._vm_stat_available("Pages free: 5.\n"))
+
+    def test_this_machine(self):
+        available = worker.available_memory_bytes()
+        self.assertTrue(available is None or available > 0)
+
+    def test_peak_grows_with_target(self):
+        self.assertGreater(worker.peak_memory_bytes(400_000), worker.peak_memory_bytes(100_000))
+
+
 class ReportTest(unittest.TestCase):
     def test_rows(self):
         rows = report.summary_rows({

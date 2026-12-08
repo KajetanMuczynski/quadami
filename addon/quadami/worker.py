@@ -55,6 +55,66 @@ MAXIMUM_TARGET_QUADS = 2_000_000
 PEAK_BYTES_PER_QUAD = 22e3
 LARGE_TARGET_QUADS = 200_000
 
+def _meminfo_available(text):
+    """Bytes of MemAvailable in /proc/meminfo text, or None."""
+    match = re.search(r"^MemAvailable:\s+(\d+) kB", text, re.MULTILINE)
+    return int(match.group(1)) * 1024 if match else None
+
+
+def _vm_stat_available(text):
+    """Bytes free, inactive, speculative or purgeable in macOS vm_stat output, or None."""
+    page = re.search(r"page size of (\d+) bytes", text)
+    if not page:
+        return None
+    pages = 0
+    found = False
+    for name in ("free", "inactive", "speculative", "purgeable"):
+        match = re.search(r"^Pages %s:\s+(\d+)\." % name, text, re.MULTILINE)
+        if match:
+            pages += int(match.group(1))
+            found = True
+    return pages * int(page.group(1)) if found else None
+
+
+def available_memory_bytes():
+    """Memory a new process can take without swapping, or None if unknown.
+
+    Blender's own memory is already taken out, so this is what the worker
+    gets. Linux: MemAvailable; Windows: available physical memory; macOS:
+    free, inactive, speculative and purgeable pages.
+    """
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MemoryStatusEx(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+            status = MemoryStatusEx()
+            status.dwLength = ctypes.sizeof(MemoryStatusEx)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return None
+            return int(status.ullAvailPhys)
+        if os.path.exists("/proc/meminfo"):
+            with open("/proc/meminfo", encoding="ascii") as f:
+                return _meminfo_available(f.read())
+        if shutil.which("vm_stat"):
+            output = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+            return _vm_stat_available(output)
+    except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
+        return None
+    return None
+
+
+def peak_memory_bytes(target_quads):
+    """The worker's approximate peak memory for a Target Quads value."""
+    return target_quads * PEAK_BYTES_PER_QUAD
+
+
 # Parameter name in the report JSON -> CLI flag.
 PARAMETER_FLAGS = {
     "target_quads": "--target-quads",
