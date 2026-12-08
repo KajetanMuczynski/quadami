@@ -73,3 +73,28 @@ Verdict: B **passes** on the development set if lines 1 to 4 hold, and **fails**
 reported as failed. "The diffusion causes it" is claimed only if B also meets line 1 against C (second route:
 the intervention that switches the cause off). A pass here is a reason for the coordinator to run the whole
 sets, not a result on them.
+
+## Round 2 (Kajetan 2026-12-08: "go ahead with the round"), written before its code
+Round 1 failed lines 1 and 4 (`docs/sessions/2026-12-08-field-curvature-diffuse.md`); nothing above changes.
+Round 2 tests the round-1 note's guess: keep the diffused target, but keep base's five solves (solves 2 to 5 aim
+at the previous solution), so the drift that removes noise-driven cones stays.
+
+### Arms (new switch `--experiment=field_diffuse_solves=N`, N from 1 to 5, read only when `field_diffuse` is set; default 1, round 1's behaviour)
+- **A `base`**: switch unset (same folder as round 1: the compiled code is unchanged when unset; checked again by `out_sha`).
+- **D `diffuse+drift`**: `field_diffuse=4`, `field_diffuse_solves=5`. Solve 1 as arm B; before solves 2 to 5 the
+  targets are reset to the previous solution, as in base. Diffused certainty' stays the weight in every solve.
+- **F `dose`** (second route): `field_diffuse=16`, `field_diffuse_solves=5`. Report only, except in the attribution
+  rule below.
+D against A isolates the diffusion (with T = 0 and 5 solves the code is base exactly: same target, weight and loop).
+
+### Lines (same development set, 108 runs per arm; same measures and script, `field_diffuse_report.py` with D in place of B)
+- **field-curvature-diffuse-6 (cones)**: Σ cones(D) ≤ 0.9 · Σ cones(A).
+- **field-curvature-diffuse-7 (no harm, product)**: every run that exits 0 in A exits 0 in D; Σ folded or twisted(D)
+  ≤ Σ(A); Σ non-quads(D) ≤ Σ(A); mean align_deg(D) ≤ 1.10 · mean align_deg(A).
+- **field-curvature-diffuse-8 (no harm, research path)**: line 4's text for D (solves matched by run and order within
+  the run; a solve only in one arm counts as a failure of that arm; slice quad count = the quantizer's).
+- **field-curvature-diffuse-9 (report only)**: dirichlet, irregular, X1, turned corners in the slice, cones per
+  configuration (the icosphere apart), every measure for F.
+Verdict: D **passes** if lines 6 to 8 hold, **fails** otherwise. "The diffusion lowers cones" is claimed only if D
+meets line 6 and F's cones are ≤ D's (more diffusion, no more cones). A pass is a reason for the whole sets, not a
+result on them. This is the last round of this track unless Kajetan asks for another.
