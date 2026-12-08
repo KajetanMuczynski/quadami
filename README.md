@@ -39,8 +39,9 @@ More before/after examples, with their numbers and limits: [docs/gallery](docs/g
   remesh at the count that keeps your details, and Remesh goes on from the preview instead of starting
   over. It is a plan (on average 10-15 % off the result, less reliable on hard-surface parts), and it
   shows size and direction, not the exact edge loops.
-- **Asks before a huge job.** Above 200,000 quads it shows the memory it needs (about 2 GB per
-  100,000 quads) and waits for you to confirm.
+- **Asks before a huge job.** Above 200,000 quads, or when the job needs more memory than is free
+  right now, it shows the memory it needs (about 2 GB per 100,000 quads) and waits for you to confirm.
+  A part above 200,000 quads is not run a second time when a check fails, to save time and memory.
 
 ## Install
 
