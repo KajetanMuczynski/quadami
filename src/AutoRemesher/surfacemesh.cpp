@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <samemath.h>
 
 namespace AutoRemesher {
 
@@ -139,7 +140,7 @@ double SurfaceMesh::normalAngle(size_t corner) const
             > 0.0
         ? -1.0
         : 1.0;
-    return sign * std::acos(cosine);
+    return sign * qm_acos(cosine);
 }
 
 double SurfaceMesh::averageEdgeLength() const

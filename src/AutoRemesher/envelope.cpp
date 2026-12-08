@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <samemath.h>
 #include <unordered_map>
 #if defined(__has_include)
 #if __has_include(<oneapi/tbb/blocked_range.h>)
@@ -182,7 +183,7 @@ bool buildEnvelope(const std::vector<Vector3>& vertices,
             grid.origin = lo - Vector3(pad, pad, pad);
             break;
         }
-        grid.cell *= std::max(1.01, std::cbrt(nodes / (double)maximumCells));
+        grid.cell *= std::max(1.01, qm_cbrt(nodes / (double)maximumCells));
     }
     if (0 == grid.nx || grid.cell * 2.0 >= closingRadius)
         return false;
@@ -272,8 +273,8 @@ bool buildEnvelope(const std::vector<Vector3>& vertices,
         for (int axis = 0; axis < 3; ++axis)
             distanceTransformAxis(seeds, grid, axis);
         const double radiusCells = closingRadius / grid.cell;
-        const double surely = std::pow(std::max(0.0, radiusCells - 1.0001), 2.0);
-        const double surelyNot = std::pow(radiusCells + 0.8661, 2.0);
+        const double surely = qm_pow(std::max(0.0, radiusCells - 1.0001), 2.0);
+        const double surelyNot = qm_pow(radiusCells + 0.8661, 2.0);
         const SurfaceProjector surface(&vertices, &triangles);
         tbb::parallel_for(tbb::blocked_range<size_t>(0, grid.size()),
             [&](const tbb::blocked_range<size_t>& range) {

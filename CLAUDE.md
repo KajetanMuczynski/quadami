@@ -91,6 +91,12 @@ CI (`.github/workflows/`):
     macOS) and remeshed headless (`addon/tests/blender_smoke.py`); Linux also installs it into Blender 4.5 LTS
     (Kajetan's) and presses Remesh, Copy Report and Cancel in a real window under Xvfb (`addon/tests/blender_operator.py`). All three zips (Linux glibc 2.28+, macOS 11.2+ Apple silicon) are uploaded as artifacts
     `addon-<platform>`. One macOS job per PR, since macOS runners are the scarce ones.
+  - `same bits` (TODO 2.9b): each `addon` job runs `ci/same_bits.py` (11 generated cases, output and per-stage
+    hashes) and this job fails unless Linux, Windows and macOS give the same bytes. Rules that keep it so:
+    math functions only from `thirdparty/samemath` (`qm_sin` etc.; `ci/check_samemath.py` in `format` and on the
+    Linux binary), no FMA contraction (`-ffp-contract=off`, `/fp:precise`), scalar Eigen, no iteration over
+    unordered containers or address-keyed maps in result paths, sorts with full tie-breaks, and no two
+    side-effecting calls as arguments of one call (C++ leaves their order to the compiler).
   - `site`: tests and builds the website (`tools/site/`, whitelist in `site.json`); fails on broken links,
     upstream links outside the credits page, images outside the media folders, private paths. Artifact `site-preview`.
     User-facing doc changes must reach the site: every `##` section of `README.md` and `docs/USER-GUIDE.md`

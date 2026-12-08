@@ -20,6 +20,7 @@ replicates on #60's build and confirmed with gdb or ASan.
 | 6 | No face of more than 4 grid vertices that all lie on the input boundary | `MeshExtractorT.cc` | QEx closes each open boundary with one n-gon |
 | 7 | `std::cout`/`std::cerr` → `QEX_LOG` (compiled out) | all sources | Millions of diagnostic lines on folded maps: minutes of I/O, logs filling the disk |
 | 8 | `extractQuadMeshOMLimited` (C++ linkage) | `interfaces/c/qex.h/.cc` | Entry point with the limits; returns the steps used |
+| 14 | Transition functions: the rotation from `atan2` of `a·conj(b)` and an exact quarter-turn rotation (`quarterTurns`, `rotateQuarterTurns`) instead of `std::log` of a complex quotient and `std::pow(i, r)`; `acos`, `log` and `pow` from `thirdparty/samemath` | `TransitionFunction.hh`, `MeshExtractorT.cc` | The same bits on every platform (docs/TODO.md 2.9b): complex division, `log` and `pow` differ in the last bits between libstdc++, libc++ and the MSVC library and between libms. The rotation is the same integer wherever the quotient's argument is not within rounding of an odd multiple of 45° |
 
 ## Reproducing patch 10 (no fixture in the repo)
 

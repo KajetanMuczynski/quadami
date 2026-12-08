@@ -648,6 +648,7 @@ bool ParseTextureNameAndOption(std::string* texname, texture_option_t* texopt,
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <samemath.h> // Quadami: same-bits pow (thirdparty/samemath)
 #include <utility>
 
 #include <fstream>
@@ -951,7 +952,7 @@ static bool tryParseDouble(const char* s, const char* s_end, double* result)
             const int lut_entries = sizeof pow_lut / sizeof pow_lut[0];
 
             // NOTE: Don't use powf here, it will absolutely murder precision.
-            mantissa += static_cast<int>(*curr - 0x30) * (read < lut_entries ? pow_lut[read] : std::pow(10.0, -read));
+            mantissa += static_cast<int>(*curr - 0x30) * (read < lut_entries ? pow_lut[read] : qm_pow(10.0, -read));
             read++;
             curr++;
             end_not_reached = (curr != s_end);
@@ -993,7 +994,7 @@ static bool tryParseDouble(const char* s, const char* s_end, double* result)
     }
 
 assemble:
-    *result = (sign == '+' ? 1 : -1) * (exponent ? std::ldexp(mantissa * std::pow(5.0, exponent), exponent) : mantissa);
+    *result = (sign == '+' ? 1 : -1) * (exponent ? std::ldexp(mantissa * qm_pow(5.0, exponent), exponent) : mantissa);
     return true;
 fail:
     return false;

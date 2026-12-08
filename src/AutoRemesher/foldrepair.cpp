@@ -29,6 +29,7 @@
 #include <limits>
 #include <numeric>
 #include <queue>
+#include <samemath.h>
 #include <set>
 #include <tbb/blocked_range.h>
 #include <tbb/enumerable_thread_specific.h>
@@ -352,15 +353,15 @@ namespace {
                 for (size_t k = cellRanges[c].first; k < cellRanges[c].second; ++k) {
                     const Vector3& n = geometry.normals[keyed[k].second];
                     if (hasNormal(n))
-                        angle = std::max(angle, std::acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(n, cellAxes[c])))));
+                        angle = std::max(angle, qm_acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(n, cellAxes[c])))));
                 }
                 cellAngles[c] = angle;
             }
         });
         std::vector<double> cellCosines(cellRanges.size()), cellSines(cellRanges.size());
         for (size_t c = 0; c < cellRanges.size(); ++c) {
-            cellCosines[c] = std::cos(cellAngles[c]);
-            cellSines[c] = std::sin(cellAngles[c]);
+            cellCosines[c] = qm_cos(cellAngles[c]);
+            cellSines[c] = qm_sin(cellAngles[c]);
         }
         // Each cell's neighbours, itself included.
         std::vector<std::vector<size_t>> cellNeighbours(cellRanges.size());
@@ -665,7 +666,7 @@ namespace {
         bool flatBeside(size_t f, size_t g, const Geometry& geometry) const
         {
             const Topology& t = m_topology;
-            const double flatCosine = std::cos(0.5 * m_options.creaseDegrees * 3.14159265358979323846 / 180.0);
+            const double flatCosine = qm_cos(0.5 * m_options.creaseDegrees * 3.14159265358979323846 / 180.0);
             for (size_t k = t.faceFaceStart[f]; k < t.faceFaceStart[f + 1]; ++k) {
                 const size_t h = t.faceFaces[k];
                 if (h == g)
@@ -703,8 +704,8 @@ namespace {
         bool lockedVertex(size_t v, const Geometry& geometry, const std::vector<char>& folded, const Vector3& normal, bool inZone) const
         {
             const Topology& t = m_topology;
-            const double creaseCosine = std::cos(m_options.creaseDegrees * 3.14159265358979323846 / 180.0);
-            const double foldCosine = std::cos(m_options.foldDegrees * 3.14159265358979323846 / 180.0);
+            const double creaseCosine = qm_cos(m_options.creaseDegrees * 3.14159265358979323846 / 180.0);
+            const double foldCosine = qm_cos(m_options.foldDegrees * 3.14159265358979323846 / 180.0);
             for (size_t k = t.vertexVertexStart[v]; k < t.vertexVertexStart[v + 1]; ++k) {
                 const auto& edge = t.edges[t.vertexEdges[k]];
                 if (2 != edge.count)
@@ -915,7 +916,7 @@ namespace {
                         angles = std::numeric_limits<double>::infinity();
                         break;
                     }
-                    angles += std::acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(a, b) / (la * lb))));
+                    angles += qm_acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(a, b) / (la * lb))));
                 }
                 if (!(angles < m_options.spikeAngleSum))
                     continue;

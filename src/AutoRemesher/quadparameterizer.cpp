@@ -36,6 +36,7 @@
 #include <limits>
 #include <memory>
 #include <queue>
+#include <samemath.h>
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 
@@ -63,12 +64,12 @@ namespace {
         const Vector3 e = unit(mesh.position(v1) - mesh.position(v0), Vector3(1, 0, 0));
         const Vector3 y0 = unit(Vector3::crossProduct(normals[f], e), Vector3(0, 1, 0));
         const Vector3 yg = unit(Vector3::crossProduct(normals[g], e), Vector3(0, 1, 0));
-        const double a0 = std::atan2(Vector3::dotProduct(field[f], y0), Vector3::dotProduct(field[f], e));
+        const double a0 = qm_atan2(Vector3::dotProduct(field[f], y0), Vector3::dotProduct(field[f], e));
         int best = 0;
         double bestError = 1e100;
         Vector3 candidate = field[g];
         for (int r = 0; r < 4; ++r) {
-            const double ag = std::atan2(Vector3::dotProduct(candidate, yg), Vector3::dotProduct(candidate, e));
+            const double ag = qm_atan2(Vector3::dotProduct(candidate, yg), Vector3::dotProduct(candidate, e));
             double d = std::fabs(a0 - ag);
             while (d > M_PI)
                 d = std::fabs(d - 2.0 * M_PI);
@@ -93,8 +94,8 @@ namespace {
         const Vector3 edge = unit(mesh.edgeVector(c), Vector3(1, 0, 0));
         const Vector3 b = unit(field[f], edge);
         const Vector3 br = unit(Vector3::crossProduct(normals[f], b), Vector3(0, 1, 0));
-        const bool alongB = std::acos(std::max(-1.0, std::min(1.0, std::fabs(Vector3::dotProduct(edge, b))))) < 10.0 * M_PI / 180.0;
-        const bool alongBr = std::acos(std::max(-1.0, std::min(1.0, std::fabs(Vector3::dotProduct(edge, br))))) < 10.0 * M_PI / 180.0;
+        const bool alongB = qm_acos(std::max(-1.0, std::min(1.0, std::fabs(Vector3::dotProduct(edge, b))))) < 10.0 * M_PI / 180.0;
+        const bool alongBr = qm_acos(std::max(-1.0, std::min(1.0, std::fabs(Vector3::dotProduct(edge, br))))) < 10.0 * M_PI / 180.0;
         if (alongB == alongBr)
             return ConstraintNone;
         return alongB ? ConstraintV : ConstraintU;
@@ -151,9 +152,9 @@ namespace {
                     const Vector3 edge = unit(mesh.edgeVector(cornerIndex), Vector3(1, 0, 0));
                     const Vector3 fieldDirection = (*field)[faceIndex];
                     const Vector3 perpendicular = unit(Vector3::crossProduct(normals[faceIndex], fieldDirection), Vector3(0, 1, 0));
-                    const double fieldAngle = std::atan2(Vector3::dotProduct(edge, perpendicular), Vector3::dotProduct(edge, fieldDirection));
-                    alpha[2 * faceIndex] = std::cos(4.0 * fieldAngle);
-                    alpha[2 * faceIndex + 1] = std::sin(4.0 * fieldAngle);
+                    const double fieldAngle = qm_atan2(Vector3::dotProduct(edge, perpendicular), Vector3::dotProduct(edge, fieldDirection));
+                    alpha[2 * faceIndex] = qm_cos(4.0 * fieldAngle);
+                    alpha[2 * faceIndex + 1] = qm_sin(4.0 * fieldAngle);
                     locked[faceIndex] = 1;
                 }
             }
@@ -173,12 +174,12 @@ namespace {
                             const size_t g = mesh.cornerFace(oc);
                             Vector3 bg = (*field)[g];
                             bg = unit(bg - normals[f] * Vector3::dotProduct(bg, normals[f]), bf);
-                            const double d = std::atan2(Vector3::dotProduct(bg, btf), Vector3::dotProduct(bg, bf));
-                            const double cs = std::cos(4.0 * d), sn = std::sin(4.0 * d);
+                            const double d = qm_atan2(Vector3::dotProduct(bg, btf), Vector3::dotProduct(bg, bf));
+                            const double cs = qm_cos(4.0 * d), sn = qm_sin(4.0 * d);
                             x += cs * alpha[2 * g] - sn * alpha[2 * g + 1];
                             y += sn * alpha[2 * g] + cs * alpha[2 * g + 1];
                         }
-                        const double length = std::hypot(x, y);
+                        const double length = qm_hypot(x, y);
                         if (length > 1e-12) {
                             next[2 * f] = x / length;
                             next[2 * f + 1] = y / length;
@@ -189,10 +190,10 @@ namespace {
         }
         tbb::parallel_for(tbb::blocked_range<size_t>(0, mesh.faceCount()), [&](const tbb::blocked_range<size_t>& range) {
             for (size_t faceIndex = range.begin(); faceIndex != range.end(); ++faceIndex) {
-                const double fieldAngle = .25 * std::atan2(alpha[2 * faceIndex + 1], alpha[2 * faceIndex]);
+                const double fieldAngle = .25 * qm_atan2(alpha[2 * faceIndex + 1], alpha[2 * faceIndex]);
                 const Vector3 fieldDirection = (*field)[faceIndex];
                 const Vector3 perpendicular = unit(Vector3::crossProduct(normals[faceIndex], fieldDirection), Vector3(0, 1, 0));
-                (*field)[faceIndex] = unit(fieldDirection * std::cos(fieldAngle) + perpendicular * std::sin(fieldAngle), fieldDirection);
+                (*field)[faceIndex] = unit(fieldDirection * qm_cos(fieldAngle) + perpendicular * qm_sin(fieldAngle), fieldDirection);
             }
         });
     }
@@ -265,7 +266,7 @@ namespace {
         const double quarter = .5 * M_PI;
         const auto edgeAngle = [&](size_t face, const Vector3& edge) {
             const Vector3 u = field[face], v = Vector3::crossProduct(normals[face], u);
-            return std::atan2(Vector3::dotProduct(edge, v), Vector3::dotProduct(edge, u));
+            return qm_atan2(Vector3::dotProduct(edge, v), Vector3::dotProduct(edge, u));
         };
         // The field's turn across the edge net of the rotation's quarter
         // turns: within pi / 4 of 0 where the rotation is the nearest one.
@@ -349,7 +350,7 @@ namespace {
             const double lengths = a.length() * b.length();
             if (lengths <= 0.0)
                 return 0.0;
-            return std::acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(a, b) / lengths)));
+            return qm_acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(a, b) / lengths)));
         };
         // Apex vertex and reach of each acute sector: walk from a hard edge
         // around its start vertex, face by face, to the next hard edge.
@@ -375,7 +376,7 @@ namespace {
             }
             // A sliver sector would reach far: no further than at 30 degrees.
             if (closed)
-                apexes.emplace_back(mesh.cornerVertex(c0), quadEdgeLength / std::sin(std::max(angle, minimumReachAngle)));
+                apexes.emplace_back(mesh.cornerVertex(c0), quadEdgeLength / qm_sin(std::max(angle, minimumReachAngle)));
         }
         if (apexes.empty())
             return acute;
@@ -546,7 +547,7 @@ namespace {
         if (!solved || correction.size() != 3 * faceCount)
             return;
 
-        const double limit = .3, scaleLimit = std::log(1.5);
+        const double limit = .3, scaleLimit = qm_log(1.5);
         size_t clampedAngles = 0, clampedScales = 0;
         for (size_t f = 0; f < faceCount; ++f) {
             if (std::fabs(correction[3 * f]) > limit)
@@ -558,10 +559,10 @@ namespace {
         diagnostics->set("clamped_scales", (double)clampedScales);
         for (size_t f = 0; f < faceCount; ++f) {
             const double angle = std::max(-limit, std::min(limit, correction[3 * f]));
-            (*field)[f] = unit(std::cos(angle) * (*field)[f] + std::sin(angle) * perpendicular[f],
+            (*field)[f] = unit(qm_cos(angle) * (*field)[f] + qm_sin(angle) * perpendicular[f],
                 (*field)[f]);
-            (*scalingU)[f] *= std::exp(std::max(-scaleLimit, std::min(scaleLimit, correction[3 * f + 1])));
-            (*scalingV)[f] *= std::exp(std::max(-scaleLimit, std::min(scaleLimit, correction[3 * f + 2])));
+            (*scalingU)[f] *= qm_exp(std::max(-scaleLimit, std::min(scaleLimit, correction[3 * f + 1])));
+            (*scalingV)[f] *= qm_exp(std::max(-scaleLimit, std::min(scaleLimit, correction[3 * f + 2])));
         }
         double areaBefore = 0.0, areaAfter = 0.0;
         for (size_t f = 0; f < faceCount; ++f) {
@@ -668,7 +669,7 @@ namespace {
     // The angle that turns `from` onto `to`, counter-clockwise positive.
     double signedAngle(const Vector2& from, const Vector2& to)
     {
-        return std::atan2(from.x() * to.y() - from.y() * to.x(), from.x() * to.x() + from.y() * to.y());
+        return qm_atan2(from.x() * to.y() - from.y() * to.x(), from.x() * to.x() + from.y() * to.y());
     }
 
     // `v` turned by r quarter turns counter-clockwise.
@@ -910,8 +911,8 @@ namespace {
             if (!(uvArea > 0.0) || !(area > 0.0))
                 continue;
             weight[f] = area;
-            realised[f] = .5 * std::log(area / uvArea);
-            requested[f] = std::log(scale * (hasFaceScaling ? std::max(1e-12, (*faceScaling)[f]) : 1.0));
+            realised[f] = .5 * qm_log(area / uvArea);
+            requested[f] = qm_log(scale * (hasFaceScaling ? std::max(1e-12, (*faceScaling)[f]) : 1.0));
             totalWeight += area;
             meanRealised += area * realised[f];
             meanRequested += area * requested[f];

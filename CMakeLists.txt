@@ -58,6 +58,51 @@ endif()
 
 set(THIRDPARTY "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty")
 
+# Same output bits on Linux, Windows and macOS, x86-64 and arm64 (docs/TODO.md 2.9b):
+# - no contraction of a * b + c into a fused multiply-add, which rounds once instead of twice.
+#   GCC contracts by default where the target has FMA, AppleClang on arm64 always; MSVC 2022 does
+#   not under /fp:precise without /fp:contract. Applies to every target below, also the tests.
+# - Eigen without vector code (its packet reductions sum in another order than its scalar code, and
+#   on arm64 it uses fused multiply-adds whatever the compiler flags say); measured to cost no time.
+# - the math functions from thirdparty/samemath (musl) instead of the platform's libm.
+if(MSVC)
+    add_compile_options(/fp:precise)
+else()
+    add_compile_options(-ffp-contract=off)
+endif()
+add_library(autoremesher_samemath STATIC
+    "${THIRDPARTY}/samemath/src/__cos.c"
+    "${THIRDPARTY}/samemath/src/__math_divzero.c"
+    "${THIRDPARTY}/samemath/src/__math_invalid.c"
+    "${THIRDPARTY}/samemath/src/__math_oflow.c"
+    "${THIRDPARTY}/samemath/src/__math_uflow.c"
+    "${THIRDPARTY}/samemath/src/__math_xflow.c"
+    "${THIRDPARTY}/samemath/src/__rem_pio2.c"
+    "${THIRDPARTY}/samemath/src/__rem_pio2_large.c"
+    "${THIRDPARTY}/samemath/src/__sin.c"
+    "${THIRDPARTY}/samemath/src/acos.c"
+    "${THIRDPARTY}/samemath/src/atan.c"
+    "${THIRDPARTY}/samemath/src/atan2.c"
+    "${THIRDPARTY}/samemath/src/cbrt.c"
+    "${THIRDPARTY}/samemath/src/cos.c"
+    "${THIRDPARTY}/samemath/src/exp.c"
+    "${THIRDPARTY}/samemath/src/exp_data.c"
+    "${THIRDPARTY}/samemath/src/hypot.c"
+    "${THIRDPARTY}/samemath/src/log.c"
+    "${THIRDPARTY}/samemath/src/log10.c"
+    "${THIRDPARTY}/samemath/src/log_data.c"
+    "${THIRDPARTY}/samemath/src/pow.c"
+    "${THIRDPARTY}/samemath/src/pow_data.c"
+    "${THIRDPARTY}/samemath/src/sin.c")
+set_property(TARGET autoremesher_samemath PROPERTY C_STANDARD 11)
+target_include_directories(autoremesher_samemath PUBLIC "${THIRDPARTY}/samemath/include")
+if(MSVC)
+    target_compile_options(autoremesher_samemath PRIVATE /W0)
+else()
+    # musl's code, not ours to restyle.
+    target_compile_options(autoremesher_samemath PRIVATE -w)
+endif()
+
 # The same core sources autoremesher.pro compiles into the Qt app.
 add_library(autoremesher_core STATIC
     src/AutoRemesher/autoremesher.cpp
@@ -103,8 +148,8 @@ target_include_directories(autoremesher_core
         "${THIRDPARTY}/isotropicremesher"
         "${THIRDPARTY}/meshoptimizer/src")
 # _USE_MATH_DEFINES: M_PI on MSVC. NOMINMAX: <windows.h> must not define min/max.
-target_compile_definitions(autoremesher_core PUBLIC _USE_MATH_DEFINES NOMINMAX)
-target_link_libraries(autoremesher_core PUBLIC TBB::tbb Threads::Threads)
+target_compile_definitions(autoremesher_core PUBLIC _USE_MATH_DEFINES NOMINMAX EIGEN_DONT_VECTORIZE EIGEN_SCALAR_MADD_USE_FMA=0)
+target_link_libraries(autoremesher_core PUBLIC TBB::tbb Threads::Threads autoremesher_samemath)
 
 # libQEx (Ebke et al. 2013, GPL-3.0-or-later) extracts the quads, with the fork's termination and
 # memory guards (thirdparty/libQEx/PATCHES.md); it needs OpenMesh's core (BSD-3-Clause). Both vendored.
@@ -115,6 +160,7 @@ add_library(autoremesher_qex STATIC ${OPENMESH_CORE_SOURCES}
     "${THIRDPARTY}/libQEx/src/predicates.c")
 target_compile_features(autoremesher_qex PUBLIC cxx_std_14)
 target_include_directories(autoremesher_qex PUBLIC "${THIRDPARTY}/OpenMesh/src" "${THIRDPARTY}/libQEx/interfaces/c")
+target_link_libraries(autoremesher_qex PUBLIC autoremesher_samemath)
 # qex.h marks its functions dllimport on Windows unless DLLEXPORT is set; this is a static library.
 target_compile_definitions(autoremesher_qex PUBLIC _USE_MATH_DEFINES OM_STATIC_BUILD DLLEXPORT=)
 if(NOT MSVC)
@@ -185,6 +231,7 @@ install(FILES LICENSE LICENSE-MIT-upstream DESTINATION licenses)
 install(FILES "${THIRDPARTY}/isotropicremesher/LICENSE" DESTINATION licenses RENAME isotropicremesher-LICENSE)
 install(FILES "${THIRDPARTY}/meshoptimizer/LICENSE.md" DESTINATION licenses RENAME meshoptimizer-LICENSE.md)
 install(FILES "${THIRDPARTY}/OpenMesh/LICENSE" DESTINATION licenses RENAME OpenMesh-LICENSE)
+install(FILES "${THIRDPARTY}/samemath/COPYRIGHT" DESTINATION licenses RENAME musl-COPYRIGHT)
 # libQEx is GPL-3.0-or-later like the fork (licenses/LICENSE); its notice and the list of our changes.
 install(FILES "${THIRDPARTY}/libQEx/README.md" DESTINATION licenses RENAME libQEx-README.md)
 install(FILES "${THIRDPARTY}/libQEx/PATCHES.md" DESTINATION licenses RENAME libQEx-PATCHES.md)

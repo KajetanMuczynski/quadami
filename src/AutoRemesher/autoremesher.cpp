@@ -85,6 +85,7 @@
 #include <cfloat>
 #include <meshoptimizer.h>
 #include <numeric>
+#include <samemath.h>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -739,7 +740,7 @@ namespace {
     {
         std::vector<double> x(vertices.size(), 0.0);
         for (size_t v = 0; v < x.size(); ++v)
-            x[v] = (*weight)[v] > 0.0 ? std::log((*sum)[v] / (*weight)[v]) : 0.0;
+            x[v] = (*weight)[v] > 0.0 ? qm_log((*sum)[v] / (*weight)[v]) : 0.0;
         std::vector<std::vector<size_t>> ring(vertices.size());
         for (const auto& t : triangles) {
             for (size_t k = 0; k < 3; ++k) {
@@ -770,13 +771,13 @@ namespace {
             if (!(faceEdges[f] > 0.0))
                 continue;
             before += area / (faceEdges[f] * faceEdges[f]);
-            const double edge = std::exp((x[t[0]] + x[t[1]] + x[t[2]]) / 3.0);
+            const double edge = qm_exp((x[t[0]] + x[t[1]] + x[t[2]]) / 3.0);
             after += area / (edge * edge);
         }
         const double factor = before > 0.0 ? std::sqrt(after / before) : 1.0;
         for (size_t v = 0; v < x.size(); ++v) {
             if ((*weight)[v] > 0.0)
-                (*sum)[v] = factor * std::exp(x[v]) * (*weight)[v];
+                (*sum)[v] = factor * qm_exp(x[v]) * (*weight)[v];
         }
     }
     // The plan's edge at the vertices of one input island, from the edges at
@@ -1005,7 +1006,7 @@ namespace {
             for (size_t k = 0; k < 3; ++k) {
                 const size_t a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3];
                 const Vector3 u = vertices[b] - vertices[a], w = vertices[c] - vertices[a];
-                angleSum[a] += std::atan2(Vector3::crossProduct(u, w).length(), Vector3::dotProduct(u, w));
+                angleSum[a] += qm_atan2(Vector3::crossProduct(u, w).length(), Vector3::dotProduct(u, w));
                 ++edgeFaces[key(a, b)];
                 neighbours[a].push_back(b);
                 vertexTriangles[a].push_back(i);
@@ -1670,7 +1671,7 @@ void AutoRemesher::resample(std::vector<Vector3>& vertices,
                             continue;
                         double cosine = Vector3::dotProduct(normals[v], normals[u]);
                         cosine = std::max(-1.0, std::min(1.0, cosine));
-                        weightedCurvature += std::acos(cosine);
+                        weightedCurvature += qm_acos(cosine);
                         totalWeight += length;
                     }
                     if (totalWeight > epsilon)
