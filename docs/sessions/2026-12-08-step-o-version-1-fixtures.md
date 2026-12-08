@@ -97,3 +97,17 @@ corners where they are; I wrote that no map can fix such a fold. Wrong: 11 of th
 corners elsewhere on the surface [M]. Rule b does not show that a smaller size is needed.
 Caveat: the relaxation's own line 2 (marked lines held, checked by a second route) does not hold yet (its commit
 `e4ff8ea4`: "line 2 defective, 2b fails on closed"), so "keeps marked lines" is not yet checked there.
+
+## Addition: what blocks the 4 folds the relaxation leaves (rule in the track file, written before the run)
+Script `tools/bench/tmesh_foldblock.py`, relaxation imported from a checkout of `exp/quad-relax-guard` `e4ff8ea4` [M].
+All 4 are on the `ellipsoid_0.15_0.003` solves (a sheet 0.0057 thick under quads about 0.1 wide).
+
+| quad | node kinds at its corners | held corners | P1 1000 sweeps | P2 held corners freed (breaks lines) | P4 split 2 x 2 | reading |
+|---|---|---|---|---|---|---|
+| u1#60 quad 131 | line corner, line node | 3 | folded (178 sweeps) | unfolded | folded | held by the marked line; whether sliding the line node is enough was not tested |
+| u1#60 quad 163 | cone, line corner | 1 | folded | unfolded | folded | needs the held corner to move [I: it is the line corner, which may not move] |
+| t150/u2#59 quad 234 | T-junction, cone | 0 | folded (297) | folded | folded | no probe unfolds it; touches a cone (association only) |
+| t500/u2#58 quad 546 | T-junction, cone | 0 | folded (667) | folded | unfolded | a smaller size here unfolds it (emulated) |
+
+The sweep cap blocks none of them. Freeing the held corners folded no other quad. P3 ("cone at a corner") is a label,
+not a probe: it does not show that the cone is the cause.
