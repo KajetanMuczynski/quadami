@@ -167,6 +167,33 @@ double featureEdgeLength(const FeatureEdgeSet& set, const std::vector<Vector3>& 
 std::vector<char> pointsOnFeatureEdges(const std::vector<Vector3>& points, const FeatureEdgeSet& set,
     const std::vector<Vector3>& vertices, unsigned char requiredFlags, double tolerance);
 
+// Crease wins (TODO 5.4): `creases` (the island's detected sharp edges, no
+// hard bit) with `marks` (followed marks, input edges) as hard edges, where
+// each stretch of marks that runs within `reach` of a crease and along it
+// (both directions taken over kSnapDirectionWindow edges of their own chain,
+// within 30 degrees) is moved onto that crease.  A face set painted along a
+// crease is a staircase of whole polygons beside it; following both, the
+// quads fold in the strip between them (private cube: 7 of 9 folds lay
+// between a border and a crease about 0.8 quad away).  So the stretch's marks
+// are dropped and the crease edges within `reach` of them, along them, turn
+// hard; where a kept mark meets a dropped one, the shortest path over the
+// mesh's edges to the nearest of those crease edges' vertices joins them
+// (within 3 * reach).  Stretches shorter than 2 * reach are kept (a crease
+// that only crosses the border).
+struct CreaseSnapStats {
+    size_t marksDropped = 0;
+    size_t creaseEdgesHardened = 0;
+    size_t bridgeEdges = 0;
+    size_t unbridgedEnds = 0;
+};
+constexpr int kSnapDirectionWindow = 3;
+constexpr double kCreaseSnapDetour = 4.0;
+FeatureEdgeSet snapMarksToCreases(const FeatureEdgeSet& creases,
+    const std::vector<std::pair<size_t, size_t>>& marks,
+    const std::vector<Vector3>& vertices,
+    const std::vector<std::vector<size_t>>& triangles,
+    double reach, CreaseSnapStats* stats = nullptr);
+
 }
 
 #endif

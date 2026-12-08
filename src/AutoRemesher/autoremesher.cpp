@@ -42,6 +42,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <cstdio>
 #include <iostream>
 #include <limits>
 #include <map>
@@ -2278,11 +2279,18 @@ bool AutoRemesher::remeshIslands()
         FeatureEdgeSet set = context.featureEdges;
         if (!context.followMarks || context.markedEdges.empty())
             return set;
-        for (const auto& edge : context.markedEdges) {
-            set.edges.push_back(edge);
-            set.flags.push_back(FeatureEdgeSet::Hard);
-        }
-        set.normalize();
+        // RESEARCH: AR_SNAP_REACH (in quad widths) switches the crease snap on.
+        const char* reachEnv = std::getenv("AR_SNAP_REACH");
+        const double quadWidth = context.targetQuadCount > 0.0 && context.area > 0.0
+            ? std::sqrt(context.area / context.targetQuadCount) : 0.0;
+        const double reach = nullptr != reachEnv ? std::atof(reachEnv) * quadWidth : 0.0;
+        CreaseSnapStats snapStats;
+        set = snapMarksToCreases(context.featureEdges, context.markedEdges, context.vertices, context.triangles,
+            reach, &snapStats);
+        if (std::getenv("AR_FS_DEBUG"))
+            fprintf(stderr, "FSDBG8 snap reach=%g marks=%zu dropped=%zu hardened=%zu bridges=%zu unbridged=%zu\n",
+                reach, context.markedEdges.size(), snapStats.marksDropped, snapStats.creaseEdgesHardened,
+                snapStats.bridgeEdges, snapStats.unbridgedEnds);
         return set;
     };
 
@@ -2405,6 +2413,9 @@ bool AutoRemesher::remeshIslands()
         SurfaceTopology isotropicTopology;
         // T's sharp edges (FeatureEdgeSet).
         FeatureEdgeSet isotropicFeatureEdges;
+        // The island's sharp and hard edges in its input numbering, as
+        // resampleIsland handed them to the remesh (islandFeatureEdges).
+        FeatureEdgeSet inputFeatureEdges;
         bool parameterized = false;
         bool extracted = false;
         long long resampleUs = 0;
@@ -2432,9 +2443,9 @@ bool AutoRemesher::remeshIslands()
         return pinned;
     };
     // The island's sharp edges, numbered as the input.
-    const auto inputCreases = [&](const IslandContext& ctx) {
+    const auto inputCreases = [&](const IslandContext& ctx, const IslandRun& run) {
         FeatureEdgeSet creases;
-        const FeatureEdgeSet islandCreases = islandFeatureEdges(ctx);
+        const FeatureEdgeSet& islandCreases = run.inputFeatureEdges;
         for (const auto& edge : islandCreases.edges)
             creases.edges.emplace_back(ctx.inputVertices[edge.first], ctx.inputVertices[edge.second]);
         creases.flags = islandCreases.flags;
@@ -2452,6 +2463,22 @@ bool AutoRemesher::remeshIslands()
         const CreaseLengths inputCreases = creaseLengths(ctx.vertices, ctx.triangles, ctx.sharpEdgeDegrees);
         auto t0 = std::chrono::high_resolution_clock::now();
         run.isotropicFeatureEdges = islandFeatureEdges(ctx);
+        run.inputFeatureEdges = run.isotropicFeatureEdges;
+        if (const char* dumpDir = std::getenv("AR_SNAP_DUMP")) {
+            // RESEARCH: the island's hard edges as OBJ lines in the input's
+            // vertex numbering (a --guide-edges file of the borders followed).
+            if (ctx.followMarks && !ctx.markedEdges.empty()) {
+                FILE* f = fopen((std::string(dumpDir) + "/hard-" + std::to_string(islandIndex) + ".obj").c_str(), "w");
+                if (f) {
+                    for (size_t e = 0; e < run.inputFeatureEdges.edges.size(); ++e) {
+                        if (0 != (run.inputFeatureEdges.flags[e] & FeatureEdgeSet::Hard))
+                            fprintf(f, "l %zu %zu\n", ctx.inputVertices[run.inputFeatureEdges.edges[e].first] + 1,
+                                ctx.inputVertices[run.inputFeatureEdges.edges[e].second] + 1);
+                    }
+                    fclose(f);
+                }
+            }
+        }
         SharpEdgeStats sharpEdgeStats;
         resample(ctx.vertices, ctx.triangles, ctx.inputTopology, ctx.voxelSize, ctx.adaptivity,
             ctx.sharpEdgeDegrees, run.isotropicFeatureEdges, &sharpEdgeStats, ctx.smoothNormalDegrees, islandIndex, stats,
@@ -2627,7 +2654,7 @@ bool AutoRemesher::remeshIslands()
                     // The extractor leaves the output on T; this puts it on the
                     // island's own input faces (TODO 2.8).
                     const auto projectStart = std::chrono::high_resolution_clock::now();
-                    const FeatureEdgeSet creases = inputCreases(ctx);
+                    const FeatureEdgeSet creases = inputCreases(ctx, run);
                     SurfaceProjector projector(ctx.enveloped ? &ctx.envelopeVertices : &m_vertices,
                         ctx.enveloped ? &ctx.envelopeTriangles : &trianglesIslands[islandIndex], &creases);
                     const auto projection = projector.project(positions, quads);
@@ -3584,6 +3611,7 @@ bool AutoRemesher::remeshIslands()
                     run.decimatedTopology = islandRuns[i].decimatedTopology;
                     run.isotropicTopology = islandRuns[i].isotropicTopology;
                     run.isotropicFeatureEdges = islandRuns[i].isotropicFeatureEdges;
+                    run.inputFeatureEdges = islandRuns[i].inputFeatureEdges;
                     run.resampleUs = islandRuns[i].resampleUs;
                     parameterizeIsland(i, ctx, run);
                     std::vector<LostSample> runLost;
@@ -3935,7 +3963,7 @@ bool AutoRemesher::remeshIslands()
                     continue;
                 const auto fitStart = std::chrono::high_resolution_clock::now();
                 const std::vector<char> pinned = pinnedOnHardEdges(ctx, run, run.remeshedVertices);
-                const FeatureEdgeSet creases = inputCreases(ctx);
+                const FeatureEdgeSet creases = inputCreases(ctx, run);
                 const SurfaceProjector projector(&m_vertices, &trianglesIslands[i], &creases);
                 const auto fitted = projector.fit(&run.remeshedVertices, run.remeshedQuads, surfaceFitIterations, &pinned,
                     trianglesIslands.size() > 1 ? &wholeInput : nullptr);

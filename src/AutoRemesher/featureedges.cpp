@@ -20,6 +20,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
+#include <queue>
 #include <limits>
 #include <meshoptimizer.h>
 #include <samemath.h>
@@ -542,6 +544,353 @@ FeatureEdgeSet dropSmallClosedLoops(const FeatureEdgeSet& set, const std::vector
         result.flags.push_back(set.flags[e]);
     }
     return result;
+}
+
+
+namespace {
+
+    // Undirected edges as adjacency lists, each sorted.
+    std::vector<std::vector<size_t>> edgeAdjacency(const std::vector<std::pair<size_t, size_t>>& edges,
+        size_t vertexCount)
+    {
+        std::vector<std::vector<size_t>> adjacency(vertexCount);
+        for (const auto& edge : edges) {
+            adjacency[edge.first].push_back(edge.second);
+            adjacency[edge.second].push_back(edge.first);
+        }
+        for (auto& list : adjacency) {
+            std::sort(list.begin(), list.end());
+            list.erase(std::unique(list.begin(), list.end()), list.end());
+        }
+        return adjacency;
+    }
+
+    // The direction of edge a -> b over up to `window` more edges of its
+    // chain each way (through vertices on exactly two of the graph's edges):
+    // a staircase's single edges turn by up to 90 degrees, its run does not.
+    Vector3 chainDirection(size_t a, size_t b, const std::vector<std::vector<size_t>>& adjacency,
+        const std::vector<Vector3>& vertices, int window)
+    {
+        const auto walk = [&](size_t from, size_t at) {
+            for (int step = 0; step < window; ++step) {
+                const auto& next = adjacency[at];
+                if (2 != next.size())
+                    break;
+                const size_t following = next[0] == from ? next[1] : next[0];
+                from = at;
+                at = following;
+            }
+            return at;
+        };
+        return vertices[walk(a, b)] - vertices[walk(b, a)];
+    }
+
+    double pointSegmentDistance(const Vector3& p, const Vector3& a, const Vector3& b)
+    {
+        const Vector3 d = b - a;
+        const double length2 = d.lengthSquared();
+        double t = length2 > 0.0 ? Vector3::dotProduct(p - a, d) / length2 : 0.0;
+        t = std::max(0.0, std::min(1.0, t));
+        return (a + d * t - p).length();
+    }
+
+    // Edges binned by the cells their bounding boxes overlap.
+    class EdgeGrid {
+    public:
+        EdgeGrid(const std::vector<std::pair<size_t, size_t>>& edges, const std::vector<Vector3>& vertices,
+            double cell)
+            : m_cell(cell)
+        {
+            for (size_t i = 0; i < edges.size(); ++i) {
+                const Vector3& a = vertices[edges[i].first];
+                const Vector3& b = vertices[edges[i].second];
+                const int64_t x0 = coordinate(std::min(a.x(), b.x())), x1 = coordinate(std::max(a.x(), b.x()));
+                const int64_t y0 = coordinate(std::min(a.y(), b.y())), y1 = coordinate(std::max(a.y(), b.y()));
+                const int64_t z0 = coordinate(std::min(a.z(), b.z())), z1 = coordinate(std::max(a.z(), b.z()));
+                for (int64_t x = x0; x <= x1; ++x)
+                    for (int64_t y = y0; y <= y1; ++y)
+                        for (int64_t z = z0; z <= z1; ++z)
+                            m_cells[key(x, y, z)].push_back(i);
+            }
+        }
+        // Edges in the cells within one cell of p, each once, ascending.
+        std::vector<size_t> near(const Vector3& p) const
+        {
+            std::vector<size_t> found;
+            const int64_t cx = coordinate(p.x()), cy = coordinate(p.y()), cz = coordinate(p.z());
+            for (int64_t x = cx - 1; x <= cx + 1; ++x)
+                for (int64_t y = cy - 1; y <= cy + 1; ++y)
+                    for (int64_t z = cz - 1; z <= cz + 1; ++z) {
+                        const auto it = m_cells.find(key(x, y, z));
+                        if (it != m_cells.end())
+                            found.insert(found.end(), it->second.begin(), it->second.end());
+                    }
+            std::sort(found.begin(), found.end());
+            found.erase(std::unique(found.begin(), found.end()), found.end());
+            return found;
+        }
+
+    private:
+        double m_cell;
+        std::unordered_map<uint64_t, std::vector<size_t>> m_cells;
+        int64_t coordinate(double v) const { return (int64_t)std::floor(v / m_cell); }
+        static uint64_t key(int64_t x, int64_t y, int64_t z)
+        {
+            return ((uint64_t)(x & 0x1fffff) << 42) | ((uint64_t)(y & 0x1fffff) << 21) | (uint64_t)(z & 0x1fffff);
+        }
+    };
+
+}
+
+FeatureEdgeSet snapMarksToCreases(const FeatureEdgeSet& creases,
+    const std::vector<std::pair<size_t, size_t>>& marks,
+    const std::vector<Vector3>& vertices,
+    const std::vector<std::vector<size_t>>& triangles,
+    double reach, CreaseSnapStats* stats)
+{
+    const auto plain = [&]() {
+        FeatureEdgeSet set = creases;
+        for (const auto& edge : marks) {
+            set.edges.push_back(edge);
+            set.flags.push_back(FeatureEdgeSet::Hard);
+        }
+        set.normalize();
+        return set;
+    };
+    std::vector<std::pair<size_t, size_t>> soft;
+    for (size_t i = 0; i < creases.edges.size(); ++i) {
+        if (0 == (creases.flags[i] & FeatureEdgeSet::Hard))
+            soft.push_back(creases.edges[i]);
+    }
+    if (!(reach > 0.0) || marks.empty() || soft.empty())
+        return plain();
+    const double minCosine = 0.8660254037844386;
+    const auto markAdjacency = edgeAdjacency(marks, vertices.size());
+    const auto softAdjacency = edgeAdjacency(soft, vertices.size());
+    const auto parallel = [&](const Vector3& u, const Vector3& v) {
+        const double lengths = u.length() * v.length();
+        return lengths > 0.0 && std::fabs(Vector3::dotProduct(u, v)) >= minCosine * lengths;
+    };
+
+    // Marks within reach of a crease edge along them.
+    const EdgeGrid softGrid(soft, vertices, reach);
+    std::vector<char> near(marks.size(), 0);
+    for (size_t m = 0; m < marks.size(); ++m) {
+        const Vector3& a = vertices[marks[m].first];
+        const Vector3& b = vertices[marks[m].second];
+        const Vector3 middle = (a + b) * 0.5;
+        const Vector3 direction = chainDirection(marks[m].first, marks[m].second, markAdjacency, vertices,
+            kSnapDirectionWindow);
+        for (size_t s : softGrid.near(middle)) {
+            if (pointSegmentDistance(middle, vertices[soft[s].first], vertices[soft[s].second]) > reach)
+                continue;
+            if (!parallel(direction, chainDirection(soft[s].first, soft[s].second, softAdjacency, vertices,
+                    kSnapDirectionWindow)))
+                continue;
+            near[m] = 1;
+            break;
+        }
+    }
+    // Stretches (near marks joined at shared vertices) shorter than 2 * reach
+    // stay.
+    {
+        std::vector<size_t> parent(marks.size());
+        for (size_t i = 0; i < parent.size(); ++i)
+            parent[i] = i;
+        const std::function<size_t(size_t)> find = [&](size_t i) {
+            while (parent[i] != i)
+                i = parent[i] = parent[parent[i]];
+            return i;
+        };
+        std::vector<std::vector<size_t>> nearAt(vertices.size());
+        for (size_t m = 0; m < marks.size(); ++m) {
+            if (!near[m])
+                continue;
+            nearAt[marks[m].first].push_back(m);
+            nearAt[marks[m].second].push_back(m);
+        }
+        for (const auto& list : nearAt) {
+            for (size_t k = 1; k < list.size(); ++k) {
+                const size_t x = find(list[0]), y = find(list[k]);
+                if (x != y)
+                    parent[std::max(x, y)] = std::min(x, y);
+            }
+        }
+        std::vector<double> length(marks.size(), 0.0);
+        for (size_t m = 0; m < marks.size(); ++m) {
+            if (near[m])
+                length[find(m)] += (vertices[marks[m].second] - vertices[marks[m].first]).length();
+        }
+        for (size_t m = 0; m < marks.size(); ++m) {
+            if (near[m] && length[find(m)] < 2.0 * reach)
+                near[m] = 0;
+        }
+    }
+    std::vector<std::pair<size_t, size_t>> dropped;
+    for (size_t m = 0; m < marks.size(); ++m) {
+        if (near[m])
+            dropped.emplace_back(std::min(marks[m].first, marks[m].second), std::max(marks[m].first, marks[m].second));
+    }
+    std::sort(dropped.begin(), dropped.end());
+    dropped.erase(std::unique(dropped.begin(), dropped.end()), dropped.end());
+    if (dropped.empty())
+        return plain();
+
+    // Each piece of dropped marks (a path between vertices that are not on
+    // exactly two dropped marks, or a loop) is replaced by the cheapest path
+    // over the mesh's edges between its ends, a crease edge costing its
+    // length and any other kCreaseSnapDetour times its length, through
+    // vertices within 1.5 * reach of the piece's marks.  The path takes the
+    // crease where one runs along the piece, crosses to it at the ends and
+    // over any gap in it, and is one chain as the marks were.  A loop is
+    // cut in two halves at its lowest vertex and the one half way round.
+    const auto droppedAdjacency = edgeAdjacency(dropped, vertices.size());
+    const auto isSoft = [&](size_t a, size_t b) {
+        return std::binary_search(soft.begin(), soft.end(), std::make_pair(std::min(a, b), std::max(a, b)));
+    };
+    std::vector<std::pair<size_t, size_t>> meshEdges;
+    for (const auto& triangle : triangles) {
+        for (size_t k = 0; k < triangle.size(); ++k) {
+            const size_t a = triangle[k], b = triangle[(k + 1) % triangle.size()];
+            meshEdges.emplace_back(std::min(a, b), std::max(a, b));
+        }
+    }
+    const auto meshAdjacency = edgeAdjacency(meshEdges, vertices.size());
+    std::vector<double> cost(vertices.size(), std::numeric_limits<double>::infinity());
+    std::vector<size_t> previous(vertices.size(), SIZE_MAX);
+    std::vector<std::pair<size_t, size_t>> paths;
+    size_t unrouted = 0;
+    std::vector<std::pair<size_t, size_t>> keptPieces;
+    // Cheapest path from `from` to `to` near the piece's edges, or false.
+    const auto route = [&](size_t from, size_t to, const std::vector<std::pair<size_t, size_t>>& piece) {
+        const EdgeGrid corridor(piece, vertices, 1.5 * reach);
+        const auto inside = [&](size_t v) {
+            for (size_t e : corridor.near(vertices[v])) {
+                if (pointSegmentDistance(vertices[v], vertices[piece[e].first], vertices[piece[e].second]) <= 1.5 * reach)
+                    return true;
+            }
+            return false;
+        };
+        std::vector<size_t> touched = { from };
+        typedef std::pair<double, size_t> Entry;
+        std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
+        cost[from] = 0.0;
+        queue.push({ 0.0, from });
+        bool reached = false;
+        while (!queue.empty()) {
+            const Entry top = queue.top();
+            queue.pop();
+            if (top.first > cost[top.second])
+                continue;
+            if (top.second == to) {
+                reached = true;
+                break;
+            }
+            for (size_t next : meshAdjacency[top.second]) {
+                const double length = (vertices[next] - vertices[top.second]).length();
+                const double candidate = top.first + (isSoft(top.second, next) ? length : kCreaseSnapDetour * length);
+                if (!(candidate < cost[next]))
+                    continue;
+                if (std::isinf(cost[next])) {
+                    if (!inside(next))
+                        continue;
+                    touched.push_back(next);
+                }
+                cost[next] = candidate;
+                previous[next] = top.second;
+                queue.push({ candidate, next });
+            }
+        }
+        if (reached) {
+            for (size_t at = to; at != from; at = previous[at])
+                paths.emplace_back(std::min(at, previous[at]), std::max(at, previous[at]));
+        }
+        for (size_t t : touched) {
+            cost[t] = std::numeric_limits<double>::infinity();
+            previous[t] = SIZE_MAX;
+        }
+        return reached;
+    };
+    std::vector<char> walked(dropped.size(), 0);
+    const auto droppedIndex = [&](size_t a, size_t b) {
+        const auto key = std::make_pair(std::min(a, b), std::max(a, b));
+        return (size_t)(std::lower_bound(dropped.begin(), dropped.end(), key) - dropped.begin());
+    };
+    // Walks the piece from vertex `start` along dropped mark `first`.
+    const auto walkPiece = [&](size_t start, size_t next, std::vector<size_t>* chain) {
+        chain->assign({ start, next });
+        walked[droppedIndex(start, next)] = 1;
+        while (2 == droppedAdjacency[chain->back()].size() && chain->back() != start) {
+            const auto& around = droppedAdjacency[chain->back()];
+            const size_t following = around[0] == (*chain)[chain->size() - 2] ? around[1] : around[0];
+            const size_t e = droppedIndex(chain->back(), following);
+            if (walked[e])
+                break;
+            walked[e] = 1;
+            chain->push_back(following);
+        }
+    };
+    std::function<void(const std::vector<size_t>&)> routeChain = [&](const std::vector<size_t>& chain) {
+        if (chain.size() > 2 && chain.front() == chain.back()) {
+            const size_t half = chain.size() / 2;
+            routeChain(std::vector<size_t>(chain.begin(), chain.begin() + half + 1));
+            routeChain(std::vector<size_t>(chain.begin() + half, chain.end()));
+            return;
+        }
+        std::vector<std::pair<size_t, size_t>> piece;
+        for (size_t k = 0; k + 1 < chain.size(); ++k)
+            piece.emplace_back(chain[k], chain[k + 1]);
+        if (!route(chain.front(), chain.back(), piece)) {
+            ++unrouted;
+            keptPieces.insert(keptPieces.end(), piece.begin(), piece.end());
+        }
+    };
+    for (size_t v = 0; v < vertices.size(); ++v) {
+        if (droppedAdjacency[v].empty() || 2 == droppedAdjacency[v].size())
+            continue;
+        for (size_t next : droppedAdjacency[v]) {
+            if (walked[droppedIndex(v, next)])
+                continue;
+            std::vector<size_t> chain;
+            walkPiece(v, next, &chain);
+            routeChain(chain);
+        }
+    }
+    for (size_t e = 0; e < dropped.size(); ++e) {
+        if (walked[e])
+            continue;
+        // A loop: from its lowest vertex (dropped is sorted) half way round
+        // and on back to it.
+        std::vector<size_t> loop;
+        walkPiece(dropped[e].first, dropped[e].second, &loop);
+        routeChain(loop);
+    }
+
+    FeatureEdgeSet set = creases;
+    for (size_t m = 0; m < marks.size(); ++m) {
+        if (near[m])
+            continue;
+        set.edges.push_back(marks[m]);
+        set.flags.push_back(FeatureEdgeSet::Hard);
+    }
+    for (const auto& edge : keptPieces) {
+        set.edges.push_back(edge);
+        set.flags.push_back(FeatureEdgeSet::Hard);
+    }
+    size_t onCrease = 0;
+    for (const auto& edge : paths) {
+        onCrease += isSoft(edge.first, edge.second) ? 1 : 0;
+        set.edges.push_back(edge);
+        set.flags.push_back(FeatureEdgeSet::Hard);
+    }
+    set.normalize();
+    if (nullptr != stats) {
+        stats->marksDropped = dropped.size() - keptPieces.size();
+        stats->creaseEdgesHardened = onCrease;
+        stats->bridgeEdges = paths.size() - onCrease;
+        stats->unbridgedEnds = unrouted;
+    }
+    return set;
 }
 
 }
