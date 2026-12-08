@@ -5590,6 +5590,11 @@ size_t QuadExtractor::foldedOrTwistedFaceCount(const std::vector<Vector3>& posit
     return AutoRemesher::foldedOrTwistedFaceCount(positions, polygons);
 }
 
+bool QuadExtractor::isFoldedOrTwisted(const std::vector<Vector3>& positions, const std::vector<size_t>& face)
+{
+    return AutoRemesher::isFoldedOrTwistedFace(positions, face, true);
+}
+
 size_t QuadExtractor::foldedFaceCount(const std::vector<Vector3>& positions,
     const std::vector<std::vector<size_t>>& polygons)
 {

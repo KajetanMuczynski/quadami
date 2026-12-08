@@ -86,6 +86,11 @@ const char* const usage = "Usage: autoremesher-cli -i input.obj -o output.obj [o
                           "                              how the extracted quads are smoothed: tangential\n"
                           "                              slides them along the surface and keeps ridges\n"
                           "                              and creases (default laplacian)\n"
+                          "  --surface-fit on|off        move the vertices along their normals so the\n"
+                          "                              quads fit the input instead of passing through\n"
+                          "                              it (nearer the input over curves and creases;\n"
+                          "                              vertices end up to half a quad edge off the\n"
+                          "                              input; same faces; default off)\n"
                           "  --plan-output <file>        also plan the run as --plan-only does, once\n"
                           "                              every part is decimated, and write the plan\n"
                           "                              there (same format) before going on; the\n"
@@ -379,6 +384,12 @@ int parseArguments(const std::vector<std::string>& arguments, Options* options)
                 return 1;
             }
             parameters.raiseIslands = "on" == value;
+        } else if ("--surface-fit" == name) {
+            if ("on" != value && "off" != value) {
+                std::fprintf(stderr, "Error: --surface-fit must be on or off, not %s\n", value.c_str());
+                return 1;
+            }
+            parameters.surfaceFit = "on" == value;
         } else if ("--flatten-spikes" == name) {
             if ("on" != value && "off" != value) {
                 std::fprintf(stderr, "Error: --flatten-spikes must be on or off, not %s\n", value.c_str());

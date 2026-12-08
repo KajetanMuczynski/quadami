@@ -241,6 +241,13 @@ class RemeshSettings(bpy.types.PropertyGroup):
         ),
         default="laplacian",
         description="How the quads are evened out after they are found")
+    surface_fit: BoolProperty(
+        name="Fit Surface",
+        default=False,
+        description="Moves each vertex a little in or out so the quads follow the original's curves and "
+                    "sharp edges more closely (about a third nearer where they are farthest). The vertices "
+                    "then no longer lie exactly on the original, up to half a quad off it. Same quads "
+                    "either way (experimental)")
 
     # Not a CLI parameter: which marks go to the remesher as marked edges
     # (`l` lines of the input OBJ, RemeshRequest::featureEdges).
@@ -336,7 +343,10 @@ class RemeshSettings(bpy.types.PropertyGroup):
 # How the panel shows the parameters: the main ones, then a collapsed
 # "Advanced" section. Every parameter appears exactly once (blender_smoke.py).
 MAIN_PARAMETERS = ("target_quads", "adaptivity", "sharp_edge_degrees")
-ADVANCED_PARAMETERS = ("resolution", "anisotropy", "edge_scaling", "smooth_normal_degrees", "quad_smoothing")
+ADVANCED_PARAMETERS = ("resolution", "anisotropy", "edge_scaling", "smooth_normal_degrees", "quad_smoothing",
+                       "surface_fit")
+# Shown under Fit Surface while it is ticked.
+SURFACE_FIT_NOTE = "Vertices will no longer lie exactly on the original: up to half a quad off it."
 KEEP_OPTIONS = ("keep_attributes", "keep_uvs")
 
 
@@ -1506,6 +1516,8 @@ class VIEW3D_PT_remesh_quads(bpy.types.Panel):
             body.enabled = _job is None
             for name in ADVANCED_PARAMETERS:
                 body.prop(settings, name)
+                if "surface_fit" == name and settings.surface_fit:
+                    _wrapped(body.column(align=True), SURFACE_FIT_NOTE, "INFO", _text_room(context))
         header, body = layout.panel(ID + "_keep", default_closed=True)
         header.label(text="Keep from Original")
         if body is not None:

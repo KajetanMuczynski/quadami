@@ -1191,6 +1191,18 @@ class CliTest(unittest.TestCase):
         self.assertEqual(outcome.status, "ok", outcome.message + "\n" + outcome.log)
         self.assertEqual(outcome.report["parameters"]["quad_smoothing"], "tangential")
 
+    def test_surface_fit_flag(self):
+        plain = worker.remesh(EXECUTABLE, self.positions.astype(np.float32), self.triangles, {"target_quads": 500})
+        fitted = worker.remesh(EXECUTABLE, self.positions.astype(np.float32), self.triangles,
+                               {"target_quads": 500, "surface_fit": True})
+        self.assertEqual(fitted.status, "ok", fitted.message + "\n" + fitted.log)
+        self.assertIs(fitted.report["parameters"]["surface_fit"], True)
+        self.assertIs(plain.report["parameters"]["surface_fit"], False)
+        # The same quads, other positions.
+        np.testing.assert_array_equal(fitted.face_sizes, plain.face_sizes)
+        np.testing.assert_array_equal(fitted.face_indices, plain.face_indices)
+        self.assertFalse(np.array_equal(fitted.positions, plain.positions))
+
     def test_marked_edges(self):
         # The equator of uv_sphere() (64 rings, 128 segments): ring 32.
         segments = 128
