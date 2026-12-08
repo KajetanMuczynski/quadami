@@ -62,3 +62,12 @@ itself is confirmed by intervention: switched off, 5 of the 6 `closed` fixtures 
 ## What I did not re-check
 - Whole sets, replicates, the blade. The `ci/output_gate.py` meshes with the switch unset (fixtures only; the
   unset path only adds a null pointer argument). The angle and face count of the blade's acute sectors.
+
+## Addendum, same day: the blade (run by this worker at the coordinator's request)
+- The blade's exact input (hash equal to the pack's runs) was run with the pack's flags, 24 runs per arm; with the
+  switch unset the traced records equal the pack's, 24 of 24. Numbers are private (project files
+  `private/acute-filter/`, never in the repo).
+- Verdict: **arm Q fails on the blade too**, by line L2. Unlike the fixtures, the blade's acute corners are almost all
+  turnable, and Q passes L1 there, but turned sectors leave the continuous map with miswound and short cones [M],
+  so the T-mesh is not traced on most runs. Why the map does not realise the moved cone is [I], not checked by a
+  second route.
