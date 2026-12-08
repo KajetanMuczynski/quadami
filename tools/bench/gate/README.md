@@ -3,7 +3,7 @@
 One command that runs every line and every reviewer's checker of parts C and D, and compares what they print with
 a committed list of expected results:
 
-    python3 tools/bench/research_gate.py                 # fast: the 12 fixtures here, about 100 s
+    python3 tools/bench/research_gate.py                 # fast: the 12 fixtures here, 4 to 6 minutes
     python3 tools/bench/research_gate.py --update        # write the expected results after a change that is meant
     python3 tools/bench/research_gate.py --run RUN_DIR SET --manifest FILE [--update]    # a whole run folder
 

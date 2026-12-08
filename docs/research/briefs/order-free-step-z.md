@@ -1,6 +1,7 @@
 # Brief: a step Z that does not depend on the order of its strips (design and proof first)
 
-Track `order-free-z`. Owner: one session only; this track is the only one that edits `tools/bench/tmesh_zero.py`.
+Track `order-free-z`. Owner: Kajetan, in his own chat outside this project; no thread here works on it unless he says so. This
+track is the only one that edits `tools/bench/tmesh_zero.py`.
 
 ## The problem, measured
 Step Z hands the triangles of each zero strip to a neighbour, one strip at a time, and must read each strip's
