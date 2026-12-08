@@ -25,6 +25,8 @@
 #include <AutoRemesher/QuadExtractor>
 #include <AutoRemesher/SurfaceProjector>
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <array>
 #include <axisalignedboundingbox.h>
 #include <axisalignedboundingboxtree.h>
@@ -2377,7 +2379,7 @@ void QuadExtractor::smoothAndProject(size_t iterations,
     if (averageEdgeLength <= 0.0)
         return;
 
-    auto projectToTargetMesh = [&](const Vector3& position, Vector3* projected) {
+    auto projectToTargetMesh = [&](const Vector3& position, Vector3* projected, size_t* hitTriangle = nullptr) {
         // One list per thread, reused across queries
         static thread_local std::vector<size_t> candidates;
         for (double radius = averageEdgeLength; radius <= averageEdgeLength * 8.0; radius *= 2.0) {
@@ -2397,6 +2399,8 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                 if (distance2 < minDistance2) {
                     minDistance2 = distance2;
                     *projected = candidate;
+                    if (nullptr != hitTriangle)
+                        *hitTriangle = triangleIndex;
                 }
             }
             if (minDistance2 < std::numeric_limits<double>::max())
@@ -2534,10 +2538,22 @@ void QuadExtractor::smoothAndProject(size_t iterations,
     // (the sum of its faces' area vectors at the start of the round), so a
     // vertex slides over the surface instead of cutting the corner of a ridge
     // or crease, which the projection onto T only partly brings back.
+    // PROBE (adaptive smoothing, 2026-12-08, not for merge): AR_PROBE_ADAPT=1 uses the
+    // Laplacian step unless its projection lands on a face of T turned away from the
+    // vertex normal (dot < AR_PROBE_ADAPT_COS, default 0): the step crossed a thin part
+    // or a gap and snapped to the other side. Such a vertex takes the tangential step
+    // from then on. AR_PROBE_ADAPT=2 also switches its quad neighbours after each round.
+    const char* adaptEnv = getenv("AR_PROBE_ADAPT");
+    const int adaptMode = (!m_tangentialSmoothing && adaptEnv) ? atoi(adaptEnv) : 0;
+    const char* adaptCosEnv = getenv("AR_PROBE_ADAPT_COS");
+    const double adaptCos = adaptCosEnv ? atof(adaptCosEnv) : 0.0;
+    const bool needNormals = m_tangentialSmoothing || adaptMode > 0;
+    std::vector<char> useTangential(adaptMode > 0 ? vertexCount : 0, 0);
+    std::vector<Vector3> tangentialCandidates(adaptMode > 0 ? vertexCount : 0);
     std::vector<std::vector<size_t>> vertexPolygons;
     std::vector<Vector3> unitNormals;
     std::vector<size_t> movingFaces;
-    if (m_tangentialSmoothing) {
+    if (needNormals) {
         vertexPolygons.resize(vertexCount);
         std::vector<char> faceTouched(m_remeshedPolygons.size(), 0);
         for (size_t f = 0; f < m_remeshedPolygons.size(); ++f) {
@@ -2563,10 +2579,10 @@ void QuadExtractor::smoothAndProject(size_t iterations,
         }
         return normal;
     };
-    std::vector<Vector3> faceNormals(m_tangentialSmoothing ? m_remeshedPolygons.size() : 0);
+    std::vector<Vector3> faceNormals(needNormals ? m_remeshedPolygons.size() : 0);
     for (size_t iteration = 0; iteration < iterations; ++iteration) {
         std::vector<Vector3> smoothedVertices(m_remeshedVertices);
-        if (m_tangentialSmoothing) {
+        if (needNormals) {
             for (const auto f : movingFaces)
                 faceNormals[f] = faceNormal(m_remeshedPolygons[f]);
             for (const auto i : moving) {
@@ -2597,6 +2613,11 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                         smoothedVertices[i] = m_remeshedVertices[i] + step;
                     } else {
                         smoothedVertices[i] = m_remeshedVertices[i] + smoothFactor * (center - m_remeshedVertices[i]);
+                        if (adaptMode > 0) {
+                            Vector3 step = smoothFactor * (center - m_remeshedVertices[i]);
+                            step = step - Vector3::dotProduct(step, unitNormals[i]) * unitNormals[i];
+                            tangentialCandidates[i] = m_remeshedVertices[i] + step;
+                        }
                     }
                 }
             });
@@ -2612,10 +2633,46 @@ void QuadExtractor::smoothAndProject(size_t iterations,
                             smoothedVertices[i] = m_remeshedVertices[i];
                         continue;
                     }
+                    if (adaptMode > 0) {
+                        size_t hit = 0;
+                        bool switchNow = useTangential[i];
+                        if (!switchNow && projectToTargetMesh(smoothedVertices[i], &projected, &hit)) {
+                            const auto& t = (*m_triangles)[hit];
+                            const Vector3 n = Vector3::crossProduct((*m_vertices)[t[1]] - (*m_vertices)[t[0]],
+                                (*m_vertices)[t[2]] - (*m_vertices)[t[0]])
+                                                  .normalized();
+                            if (Vector3::dotProduct(n, unitNormals[i]) < adaptCos)
+                                switchNow = true;
+                            else {
+                                smoothedVertices[i] = projected;
+                                continue;
+                            }
+                        }
+                        if (switchNow) {
+                            useTangential[i] = 1;
+                            smoothedVertices[i] = tangentialCandidates[i];
+                        }
+                    }
                     if (projectToTargetMesh(smoothedVertices[i], &projected))
                         smoothedVertices[i] = projected;
                 }
             });
+        if (2 == adaptMode) {
+            std::vector<char> grown(useTangential);
+            for (const auto i : moving) {
+                if (!useTangential[i])
+                    continue;
+                for (const auto& neighbor : neighbors[i])
+                    grown[neighbor] = 1;
+            }
+            useTangential = std::move(grown);
+        }
+        if (adaptMode > 0 && getenv("AR_PROBE_ADAPT_LOG")) {
+            size_t count = 0;
+            for (const auto i : moving)
+                count += useTangential[i] ? 1 : 0;
+            fprintf(stderr, "AR_PROBE_ADAPT round %zu: %zu of %zu tangential\n", iteration, count, moving.size());
+        }
         m_remeshedVertices = std::move(smoothedVertices);
     }
 }
