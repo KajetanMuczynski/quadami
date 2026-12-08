@@ -76,6 +76,51 @@ the sense of the evidence rule where marked: one script, no replicate of the pip
   T-mesh and the whole numbers, not of any map, and has nothing to do with folded triangles or quads. From
   now on: "double crossing".
 
+### 0b. Is the stuck state a departure from the papers? Tested (2026-12-08, lane P)
+Read for this, in full as text, no figure seen as an image: Brueckler, Campen 2023 (the PDF Kajetan attached,
+24 pages) and Lyon 2019 again (14 pages). Not held: Brueckler, Bommes, Campen 2022 (QGP3D), where their
+separation test is.
+What the papers say [R]: Brueckler and Campen do not say that collapsing arcs first gets stuck; they say it
+makes special shapes that need more operators, and put cells before arcs "if they are executable" (section
+6.2). They allow a cell to be glued to itself throughout (sections 3.1, 3.2). They state, without proof,
+that the resulting connectivity is fixed by the numbers and that order changes only the geometry (6.2.1),
+and that every zero element is collapsed if the numbers are valid, by reference to QGP3D (6.2). Lyon's
+operator 3 lays one side of a simple zero patch onto the other and asks nothing about self-contact.
+What the stuck state is [M] (`stuck_state.py`, and the border printed once): on the one real solve that
+depends on order, all 25 stuck runs of 60 stop at strip 54, which is 4 units long with the line P0 P1 P0 P2
+P3 in the layout: a hairpin, its first two units on one layout edge. Strips 33 and 34 lie inside the bend.
+Once both have been handed to 54, the inner side of 54 is T-mesh edge 96 walked from P0 to P1 and back, P0
+and P1 both critical nodes. In the papers' terms that is a zero patch glued to itself along a side, a legal
+state. Step Z cannot read it: N4 wants an end to be one passage of the border, a side may not pass a vertex
+twice, heights are stored per vertex (`side.ht`), and a run of one T-mesh edge is read as going one way.
+Interventions [M] (`read_by_distance.py`; receiver first off, one order each; ended runs judged by Z1, Z2,
+Z4 with the code of `tmesh_runs.py`):
+
+| Arm | Real solve, 60 orders: stuck / end with the lines holding | 16 draws with a double crossing, 7 orders: "ends are not two points" / end with the lines holding |
+|---|---|---|
+| today's reading | 25 / 35 | 45 / 46 |
+| ends chosen by distance along the sides | 25 / 35 | 39 / 52 |
+| and a side may pass a vertex twice | 19 / 41 | 24 / 57, with two new stuck reasons (10 runs) |
+| order only: strips crossed twice by one fibre first | 0 / 60 | 7 / 84 |
+
+(In every arm 14 of the 112 draw runs are the two draws with a cone at distance zero from a marked line,
+and 7 are one draw stuck on "a wall of length zero on its border that is not held".)
+What this shows:
+- The author's first hypothesis of the day (only the choice of the end is ambiguous) is false: 0 of 25.
+- The order dependence on the real solve is caused by reading a hairpin strip after the strips inside its
+  bend were collapsed into it: with that strip first, 60 of 60 end and hold the lines. [M], second route
+  on other numbers: 45 to 7 of 112.
+- An order rule is not a guarantee: on the draws, 2 of the 14 double-crossing draws that are not excluded
+  by the cone-to-line case stay stuck in every order. Whether those two pass the full separation test (S2,
+  S3 of `order-free-z-for-other-tracks.md`) is not known.
+- The root is the reading, not the order: both papers work with cells glued to themselves, step Z's data
+  structure cannot hold one. Letting a side pass a vertex twice without changing that structure is not a
+  fix (new stuck reasons appear).
+What would falsify this: a stuck run on the real solve with strip 54 first; a draw where the twice-crossed
+strip is first and the lines fail; the border of strip 54 at the stuck moment turning out not to be a disc's.
+Not re-checked: the two remaining draws; the 646 real solves under the order arm (only one has a double
+crossing, so only it can change); whether the cells of the 60 ended runs are the same as with index order.
+
 What follows from it [I, not tested]: today's step Z is Lyon 2019's section 6 in outline. If its stuck states
 are places where our code departs from "apply the three operators until none applies", the cheaper route is
 to find that departure and lean on Lyon's proposition, not on a new construction and a new proof. To be

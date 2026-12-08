@@ -1,0 +1,32 @@
+     16               strips crossed twice by one fibre: 1
+      9  and touching a node at the top height inside a strip's side
+     24  and touching a strip whose ends are not two points
+      7  and touching a strip with a wall of length zero on its border that is not held
+     14  and touching a zero stretch between two nodes that cannot move
+     57  and touching ends, Z1 Z2 Z4 hold
+      1  and touching no path after refinement
+     21  and touching runs in which the new reading was used
+     19  and touching still stuck there: passages low, high, pairs that read: (1, 2, 0)
+      5  and touching still stuck there: passages low, high, pairs that read: (2, 1, 0)
+     39  by distance  a strip whose ends are not two points
+      7  by distance  a strip with a wall of length zero on its border that is not held
+     14  by distance  a zero stretch between two nodes that cannot move
+     52  by distance  ends, Z1 Z2 Z4 hold
+      6  by distance  runs in which the new reading was used
+     28  by distance  still stuck there: passages low, high, pairs that read: (1, 2, 0)
+     10  by distance  still stuck there: passages low, high, pairs that read: (2, 1, 0)
+      1  by distance  still stuck there: passages low, high, pairs that read: (3, 1, 0)
+     45  plain        a strip whose ends are not two points
+      7  plain        a strip with a wall of length zero on its border that is not held
+     14  plain        a zero stretch between two nodes that cannot move
+     46  plain        ends, Z1 Z2 Z4 hold
+      7  twice first  a strip whose ends are not two points
+      7  twice first  a strip with a wall of length zero on its border that is not held
+     14  twice first  a zero stretch between two nodes that cannot move
+     84  twice first  ends, Z1 Z2 Z4 hold
+
+real	10m55.206s
+user	10m45.880s
+sys	0m2.122s
+
+[exited with code 0]
