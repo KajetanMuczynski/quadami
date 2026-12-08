@@ -112,3 +112,17 @@ arms `none` and `newton` from the same maps.
    c. **placement**: otherwise. The surface under the quad turns less than a quarter turn, yet the corners fold; this
       is what a better map (O or a later version) could change.
    And for every folded quad: does a corner sit at a node, on a wall, or only inside (as `tmesh_foldplace.py`).
+
+## What blocks the 4 folds the guarded relaxation leaves (rule written 2026-12-08 before it is run; read-only)
+Script `tools/bench/tmesh_foldblock.py`, fixtures, without O, the relaxation of `exp/quad-relax-guard` at `e4ff8ea4`
+imported from a checkout of that branch (`--relax-dir`), on the same V, Q, surface and held set as its `solve_one`.
+For each quad folded after the guarded relaxation, four probes, each from the extractor's places:
+- **P1 sweeps**: the guarded relaxation with 1000 sweeps instead of 50. Unfolded -> "the sweep cap".
+- **P2 held**: the guarded relaxation with the held corners of the folded quads (and only those) set free. This
+  breaks marked lines, so it is an upper bound: unfolded -> "a held vertex blocks it" (a line node could at best
+  slide; a line corner may not move at all; the probe does not separate them, the node kind is reported).
+- **P3 cone**: is a corner of the quad a cone (as `tmesh_foldoptions.py`)? Reported, no probe.
+- **P4 size**: the quad after P1 split into 2 x 2 (edge midpoints and the mean of the corners, each put on the surface
+  at its nearest point); none of the four parts folded -> "a smaller size here unfolds it" (an emulation, not a
+  re-run of the numbers).
+A quad's blocker is listed by every probe that unfolds it; none -> "unexplained".
