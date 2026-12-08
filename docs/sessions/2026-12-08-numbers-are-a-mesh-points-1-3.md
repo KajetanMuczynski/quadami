@@ -78,11 +78,11 @@ different edges.
   quads may share two consecutive edges (a valence-2 vertex, held by all three). Two quads sharing two opposite
   edges always makes a length-2 path, so that is not fine.
 - Which closed paths can be that short: on the fixtures only u5's, which does not cut the surface (a tube one
-  edge round). [I, Gauss-Bonnet on the quad complex] A path that does cut it bounds a disc. A length-1 path needs
-  at least two quarters of positive cone inside (one valence-2 or two valence-3 cones), and a length-2 path needs
-  at least two (two valence-3 cones). Nothing in Campen 2015's separation forbids either: cones one unit apart are
-  separated. Short cycles round a pair of close cones on a sphere are therefore possible in principle. None is on
-  the fixtures, and the whole sets are not here.
+  edge round). Correction after the fresh review (`exp/review-mesh-condition` 58e873dd): in a quad complex a
+  closed path that cuts the surface has even length, so a length-1 path never cuts. My earlier claim that one
+  needs two quarters of cone inside was wrong, though it changed nothing. [I, Gauss-Bonnet] A length-2 path that
+  cuts bounds a disc that needs positive cones inside. Campen 2015's separation does not forbid that. None is on
+  the fixtures.
 - Borders (input from the order-free-z review, 2026-12-08): Lyon 2019 section 5.2 asks that critical entities be
   separated from the border, that border parts be separated from each other, and that no border loop collapses to
   a point. It gets this in the aligned case because QGP makes every border corner critical. [M] In our dump,
@@ -116,9 +116,12 @@ non-manifold, degenerate. I then read the hits and the sections named below.
   parallelogram one unit wide counts, so it says nothing on simplicity. Myles 2014 itself (section 7.2): a zero
   path is not collapsed if the collapse "results in an extended valence 2 vertex" or "a zero loop is present".
   That is a rule on the partition's zero edges, not on the grid's short cycles.
+- Eppstein 2008 (missed by my search, found by the review; section 2 read afterwards in the PDF text): a quad
+  mesh is defined with a simple graph, and two quads may share at most one edge or one vertex. **The condition
+  is known.**
 - Heistermann 2023: the only hits ("self-loops", "multiple distinct edges") are about its flow network, not the mesh.
 - Lyon 2019: section 5.2 read for the border condition above.
-[I] None of the held papers states the simple-graph condition. Coudert-Osmont 2024 is not held and was not read.
+[I, corrected] Eppstein 2008 section 2 states it (see above); my claim that no held paper does was wrong. Coudert-Osmont 2024 is not held and was not read.
 
 ## What would falsify this
 - A solve where the two builders disagree on any of the four counts. Run both on the whole sets:
