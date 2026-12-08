@@ -5,7 +5,10 @@
 separation-checks, docs/research/tracks/separation-checks.md). Read-only: reads the dump, changes nothing.
 
     separation_check.py RUN_DIR SET [--only NAME] [--runs]
-    separation_check.py --controls          lines separation-checks-1 and -2 (synthetic dumps)
+    separation_check.py --controls          lines separation-checks-1, -2 and -5 (synthetic dumps)
+
+SEP2 is SEP on the numbers times two (Brueckler & Campen 2026, 4.1.2: a stretch of length 1 has no lattice point
+inside it, so two such stretches of one ring laid onto each other are invisible to SEP).
 
 Written from Brueckler, Bommes, Campen 2022 (QGP3D) section 5.3 (conditions i to iii) and Brueckler & Campen
 2023 appendices A.1 and B, transcribed to the 2D T-mesh. No code of QGP3D is used.
@@ -40,9 +43,11 @@ class Union:
             self.up[ra] = rb
 
 
-def study(dump):
+def study(dump, scale=1):
+    """scale 2 gives SEP2 (Brueckler & Campen 2026, 4.1.2): every number doubled, so every non-zero edge has a
+    lattice point inside it."""
     edges, cells = dump["edges"], dump["cells"]
-    x = [int(e[6]) for e in edges]
+    x = [scale * int(e[6]) for e in edges]
     critical_node = {int(n) for n, v in dump["nodes"].items() if v[0]}
     out = collections.Counter()
 
@@ -235,8 +240,11 @@ OTHER_KEYS = ("COLL rings or rooted loops of length zero", "EMPTY parts with no 
               "cells with unequal opposite sides")
 
 
+SEP2_KEYS = tuple("SEP2" + k[3:] for k in SEP_KEYS)
+
+
 def flags(out):
-    return {k: out[k] for k in SEP_KEYS + PINCH_KEYS + OTHER_KEYS if out.get(k)}
+    return {k: out[k] for k in SEP_KEYS + SEP2_KEYS + PINCH_KEYS + OTHER_KEYS if out.get(k)}
 
 
 # Synthetic dumps for the controls. Edge: [node0, node1, ideal, critical, line, stage one, x].
@@ -254,12 +262,14 @@ def pinch_dump(neck):
     return {"nodes": {str(n): [0, 4, 0, []] for n in range(10)}, "edges": edges, "cells": cells, "arcs": []}
 
 
-def ring_dump(gap):
+def ring_dump(gap, rows=2):
     """A torus of 4 x 4 cells (rows and columns wrap), column widths 1, gap, 1, 1, row heights 1. One marked ring
-    with no critical node runs round the two cells of column 1 in rows 1 and 2: up column line 1, along row
-    line 3, down column line 2, back along row line 1. With gap = 0 the ring's two vertical stretches are laid
-    onto each other at the middle (row line 2) by a zero edge that is not on the ring: the ring touches itself
-    away from itself. The torus has no border, so only the marked ring is a line."""
+    with no critical node runs round the `rows` cells of column 1 from row 1: up column line 1, along the row line
+    above, down column line 2, back along row line 1. With gap = 0 and rows = 2 the ring's two vertical stretches
+    are laid onto each other at the middle (row line 2) by a zero edge that is not on the ring: the ring touches
+    itself away from itself. With rows = 1 the two stretches have length 1 and their ends are joined along the ring
+    by its zero edges: Brueckler & Campen 2026's inset (4.1.2), seen only on doubled numbers. The torus has no
+    border, so only the marked ring is a line."""
     R, C, widths = 4, 4, [1, gap, 1, 1]
     nid = lambda r, c: (r % R) * C + (c % C)  # noqa: E731
     edges, H, V = [], {}, {}
@@ -269,8 +279,8 @@ def ring_dump(gap):
         return len(edges) - 1
     for r in range(R):
         for c in range(C):
-            H[(r, c)] = add(nid(r, c), nid(r, c + 1), widths[c], 1 if c == 1 and r in (1, 3) else 0)
-            V[(r, c)] = add(nid(r, c), nid(r + 1, c), 1, 1 if c in (1, 2) and r in (1, 2) else 0)
+            H[(r, c)] = add(nid(r, c), nid(r, c + 1), widths[c], 1 if c == 1 and r in (1, 1 + rows) else 0)
+            V[(r, c)] = add(nid(r, c), nid(r + 1, c), 1, 1 if c in (1, 2) and 1 <= r <= rows else 0)
     cells = []
     for r in range(R):
         for c in range(C):
@@ -293,6 +303,16 @@ def controls():
         good = hit if want else clean
         ok &= good
         print(f"{name}: {'flagged' if hit else 'not flagged'}; {f or 'nothing'} -> {'as required' if good else 'FAILS'}")
+    for name, dump, want in (("two-stretch ring (BC26 inset), joins 0", ring_dump(0, rows=1), True),
+                             ("two-stretch ring (BC26 inset), joins 1", ring_dump(1, rows=1), False)):
+        one, _ = study(dump)
+        two, _ = study(dump, scale=2)
+        if want:
+            good = two["SEP classes S3s"] > 0 and not any(one[k] for k in SEP_KEYS)
+        else:
+            good = not any(one[k] for k in SEP_KEYS) and not any(two[k] for k in SEP_KEYS)
+        ok &= good
+        print(f"{name}: SEP {flags(one) or 'nothing'}, SEP2 {flags(two) or 'nothing'} -> {'as required' if good else 'FAILS'}")
     print("controls", "hold" if ok else "FAIL")
     return ok
 
@@ -307,7 +327,12 @@ def main(argv):
     for name, index, record in E.records(argv[1], argv[2]):
         if not record.get("tq_dump") or (only and not any(o in name for o in only)):
             continue
-        out, flagged = study(json.loads(record["tq_dump"]))
+        dump = json.loads(record["tq_dump"])
+        out, flagged = study(dump)
+        two, _ = study(dump, scale=2)
+        for k in SEP_KEYS:
+            if two.get(k):
+                out["SEP2" + k[3:]] = two[k]
         solves += 1
         f = flags(out)
         total.update(f)
@@ -315,6 +340,7 @@ def main(argv):
         sep = any(out[k] for k in SEP_KEYS)
         pinch = any(out[k] for k in PINCH_KEYS)
         solves_with["any SEP"] += sep
+        solves_with["any SEP2"] += any(out.get(k) for k in SEP2_KEYS)
         solves_with["any PINCH"] += pinch
         if "--runs" in argv or f:
             print(f"{name}#{index}: {f or 'separated, no pinch'} (entities {out['entities']}, rings {out['rings (no end)']}, "

@@ -42,6 +42,21 @@ border) [M]. Twelve solves cannot say whether a flag predicts a failure; that is
 coordinator's whole-set count (S3 on 11 `closed` and 8 blade solves by `numbers_mesh.py`, Z1 failing on 1)
 already says S3 is not by itself a cause of a Z1 failure.
 
+## Addition: SEP2, doubled numbers (Brückler & Campen 2026, 4.1.2), same day
+Asked by the coordinator after the results above; plan text `3dbe78b` before the code. Read: BC26 section 4.1.2
+(pdftotext of the project-files PDF, the paragraphs "Searching the integer-grid graph" and "Non-simple
+features"; the inset not seen as an image) [R]. On a ring, two stretches of length 1 whose ends are already joined
+along the ring by zero edges can be laid onto each other with no lattice point inside them; SEP misses it. SEP2
+runs SEP on the numbers times two.
+
+| Line | Result |
+|---|---|
+| separation-checks-5, the paper's inset as a dump | holds [M]: joins of length 0 give SEP nothing, SEP2 S3s 1 (the blind spot was real in SEP); joins of length 1 give nothing on either |
+| separation-checks-6, SEP2 covers SEP on the fixtures | holds [M]: u2 has SEP S3x 2 and SEP2 S3x 3 (one more class, a half point of the same collapse [I]); every other fixture 0 on both |
+
+For a border loop the same blind spot is also closed by PU (a border unit laid onto a border unit) [I: by
+construction; no control of its own]. SEP2 costs a second pass over a lattice twice as fine.
+
 ## What QGP3D says (paper first, code second) [R]
 - Critical entities (definitions 5, 6): singular links, a maximal chain of singular arcs through regular nodes,
   "may connect two singular nodes, form a loop rooted at one singular node, or form a cycle"; boundary regions.
@@ -87,7 +102,7 @@ The checks are QGP3D's and Brückler and Campen's rules transcribed to 2D. Nothi
 `private/discoveries/`.
 
 ## For the coordinator
-Whole sets: `python3 tools/bench/separation_check.py RUN_DIR SET` (one line per flagged solve, totals at the end;
+Whole sets: `python3 tools/bench/separation_check.py RUN_DIR SET` (prints SEP and SEP2) (one line per flagged solve, totals at the end;
 0.05 s for the six `closed` fixtures together). Compare the flagged set with Z1 failures (`tmesh_runs.py`), extraction
 failures and folds (`tmesh_slice.py`); and against `numbers_mesh.py`'s S3 set (separation-checks-3 on the whole
 sets). Register rows for QGP3D 2022 and Brückler and Campen 2023 are added in `docs/READING-REGISTER.md`
