@@ -1231,7 +1231,7 @@ void IsotropicHalfedgeMesh::markSmoothHardLines()
     // most pairs bend steeply, they cluster near plus and minus the same
     // angle and the median is one of them.
     const int kSmoothLineWindow = 3;
-    const double maxSmoothAngle = std::acos(kMinSmoothChainNormalDot);
+    const double maxSmoothAngle = qm_acos(kMinSmoothChainNormalDot);
     std::unordered_map<Vertex *, double> angles;
     for (Vertex *vertex = m_firstVertex; nullptr != vertex; vertex = vertex->nextVertex) {
         vertex->smoothHardLine = false;
@@ -1256,7 +1256,7 @@ void IsotropicHalfedgeMesh::markSmoothHardLines()
             // The same sign from either halfedge of the edge: swapping the
             // faces turns both the cross product and the edge round.
             const Vector3 edge = halfedge->nextHalfedge->startVertex->position - halfedge->startVertex->position;
-            const double bend = std::acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(normal, oppositeNormal))));
+            const double bend = qm_acos(std::max(-1.0, std::min(1.0, Vector3::dotProduct(normal, oppositeNormal))));
             angle += 0.5 * (Vector3::dotProduct(Vector3::crossProduct(normal, oppositeNormal), edge) < 0.0 ? -bend : bend);
             return true;
         });
