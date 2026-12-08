@@ -18,3 +18,12 @@
   such an edge stays a wall; a bug shared by its two Euler counts; a pipeline rule that excludes the pinch).
 - Open, for Kajetan: repair the proof and review again, or first a probe of whether today's stuck states are
   departures from Lyon 2019's three operators.
+
+## Later the same day: the coordinator's five points
+- Point 1 done (track file, section 0a): the "stuck on valid numbers" claim does not hold as worded (10 of 10
+  stuck draws in a fresh sample of 53 join a critical node and a marked line, which the published separation
+  test rejects); what remains is 5 of 28 double-crossing draws stuck with 8 orders; L3's smallest case
+  checked by hand. Points 2 and 4 written: `docs/research/tracks/order-free-z-for-other-tracks.md`.
+- Point 4's premise corrected: step O cannot remove step Z's "fold" (renamed double crossing).
+- Not done: point 3 beyond a first reading; point 5 (nothing new to review yet); the reviewer's counts of 91
+  to 140 solves; the full separation test on the stuck draws.

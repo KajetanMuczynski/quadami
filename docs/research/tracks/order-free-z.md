@@ -46,6 +46,36 @@ written, as the record of what was reviewed.
    every order on 11 of 44 draws ("a zero stretch between two nodes that cannot move"). Not with the
    quantizer's numbers on the public sets. So stage 1, which keeps that code, could not hold line Zr.
 
+### 0a. The author's check of the two heaviest claims (2026-12-08, lane P)
+Script `tools/bench/review/2026-12-08-order-free/confirm_stuck.py`, rows in `out/` beside it. Unconfirmed in
+the sense of the evidence rule where marked: one script, no replicate of the pipeline's own numbers involved.
+- **"Stuck in every order on valid numbers" (item 7): the numbers are not valid by the published test.** [M]
+  The reviewer's draws could not be re-made (same seed, 2 of 28 rows in common: its draws come from a solver
+  with a time limit, and it stored no numbers), so this is a fresh sample, drawn by its code: 53 draws that
+  pass A0 to A4 and A3 by the reviewer's model and by `classes.py` (0 of 53 fail there). 10 are stuck on "a
+  zero stretch between two nodes that cannot move", in the reviewer's plain order and equally in step Z as
+  the gate runs it (receiver first, 8 orders). In 10 of 10 the stretch joins a critical node and a node on a
+  critical arc (a marked line: two held walls beside the stretch), both at one layout point, and it is there
+  before any strip is handled. That is the configuration Campen 2015 and Lyon 2019 section 5.2 reject (a
+  critical node at distance zero from a point of a critical arc). A3 as this note and the reviewer counted
+  it looks at critical nodes only. So: step Z refuses numbers it should refuse, and the assumption list of
+  this note lacks the node-to-arc and arc-to-arc conditions. Whether the 10 pass the rest of the published
+  test was not checked.
+- **What does remain on other numbers:** of the 28 draws with a double crossing (this note's "fold"), step Z
+  as the gate runs it is stuck on 5 for other reasons (3 "a strip whose ends are not two points", 2 "a
+  strip with a wall of length zero on its border that is not held"); the plain order on 13. Whether those 5
+  pass the full separation test was not checked. So 8 orders do not cover double crossings in general. [M]
+- **L3 false (item 1): the smallest case checked by hand, with none of the reviewer's code.** [C] Fixture
+  `closed` `torus_0.03/quality-t150/u5`: cell 55's border is 308, 101, 102, 103, 104, 99, 98 and passes node
+  146 twice (before 101 and after 99); strip 56 has zero edge 101 and unit edge 99 next to each other at
+  146. Give the top unit of 56 to cell 55: it is glued to 55 along 99, and 101 then has 55 on both sides, at
+  55's two different passages of 146. Drop 101 as a wall (Z'3) and the region closes round node 146's
+  other cells (across 98 and 308): a ring. One case is enough to refute L3 "for any choice"; the counts (91
+  to 140 solves) are still the reviewer's script alone.
+- A word to change: "fold" here means a fibre that crosses one zero strip twice. It is a property of the
+  T-mesh and the whole numbers, not of any map, and has nothing to do with folded triangles or quads. From
+  now on: "double crossing".
+
 What follows from it [I, not tested]: today's step Z is Lyon 2019's section 6 in outline. If its stuck states
 are places where our code departs from "apply the three operators until none applies", the cheaper route is
 to find that departure and lean on Lyon's proposition, not on a new construction and a new proof. To be
