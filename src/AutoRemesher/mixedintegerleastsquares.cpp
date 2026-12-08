@@ -815,6 +815,38 @@ bool MixedIntegerLeastSquares::setKernelValue(size_t k, double value)
     return true;
 }
 
+int MixedIntegerLeastSquares::kernelPeriod(size_t k) const
+{
+    return k < m_period.size() && k < m_kernelSize ? m_period[k] : 0;
+}
+
+double MixedIntegerLeastSquares::kernelLowerBound(size_t k) const
+{
+    return k < m_lower.size() ? m_lower[k] : -std::numeric_limits<double>::infinity();
+}
+
+size_t MixedIntegerLeastSquares::energyRowCount() const { return m_reducedEnergy.size(); }
+
+void MixedIntegerLeastSquares::energyRow(size_t row, std::vector<std::pair<size_t, double>>* coefficients, double* rhs, double* weight) const
+{
+    coefficients->clear();
+    const Row& r = m_reducedEnergy[row];
+    for (const Coeff& c : r.coefficients)
+        coefficients->push_back({ c.index, c.a });
+    *rhs = r.rhs;
+    *weight = r.weight;
+}
+
+bool MixedIntegerLeastSquares::fixKernelValue(size_t k, double value)
+{
+    if (k >= m_values.size() || m_fixed[k])
+        return false;
+    m_fixed[k] = true;
+    m_fixedValue[k] = value;
+    m_values[k] = value;
+    return true;
+}
+
 size_t MixedIntegerLeastSquares::integerKernelVariableCount() const
 {
     size_t count = 0;
