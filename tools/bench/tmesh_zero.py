@@ -86,6 +86,7 @@ class Zero:
         self.orders = ORDERS       # addendum 14, V2: how many orders of the strips are tried
         self.first_order = 0       # its stress arm: the order tried first (0: by index)
         self.hairpin_first = True  # rule H1 (docs/research/tracks/order-free-z.md, 0c); off for controls only
+        self.pair_ends = True      # rule R2-1 (same file, 0e); off for controls only
         self.hair = frozenset()
         self.attempt, self.stuck_in = 0, []
         self.start()
@@ -512,16 +513,28 @@ class Zero:
 
         low = ends(line[0], 2 if line[0] == line[top] else 1)
         high = ends(line[top], 2 if line[0] == line[top] else 1)
+        every = False
         if line[0] == line[top]:
             # The two ends are one layout point (a strip that closes on itself, such as a ring one unit
             # long): the border passes that vertex twice, and the two passages are the two ends.
-            if len(low) != 2:
-                raise Stuck("a strip whose ends are not two points")
-            choices = [(low[0], low[1]), (low[1], low[0])]
+            if len(low) == 2:
+                choices = [(low[0], low[1]), (low[1], low[0])]
+            else:
+                every = True
         elif len(low) != 1 or len(high) != 1:
-            raise Stuck("a strip whose ends are not two points")
+            every = True
         else:
             choices = [(low[0], high[0])]
+        if every:
+            # Rule R2-1: where N4 finds no two points by layout point alone, every pair of passages through
+            # the two end layout points is tried, and the ends are the one pair whose sides read (heights
+            # are distances along the sides, R1; Lyon 2019 section 6.1 places things on a zero patch so).
+            if not self.pair_ends:
+                raise Stuck("a strip whose ends are not two points")
+            low = [i for i, (p, _) in enumerate(cyc) if self.lat.get(p) == line[0]]
+            high = [i for i, (p, _) in enumerate(cyc) if self.lat.get(p) == line[top]]
+            choices = [(i, j) for i in low for j in high if i != j]
+        reads, reason = [], Stuck("a strip whose ends are not two points")
         for low, high in choices:
             up = [cyc[k % n] for k in range(low, high + (n if high < low else 0))]
             down = [cyc[k % n] for k in range(high, low + (n if low < high else 0))]
@@ -532,9 +545,17 @@ class Zero:
                     if len(set(side.v)) != len(side.v) - (side.v[0] == side.v[-1]):
                         raise Stuck("a strip side that touches itself")
                     self.read_heights(side, line, top)
-                return a, d, line
+                if not every:
+                    return a, d, line
+                reads.append((a, d, line))
             except Stuck as why:
-                reason = why
+                if not every:
+                    reason = why
+        if len(reads) == 1:
+            self.count["strips whose ends were found by distance along the sides (R2-1)"] += 1
+            return reads[0]
+        if len(reads) > 1:
+            raise Stuck("a strip whose ends can be read in more than one way")
         raise reason
 
     def read_heights(self, side, line, top):
@@ -1562,6 +1583,7 @@ def options(thing, argv):
         if "--orders" in argv:
             thing.orders = int(argv[argv.index("--orders") + 1])
         thing.hairpin_first = "--no-hairpin-first" not in argv                   # the control of rule H1
+        thing.pair_ends = "--no-pair-ends" not in argv                           # the control of rule R2-1
     else:
         if "--floor" in argv:                                                    # stress arm of addenda 13 and 14
             thing.floor = float(argv[argv.index("--floor") + 1])
