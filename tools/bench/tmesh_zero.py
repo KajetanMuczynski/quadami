@@ -69,14 +69,22 @@ class Side:
         self.v = vertices          # bottom to top
         self.above = above         # the border vertex after the top one, in the same direction
         self.up = up               # True: the border runs upwards along it (the cell is on its left)
-        self.ht = {}               # pinned vertex -> whole height
+        self.pin = []              # by position: the whole height the vertex there is pinned at, or None (R2-2)
+        self.ht = {}               # pinned vertex -> whole height; kept for the gate's control scripts, step Z reads pin
         self.run = {}              # wall of the side -> (T-mesh edge, place at the run's start, height there, +1 or -1)
         self.h = []                # by position along the side: the height (whole or not), None if not known
         self.edges = {frozenset(e) for e in zip(vertices[:-1], vertices[1:])}
 
-    def over(self, v):
-        i = self.v.index(v)
+    def over_at(self, i):
         return self.v[i + 1] if i + 1 < len(self.v) else self.above
+
+    def key(self, i):
+        """R2-2: a vertex of the side by (vertex, how often the side passed it before); splitting a wall of
+        the side does not change it."""
+        return (self.v[i], self.v[:i].count(self.v[i]))
+
+    def find(self, key):
+        return [i for i, x in enumerate(self.v) if x == key[0]][key[1]]
 
 
 class Zero:
@@ -87,6 +95,7 @@ class Zero:
         self.first_order = 0       # its stress arm: the order tried first (0: by index)
         self.hairpin_first = True  # rule H1 (docs/research/tracks/order-free-z.md, 0c); off for controls only
         self.pair_ends = True      # rule R2-1 (same file, 0e); off for controls only
+        self.side_touch = True     # rule R2-2 (same file, 0e); off for controls only
         self.hair = frozenset()
         self.attempt, self.stuck_in = 0, []
         self.start()
@@ -541,19 +550,27 @@ class Zero:
             a = Side([e[0] for e in up] + [up[-1][1]], down[0][1], True)
             d = Side(([e[0] for e in down] + [down[-1][1]])[::-1], up[-1][0], False)
             try:
+                touching = False
                 for side in (a, d):
                     if len(set(side.v)) != len(side.v) - (side.v[0] == side.v[-1]):
-                        raise Stuck("a strip side that touches itself")
+                        # Rule R2-2: a side may pass one vertex twice, not one wall twice.
+                        if not self.side_touch or len(side.edges) != len(side.v) - 1:
+                            raise Stuck("a strip side that touches itself")
+                        touching = True
                     self.read_heights(side, line, top)
                 if not every:
+                    if touching:
+                        self.count["strips with a side that passes a vertex twice (R2-2)"] += 1
                     return a, d, line
-                reads.append((a, d, line))
+                reads.append((a, d, line, touching))
             except Stuck as why:
                 if not every:
                     reason = why
         if len(reads) == 1:
             self.count["strips whose ends were found by distance along the sides (R2-1)"] += 1
-            return reads[0]
+            if reads[0][3]:
+                self.count["strips with a side that passes a vertex twice (R2-2)"] += 1
+            return reads[0][:3]
         if len(reads) > 1:
             raise Stuck("a strip whose ends can be read in more than one way")
         raise reason
@@ -613,13 +630,29 @@ class Zero:
             i = j
         if at[-1] != top:
             raise Stuck("a side whose length is not the strip's")
+        ht = {}
         for x, q in zip(v, at):
             if q is None or q != int(q) or x not in self.lat:
                 continue
             if self.lat[x] != line[int(q)]:
                 raise Stuck("a strip whose heights cannot be read (a pin whose layout point is not its height's)")
-            side.ht[x] = int(q)
+            ht[x] = int(q)
         side.h = at
+        # Pins by position. A vertex the side passes once has the pin it always had; so have the two ends of
+        # a strip that closes on itself (one vertex: the height read last, the top, as before R2-2).
+        side.pin = [ht.get(x) for x in v]
+        side.ht = ht
+        seen = collections.Counter(v)
+        if v[0] == v[-1]:
+            seen[v[0]] -= 1
+        for x in [x for x, k in seen.items() if k > 1]:
+            # Rule R2-2: every passage of a vertex the side passes twice is at a whole height, pinned there.
+            where = [m for m in range(n) if v[m] == x and not (v[0] == v[-1] and m == n - 1 and x == v[0])]
+            heights = [at[m] for m in where]
+            if x not in self.lat or any(q is None or q != int(q) for q in heights) or len(set(heights)) != len(heights):
+                raise Stuck("a strip side that touches itself")
+            for m in where:
+                side.pin[m] = int(at[m])
 
     def place_on_run(self, side, vertex, height):
         """Gives a vertex of a side its place on the T-mesh edge of the run it lies in (R1)."""
@@ -636,7 +669,7 @@ class Zero:
         has a critical node or a held wall of length zero, and the half units at the two ends that a held
         wall of length zero claims (addendum 12, N5)."""
         units, nodes, ends = set(), set(), set()
-        pins = [(i, int(side.h[i])) for i, v in enumerate(side.v) if v in side.ht and side.h[i] == int(side.h[i])]
+        pins = [(i, int(side.h[i])) for i in range(len(side.v)) if side.pin[i] is not None and side.h[i] == int(side.h[i])]
         for i in range(len(side.v) - 1):
             e = frozenset((side.v[i], side.v[i + 1]))
             if not self.wall[e][1]:
@@ -655,28 +688,31 @@ class Zero:
             lo = max(q for j, q in pins if j <= i)
             hi = min(q for j, q in pins if j >= i + 1)
             units.update(range(lo, hi))
-        for v in side.v[1:-1]:
-            if v in self.critical:
-                if v not in side.ht:
+        for i in range(1, len(side.v) - 1):
+            if side.v[i] in self.critical:
+                if side.pin[i] is None:
                     raise Stuck("a strip whose heights cannot be read (a critical node without a pin)")
-                nodes.add(side.ht[v])
+                nodes.add(side.pin[i])
         return units, nodes, ends
 
     def spots(self, side, h, floor, whole):
         """The vertices of a side that a cut at whole height h (or inside the unit above h) may
         use, above the last cut; an edge is split if there is none. Returns them and whether they
         are pinned already."""
-        v, ht = side.v, side.ht
-        f = v.index(floor) if floor is not None else 0
+        v, pin = side.v, side.pin
+        f = side.find(floor) if floor is not None else 0
+        side.last = {}             # R2-2: where on the side the vertices given back are
         if whole:
-            at = [x for i, x in enumerate(v) if ht.get(x) == h and i >= f]
+            at = [i for i in range(len(v)) if pin[i] == h and i >= f]
             if at:
-                return at, True
-        lo = max([i for i, x in enumerate(v) if x in ht and (ht[x] < h if whole else ht[x] <= h)] + [f])
-        hi = min(i for i, x in enumerate(v) if x in ht and ht[x] > h and i > lo)
+                side.last = {v[i]: i for i in at}
+                return [v[i] for i in at], True
+        lo = max([i for i in range(len(v)) if pin[i] is not None and (pin[i] < h if whole else pin[i] <= h)] + [f])
+        hi = min(i for i in range(len(v)) if pin[i] is not None and pin[i] > h and i > lo)
         # Fix round 1 of addendum 12 (F1): a vertex whose height is known (the end of a wall of length zero,
         # a vertex with a place on its edge) is not free, pinned or not.
-        free = [v[i] for i in range(lo + 1, hi) if v[i] not in ht and side.h[i] is None]
+        free = [v[i] for i in range(lo + 1, hi) if pin[i] is None and side.h[i] is None]
+        side.last = {v[i]: i for i in range(lo + 1, hi) if pin[i] is None and side.h[i] is None}
         if not free:
             m = self.split_wall(v[lo], v[lo + 1])
             side.edges.discard(frozenset((v[lo], v[lo + 1])))
@@ -686,7 +722,9 @@ class Zero:
                 side.run[frozenset((v[lo], m))] = side.run[frozenset((m, v[lo + 1]))] = info
             v.insert(lo + 1, m)
             side.h.insert(lo + 1, None)
+            side.pin.insert(lo + 1, None)
             free = [m]
+            side.last = {m: lo + 1}
         return free, False
 
     def hand_over(self, c, piece, side):
@@ -788,31 +826,34 @@ class Zero:
             for i, v in enumerate(side.v[1:-1]):
                 if self.wdeg[v] < 3 and v not in self.critical:
                     continue
-                if v not in side.ht:
+                if side.pin[1 + i] is None:
                     raise Stuck("a strip whose heights cannot be read (a node without a pin)")
-                q = side.ht[v]
+                q = side.pin[1 + i]
                 if q == top:
                     raise Stuck("a node at the top height inside a strip's side")
                 kept = half[0] if q == 0 else zone[q]
                 if kept is not None and kept is not side:
-                    events.append((2 * q, 1 + i, "cut", v, kept))
+                    events.append((2 * q, 1 + i, "cut", side.key(1 + i), kept))
         events.sort(key=lambda e: e[:2])
         floor = {id(a): None, id(d): None}
         seed = lambda: (a.v[-2], a.v[-1])
 
         def neighbours(side, vertices):
-            return {v: self.sector(v, side.over(v), side.up) for v in vertices}
+            return {v: self.sector(v, side.over_at(side.last[v]), side.up) for v in vertices}
 
         for place, _, kind, what, below in events:
             high = other[id(below)]      # the side kept above a switch; for a cut, the side of its node
             if kind == "cut":
-                q = high.ht[what]
+                at_node = high.find(what)
+                q, what = high.pin[at_node], what[0]
                 to, pinned = self.spots(below, q, floor[id(below)], True)
+                high.last = {what: high.find((what, high.v[:at_node].count(what)))}
                 p = self.search(seed(), lambda: neighbours(high, [what]),
                                 lambda: {v: set(x) for v, x in neighbours(below, to).items()})
                 end_low, end_high = p[-1], what
                 if not pinned:
                     self.lat[end_low] = line[q]
+                    below.pin[below.last[end_low]] = q
                     below.ht[end_low] = q
                     self.place_on_run(below, end_low, q)
                 self.count["cuts from a node to the kept side"] += 1
@@ -826,6 +867,7 @@ class Zero:
                         if not pinned:
                             v = found[0]
                             self.lat[v] = line[what]
+                            side.pin[side.last[v]] = what
                             side.ht[v] = what
                             self.place_on_run(side, v, what)
                             del found[1:]
@@ -841,7 +883,7 @@ class Zero:
             for x, y in zip(p[:-1], p[1:]):
                 self.add_wall((x, y), -1, False)
                 self.touched.add(frozenset((x, y)))
-            floor[id(below)], floor[id(high)] = end_low, end_high
+            floor[id(below)], floor[id(high)] = below.key(below.last[end_low]), high.key(high.last[end_high])
             upper = self.component(self.directed[seed()])
             piece = [i for i in self.members(c) if i not in upper]
             if not piece:
@@ -1584,6 +1626,7 @@ def options(thing, argv):
             thing.orders = int(argv[argv.index("--orders") + 1])
         thing.hairpin_first = "--no-hairpin-first" not in argv                   # the control of rule H1
         thing.pair_ends = "--no-pair-ends" not in argv                           # the control of rule R2-1
+        thing.side_touch = "--no-side-touch" not in argv                         # the control of rule R2-2
     else:
         if "--floor" in argv:                                                    # stress arm of addenda 13 and 14
             thing.floor = float(argv[argv.index("--floor") + 1])

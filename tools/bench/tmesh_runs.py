@@ -119,7 +119,7 @@ def summary(argv):
         if "fail" in k or "above 1e+20" in k or "above 1e+15" in k or "under" in k or "exactly" in k:
             print(f"  floor: {k}: {fl[k]}")
     for k in sorted(tot):
-        if any(w in k for w in ("N2", "N3", "N5", "Q6", "added", "contracted", "carried", "switch", "held", "handed", "Z4", "free end", "V1", "V2", "W4", "H1", "R2-1")):
+        if any(w in k for w in ("N2", "N3", "N5", "Q6", "added", "contracted", "carried", "switch", "held", "handed", "Z4", "free end", "V1", "V2", "W4", "H1", "R2-1", "R2-2")):
             print(f"  count: {k}: {round(tot[k], 4) if isinstance(tot[k], float) else tot[k]}")
     for s, (h, r) in sorted(now.items()):
         if r["stuck"] or not all(h[l] for l in ("Z1", "Z2", "T1", "T1f", "T1s")) or r.get("z4") or r.get("t2"):
