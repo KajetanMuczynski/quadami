@@ -18,7 +18,6 @@
  */
 #include <AutoRemesher/GuideReport>
 #include <AutoRemesher/MeasureMesh>
-#include <AutoRemesher/RemeshPreview>
 #include <AutoRemesher/Symmetry>
 #include <algorithm>
 #include <chrono>
@@ -705,7 +704,7 @@ RemeshResult remeshSymmetric(const RemeshRequest& request, const RemeshCallbacks
     // counts are of the whole result.
     const auto remeshAndMirror = [&](uint32_t halfTarget) {
         half.parameters.targetQuadCount = halfTarget;
-        RemeshResult result = remeshWithPreview(half, halfCallbacks, nullptr);
+        RemeshResult result = remeshWhole(half, halfCallbacks);
         result.parameters = parameters;
         QualityReport& report = result.report;
         report.inputVertexCount = request.positions.size() / 3;

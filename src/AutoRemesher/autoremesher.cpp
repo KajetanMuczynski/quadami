@@ -2383,7 +2383,7 @@ bool AutoRemesher::remeshIslands()
     m_progressSum = 0.0;
 
     // Everything one island's run produces: its quads, and the intermediate
-    // meshes and maps the Qt app previews (kept only with m_keepPreviewData).
+    // meshes and maps behind the debug getters (kept only with m_keepPreviewData).
     // The isotropic mesh is the island context's own vertices and triangles.
     struct IslandRun {
         std::vector<Vector3> decimatedVertices;
