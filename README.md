@@ -106,9 +106,6 @@ whole numbers and turned into quads. Since then most stages have changed:
 - a quality report with every run, and a test harness that measures every change on the same
   meshes before it is merged.
 
-The standalone AutoRemesher desktop app is still in this repository for development and is built
-and tested by CI, but it is no longer packaged or supported as a product.
-
 ## Documentation
 
 - [docs/USER-GUIDE.md](docs/USER-GUIDE.md): install, settings, result rows, warnings, troubleshooting.
@@ -134,7 +131,7 @@ share only privately), write to [quadami.contact@gmail.com](mailto:quadami.conta
 
 ## Build from source
 
-Short version for Linux (Ubuntu 24.04, needs CMake, a C++17 compiler and `libtbb-dev`; no Qt):
+Short version for Linux (Ubuntu 24.04, needs CMake, a C++17 compiler and `libtbb-dev`):
 
 ```
 git clone https://github.com/KajetanMuczynski/quadami.git
@@ -142,7 +139,7 @@ cd quadami
 sh addon/package.sh        # builds the remesher and prints the path of the add-on zip
 ```
 
-Windows, macOS, the Qt app and the tests: [docs/BUILDING.md](docs/BUILDING.md).
+Windows, macOS and the tests: [docs/BUILDING.md](docs/BUILDING.md).
 
 ## License
 
@@ -160,7 +157,7 @@ folder.
 
 Quadami is derived from **[AutoRemesher](https://github.com/huxingyi/autoremesher)** by
 **Jeremy Hu** (version 1.2.0, commit `4a49f82`), MIT License. The field-guided method, the first
-versions of most of the core and the desktop app are his work, together with the people listed in
+versions of most of the core and the desktop app (not part of Quadami) are his work, together with the people listed in
 [AUTHORS](AUTHORS) and [CONTRIBUTORS](CONTRIBUTORS). AutoRemesher's own releases and history are in
 its repository; its changelog is kept in [CHANGELOGS.md](CHANGELOGS.md). Quadami is a separate
 project: please report Quadami problems here, not upstream.
@@ -175,7 +172,6 @@ Quadami also builds on:
 - [Eigen](https://eigen.tuxfamily.org/) (MPL-2.0), [oneTBB](https://github.com/uxlfoundation/oneTBB) (Apache-2.0),
   [meshoptimizer](https://github.com/zeux/meshoptimizer) (Arseny Kapoulkine; MIT),
   [tinyobjloader](https://github.com/tinyobjloader/tinyobjloader) (MIT).
-- The desktop app also uses Qt, QtAwesome and QtWaitingSpinner.
 
 [ACKNOWLEDGEMENTS.html](ACKNOWLEDGEMENTS.html) is AutoRemesher's list for its desktop app, kept
 as it was; it names libraries that are not in this repository. [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)

@@ -16,7 +16,7 @@
  *
  *  SPDX-License-Identifier: GPL-3.0-or-later
  */
-// autoremesher-cli: the remeshing core behind a command line, without Qt.
+// autoremesher-cli: the remeshing core behind a command line.
 // The Blender add-on runs it as its worker process (addon/README.md).
 #include "build_id.h"
 #include "objfile.h"
@@ -82,10 +82,11 @@ const char* const usage = "Usage: autoremesher-cli -i input.obj -o output.obj [o
                           "                              area again at more quads when it lost a piece\n"
                           "                              (a leaf, a leg), up to 8 times its quads and a\n"
                           "                              quarter of the target in all (default on)\n"
-                          "  --quad-smoothing laplacian|tangential\n"
+                          "  --quad-smoothing laplacian|tangential|thin-part\n"
                           "                              how the extracted quads are smoothed: tangential\n"
                           "                              slides them along the surface and keeps ridges\n"
-                          "                              and creases (default laplacian)\n"
+                          "                              and creases; thin-part does so only where the\n"
+                          "                              surface is thinner than about a quad (default)\n"
                           "  --surface-fit on|off        move the vertices along their normals so the\n"
                           "                              quads fit the input instead of passing through\n"
                           "                              it (nearer the input over curves and creases;\n"
@@ -358,7 +359,7 @@ int parseArguments(const std::vector<std::string>& arguments, Options* options)
             }
         } else if ("--quad-smoothing" == name) {
             if (!parseQuadSmoothing(value, &parameters.quadSmoothing)) {
-                std::fprintf(stderr, "Error: --quad-smoothing must be laplacian or tangential, not %s\n", value.c_str());
+                std::fprintf(stderr, "Error: --quad-smoothing must be laplacian, tangential or thin-part, not %s\n", value.c_str());
                 return 1;
             }
         } else if ("--resolution" == name) {

@@ -26,8 +26,9 @@
 #include <utility>
 #include <vector>
 
-// Not part of the stable interface: the intermediate meshes behind the Qt
-// app's preview modes.  In-process only, never serialized, and free to change
+// Not part of the stable interface: the intermediate meshes behind the preview
+// modes of upstream's Qt app (removed from this repository; no host reads
+// them now).  In-process only, never serialized, and free to change
 // in any release without a version bump.
 
 namespace AutoRemesher {

@@ -149,6 +149,11 @@ int main()
     AutoRemesher::QuadSmoothing parsed = AutoRemesher::QuadSmoothing::Laplacian;
     check(AutoRemesher::parseQuadSmoothing("tangential", &parsed) && AutoRemesher::QuadSmoothing::Tangential == parsed,
         "parses tangential");
+    check(AutoRemesher::parseQuadSmoothing("thin-part", &parsed) && AutoRemesher::QuadSmoothing::ThinPart == parsed,
+        "parses thin-part");
+    check(std::string("thin-part") == AutoRemesher::toString(AutoRemesher::QuadSmoothing::ThinPart), "names thin-part");
+    check(AutoRemesher::QuadSmoothing::ThinPart == AutoRemesher::RemeshParameters().quadSmoothing,
+        "thin-part is the default");
     check(!AutoRemesher::parseQuadSmoothing("tangent", &parsed), "rejects other words");
     if (failures) {
         std::printf("%d check(s) failed\n", failures);

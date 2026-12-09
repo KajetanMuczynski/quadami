@@ -176,6 +176,13 @@ public:
         m_tangentialQuadSmoothing = tangential;
     }
 
+    // As RemeshParameters::quadSmoothing ThinPart: tangential only where the
+    // surface is thinner than about a quad (QuadExtractor::setThinPartSmoothing).
+    void setThinPartQuadSmoothing(bool thinPart)
+    {
+        m_thinPartQuadSmoothing = thinPart;
+    }
+
     // As RemeshParameters::surfaceFit: move the vertices off the input onto
     // the quads' best fit to it (SurfaceProjector::fit()).
     void setSurfaceFit(bool fit)
@@ -682,6 +689,7 @@ private:
     bool m_repairInputFolds = false;
     bool m_flattenSpikes = false;
     bool m_tangentialQuadSmoothing = false;
+    bool m_thinPartQuadSmoothing = false;
     bool m_surfaceFit = false;
     bool m_planOnly = false;
     std::function<bool()> m_planReadyHandler;

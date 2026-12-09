@@ -38,7 +38,7 @@ Re-implementing a method from its paper does not copy code, so the source reposi
 | isotropicremesher, meshoptimizer (vendored) | MIT | [E] | Same as above. |
 | Eigen | MPL-2.0 | [E] | GPL-compatible; keep the notice. `EIGEN_MPL2_ONLY` avoids its LGPL parts. Which Eigen version upstream bundles is unchecked (TODO 1.10). |
 | oneTBB | Apache-2.0 | [E] | GPLv3 only; keep the NOTICE. Blender bundles oneTBB 2022.3.0 as a shared library, so link ours statically and run in a subprocess worker (perf §2.4). |
-| Qt (desktop app only) | LGPL-3.0 | [E] | Dynamic linking; not part of the Blender build. |
+| Qt (upstream desktop app only) | LGPL-3.0 | [E] | Not in the fork any more: the desktop app was removed on 2026-12-08. |
 | adriflex bridge, jakeblakeley add-on | GPL-3.0-or-later | [P] manifests | Copy with attribution. |
 | jakeblakeley core and packaging changes | MIT (inherits upstream LICENSE) | [I] | Credit Jake Blakeley. |
 

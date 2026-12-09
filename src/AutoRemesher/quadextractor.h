@@ -116,6 +116,23 @@ public:
         m_tangentialSmoothing = tangential;
     }
 
+    // Laplacian smoothing, but tangential at vertices where T is thinner than
+    // about one quad edge (material or a gap) and where a Laplacian step
+    // lands on T's far side; ignored when setTangentialSmoothing() is on.
+    // Keeps most of what Laplacian loses of thin parts at a small part of
+    // tangential's extra twisted quads (research/keep-ridges-local-2026-12-08.md).
+    void setThinPartSmoothing(bool thinPart)
+    {
+        m_thinPartSmoothing = thinPart;
+    }
+
+    // How many vertices the last smoothing of the whole mesh moved
+    // tangentially under setThinPartSmoothing().
+    size_t thinPartSmoothedVertices() const
+    {
+        return m_thinPartSmoothedVertices;
+    }
+
     // 1 when the island kept its crease slides (TODO 2.8), 0 when they added
     // folded or twisted faces and it was finished without them, -1 when no
     // vertex slid.
@@ -232,6 +249,8 @@ private:
     ProgressHandler m_progressHandler;
     bool m_useQex = true;
     bool m_tangentialSmoothing = false;
+    bool m_thinPartSmoothing = false;
+    size_t m_thinPartSmoothedVertices = 0;
     // Whether smoothAndProject() slides crease vertices along T's creases,
     // how many it slid or held on a chain corner, and creaseSlides()
     bool m_slideCreases = false;
