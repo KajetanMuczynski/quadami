@@ -305,6 +305,54 @@ strip side that touches itself" and is a third stage.
 - Reported only: the real hairpin solve with H1 and V1 off, 60 shuffled orders (25 stuck on slits today).
 **Fix rounds.** Two, for defects of the code.
 
+### R2-2: results (code frozen at `36b69fc5`, after fix round 1). One hard line fails as written
+Fix round 1, two defects of the code found by the fast gate: the dictionary from vertex to height was
+removed although a gate control (`review/2026-12-03-step-z/damage.py`) reads it, so it is kept in step
+beside the pins; and the R2-2 counter was written with value zero. No second round.
+
+| Line | Result |
+|---|---|
+| R2-G2, fast gate | green, 38 members, manifest unchanged [M] |
+| R2-G2, three sets | `axe` 20, `primitives` 204, `closed` 422: every row equal to the R2-1 run; R2-2 fires in 0 solves [M] |
+| R2-D2, 52 stored draws | **fails as written, on 2 draws that are not valid numbers.** On the 34 valid draws it holds, and the one valid stuck draw ends and holds Z1, Z2, Z4, as written before the run. (a) seed 31, `ellipsoid_0.4_0.01/fast-t150/u3` draw 51 (SEP: S2): ends, and Z1 fails (a held wall removed). (b) seed 41, same mesh, draw 11 (SEP: S2 three times, S3s): a stuck reason it did not have, "a side whose length is not the strip's" [M] |
+| R2-C2, control | with `--no-side-touch` the valid draw is stuck [M] |
+| R2-F2, seed 51 | 21 draws found of 30 asked, 14 valid. Hard parts hold. One valid draw is stuck with the switch off ("a strip side that touches itself") and ends, lines holding, with it on [M] |
+
+Valid draws over the four seeds: 48. Stuck with H1, R2-1 and R2-2: 0. Before R2: 5.
+
+**The two failures, pinpointed by the rule for reviews below** (scripts in the workspace, not kept):
+- (a) The wall that goes is of T-mesh edge 50 (critical, number 0, from node 23 to the critical node 58).
+  It is removed in `hand_over`, called from `strip`, while strip 7 is handled; the strip that R2-2 reads is
+  strip 0. With the switch off the run stops at strip 0 in every order tried (also with strips 6 and 7 put
+  first), so the two runs cannot be compared at strip 7: **the cause is not separated** between the
+  numbers (a cone at distance zero from a marked line) and the state R2-2 leaves. What is shown: the same
+  function removes a held wall on the real fixture `ellipsoid_0.15_0.003/quality-t150/u2` (edge 117, while
+  strip 7), where neither stage of R2 fires, with the same Z1 clauses. So the place is code R2 did not
+  touch, and the behaviour exists without R2. [M]
+- (b) Stuck at strip 8 after strip 0 (the touching strip) was handled first. Strip 8 first and the switch
+  on: the run ends. Strip 8 first and the switch off: strip 8 is read, the run stops at strip 0. With H1
+  off and the switch on, the eight orders of V2 end it after one stuck order (Z1 then fails as in (a)). So
+  the new stuck reason is **H1 forcing the hairpin strip first in all eight orders**, with R2-2 letting
+  that strip through: the two rules together, at `read_heights` of strip 8. [M]
+What this means under the rules of this branch: the line is not changed after the result, so **R2-2 has not
+passed.** Its code is on the track's branch only. For Kajetan to decide: whether draws that the separation
+test rejects may count in such a line at all (they are numbers the quantizer must never give), and what to
+do about H1 now that a hairpin strip can be read (H1 is still what handles the slit on the real solve).
+Not done: the slit (third stage); a fresh reviewer on H1 and R2; the reported-only run of the real hairpin
+solve with H1 and V1 off.
+What would falsify: a valid draw stuck or failing a line with all three rules on; a row of the three sets
+that differs. Not re-checked: `separation_check.py` (another track's, unconfirmed there); that "valid" by it
+is what our C++ quantizer enforces.
+
+**Two more papers looked into on 2026-12-09, for the question whether the collapse is proved anywhere** [R]:
+Brückler, Campen 2026 (flexible singularities) and Brückler, Bommes, Campen 2024 (integer-sheet pump). The
+text of both was extracted from the PDFs Kajetan attached and searched for proof, theorem, lemma,
+proposition, termination, collapse; of the 2026 paper its introduction, related work, sections 3.3, 4.1.2,
+4.2, the start of 4.3, the collapse paragraph of its pipeline and the start of 7.1 were read; of the 2024
+paper its contribution and the places that cite the collapse papers. Neither states or proves that the
+collapse of a valid quantization ends; the 2026 paper collapses "using generalized collapse operators"
+of the 2023 paper, the 2024 paper is about computing the numbers.
+
 **Rule for reviews (Kajetan, 2026-12-09), for this track and passed to the coordinator for all tracks.**
 A reviewer who reports that something fails has to prove that it fails because of the specific algorithm
 under review, and pinpoint the place: the same input with the rule's switch off and on (or the commit
