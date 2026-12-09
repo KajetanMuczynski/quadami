@@ -266,6 +266,45 @@ ends; R2-1 does that for the ends. The papers' collapses take self-adjacent cell
 (Brückler, Campen 2023 sections 3.1, 3.2); no code taken (C4HexMeshing and QGP3D's code are GPL-3.0; not opened
 by this thread).
 
+### R2-1: results (code frozen at `e9750de3`; no fix round)
+| Line | Result |
+|---|---|
+| R2-G, fast gate | green, 38 members, manifest unchanged [M] |
+| R2-G, three sets | `axe` 20, `primitives` 204, `closed` 422: every row equal to the H1 run; R2-1 fires in 0 solves [M] |
+| R2-D, 37 stored draws | holds: 0 draws worse, 0 ended runs failing a line, 0 new stuck reasons. Of the 4 valid stuck draws 3 end and hold Z1, Z2, Z4, the fourth stays, as written before the run. One draw that is not valid also ends now [M] |
+| R2-C, control | with `--no-pair-ends` the three named draws are stuck [M] |
+| R2-F, seed 41 | 15 draws found of 30 asked; 8 valid, all end with the switch off and on; hard parts hold; of the 7 not valid, 2 more end. So no valid stuck draw was in this sample: the test shows no harm and no gain [M] |
+
+Valid draws over the three seeds: 34; stuck before R2-1: 4; after: 1.
+What would falsify: a valid draw that ends with `--no-pair-ends` and not without; a row of the three sets
+that differs. Not re-checked: `separation_check.py` itself (another track's script, unconfirmed there); the
+draws come from a solver with a time limit, so a seed does not re-make them; the numbers are stored.
+
+### R2-2 (a side that passes one vertex twice): plan text, written before its code and runs
+**Scope.** A side of a strip may pass one vertex more than once, at different whole heights at which that
+vertex is pinned (the strip touches itself in a point). **Not in scope:** a side that walks one wall twice
+(a slit, the state of section 0b on the real solve with H1 off); it stays stuck with today's message "a
+strip side that touches itself" and is a third stage.
+**What changes in `tools/bench/tmesh_zero.py`.**
+- `Side`: pins by position (`pin`, parallel to the vertices) in place of the dictionary from vertex to
+  height (`ht`); `over_at(position)` in place of `over(vertex)`; a vertex on a side is named by (vertex,
+  how many times the side passed it before), which stays true when a wall of the side is split.
+- `read_strip`: a side with a repeated vertex is read if no wall repeats; `read_heights` then asks that
+  every passage of a repeated vertex is at a whole height, pinned, at a layout point of the strip's line.
+- `held_units`, `spots`, `strip`: pins, floors, cut ends and sectors go by position. For a side with no
+  repeated vertex inside it every pin is what the dictionary held before (for a strip that closes on
+  itself that is the top height at both ends, kept so on purpose), so nothing changes there.
+- Control switch `--no-side-touch`.
+**Lines.**
+- R2-G2, hard: fast gate manifest unchanged; on the three sets every row equals the R2-1 run.
+- R2-D2, hard: on the 52 stored draws (seeds 11, 31, 41) no draw that ends with `--no-side-touch` is stuck
+  without it, every ended run holds Z1, Z2, Z4, no draw gets a stuck reason it did not have. Expected, written
+  before the run: the one valid stuck draw (seed 31, `ellipsoid_0.4_0.01/quality-t2000/u2` 63) ends.
+- R2-C2, control: with `--no-side-touch` that draw is stuck.
+- R2-F2, independent: draws from seed 51, drawn after this text is committed; hard and reported as R2-F.
+- Reported only: the real hairpin solve with H1 and V1 off, 60 shuffled orders (25 stuck on slits today).
+**Fix rounds.** Two, for defects of the code.
+
 **Rule for reviews (Kajetan, 2026-12-09), for this track and passed to the coordinator for all tracks.**
 A reviewer who reports that something fails has to prove that it fails because of the specific algorithm
 under review, and pinpoint the place: the same input with the rule's switch off and on (or the commit
