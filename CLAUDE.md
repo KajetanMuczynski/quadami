@@ -4,12 +4,13 @@ Notes for Claude working in this repository.
 
 ## What this is
 - Field-guided automatic quad remesher by Jeremy Hu (huxingyi/autoremesher, MIT), forked at `4a49f82` (v1.2.0).
-- Pipeline core is Qt-free C++14 in `src/AutoRemesher/` (public headers in `include/AutoRemesher/`):
+- Pipeline core is C++14 in `src/AutoRemesher/` (public headers in `include/AutoRemesher/`):
   isotropic remesh, frame field, singularity simplification, mixed-integer quad parameterization
   (Eigen `SimplicialLDLT` + own rounding), quad extraction. Parallelism via TBB.
-- GUI (`src/*.cpp`, Qt 5.15 or Qt 6 + OpenGL) wraps the core; built with qmake (`autoremesher.pro`).
-- Vendored in `thirdparty/`: eigen, tbb (2017-era), isotropicremesher, meshoptimizer, libQEx (patched,
-  default extractor), OpenMesh (used by libQEx), QtAwesome, QtWaitingSpinner. Upstream README mentions Geogram/libigl, but the `.pro` uses neither.
+- Hosts: `autoremesher-cli` (`src/cli/`, the Blender add-on's worker) and the `ar_bench` driver. Upstream's
+  Qt GUI was removed (2026-12-08).
+- Vendored in `thirdparty/`: eigen, isotropicremesher, meshoptimizer, libQEx (patched, default extractor),
+  OpenMesh (used by libQEx), samemath (musl math). Upstream README mentions Geogram/libigl; neither was ever used.
 - `origin` = Kajetan's fork (github.com/KajetanMuczynski/quadami), `upstream` = huxingyi. Never push upstream.
 
 ## License policy
@@ -24,37 +25,26 @@ Notes for Claude working in this repository.
   (actions by SHA, FetchContent by commit, downloads by SHA-256), never by a movable tag or "latest".
   Exception: a release that fixes a known CVE affecting us goes in at once.
 - Dependabot does this for GitHub Actions (`.github/dependabot.yml`, `cooldown: 7 days`); by hand for
-  oneTBB, vendored Eigen/meshoptimizer, Qt, Homebrew formulae and Blender.
+  oneTBB, vendored Eigen/meshoptimizer, Homebrew formulae and Blender.
 
-## Build (checked 2026-10-15: Ubuntu 24.04, GCC 13.3, Qt 5.15.13, oneTBB 2021.11)
-Deps: `qt5-qmake qtbase5-dev libqt5opengl5-dev qttools5-dev-tools libqt5svg5-dev libtbb-dev libgl1-mesa-dev`
-(`libqt5opengl5-dev` comes only as a recommend of `qtbase5-dev`; without it qmake fails with "Unknown module(s) in QT: opengl").
-README's `libqt5multimedia5-dev` does not exist on 24.04 and is not needed.
+## Build (checked 2026-12-08: Ubuntu 24.04, GCC 13.3, oneTBB 2021.11)
+Upstream's Qt desktop app (GUI, qmake `autoremesher.pro`, QtAwesome, QtWaitingSpinner, vendored TBB 2017)
+was removed on 2026-12-08: it never shipped. Everything builds with CMake.
 
-Qt app, out-of-tree (`build/` is gitignored), no extra flags (~2.5 min on 4 cores, 24 harmless warnings):
+Core and benchmarks: `tools/bench/` (`ar_bench` driver, corpus, metrics; see its README).
+`tools/bench/build.sh <work-dir>` builds the bench driver out of tree (and upstream's Qt app when
+`AR_SOURCE_DIR` is an upstream tree, for `ab.py run --app`).
 
-    mkdir -p build/app && cd build/app && qmake ../../autoremesher.pro && make -j4
-    # -> build/app/autoremesher (links system libtbb.so.12; the vendored thirdparty/tbb is Windows-only)
-
-Headless mode of the Qt app (what the old autoremesher-blender-bridge calls; our add-on uses `autoremesher-cli` below); `offscreen` avoids needing a display:
-
-    QT_QPA_PLATFORM=offscreen build/app/autoremesher -i in.obj -o out.obj --target-quads 2000
-    # 16k-tri UV sphere -> 1624 quads, 0 non-quads, 0.55 s. Other flags: --report, --edge-scaling,
-    # --sharp-edge, --smooth-normal, --adaptivity, --anisotropy (see src/main.cpp)
-
-Qt-free core and benchmarks: `tools/bench/` (`ar_bench` driver, corpus, metrics; see its README).
-`tools/bench/build.sh <work-dir>` builds the app and the bench drivers out of tree.
-
-Qt-free core and CLI with CMake (top-level `CMakeLists.txt`, target `autoremesher_core` + `autoremesher-cli`,
+Core and CLI with CMake (top-level `CMakeLists.txt`, target `autoremesher_core` + `autoremesher-cli`,
 the Blender add-on's worker; Windows builds static oneTBB and /MT, so no DLLs):
 
     cmake -S . -B build/cli -DCMAKE_BUILD_TYPE=Release && nice -n 10 cmake --build build/cli --parallel 2
 
-The core source list exists three times: `autoremesher.pro` (app), top-level `CMakeLists.txt`
-(explicit list) and `tools/bench/bench/CMakeLists.txt` (glob, kept separate on purpose so the
-bench can build other checkouts for A/B). A new core `.cpp` goes into the first two.
+The core source list exists twice: top-level `CMakeLists.txt` (explicit list) and
+`tools/bench/bench/CMakeLists.txt` (glob, kept separate on purpose so the bench can build other
+checkouts for A/B). A new core `.cpp` goes into the first.
 
-Core tests (`tests/`, Qt-free, link `autoremesher_core`): configure with `-DAUTOREMESHER_BUILD_TESTS=ON`,
+Core tests (`tests/`, link `autoremesher_core`): configure with `-DAUTOREMESHER_BUILD_TESTS=ON`,
 build all targets (ctest reports a test whose executable wasn't built as failed), run
 `ctest --test-dir <build> --output-on-failure`.
 A new test is just `tests/<name>_test.cpp` (picked up by a glob; ctest name `<name>`), with no edit to
@@ -78,9 +68,9 @@ CI (`.github/workflows/`):
   the merged PR ran it); a nightly scheduled run (02:17 UTC) and tags run it on master. Each push to
   master gets its own concurrency group, so close merges no longer cancel each other's runs.
   Other paths never skip macOS or Windows: add-on
-  Python broke on Windows only before (#18), and Qt-GUI/bench-only PRs, the only other safe skip, never occurred.
+  Python broke on Windows only before (#18), and bench-only PRs, the only other safe skip, never occurred.
   - `format`: `ci/lint.sh` (src/ and tests/) with clang-format pinned to 23.1.3 (`ci/requirements-format.txt`, hash-pinned); bump on purpose.
-  - `qt-app (linux)`: qmake app and `ar_bench`, `ci/smoke_test.sh` on both (1,200-2,400 quads).
+  - `bench (linux)`: `ar_bench` with `ci/smoke_test.sh` (1,200-2,400 quads), the bench tools' and `ci/tests` unit tests.
   - `addon (linux-x64|windows-x64|macos-arm64)`: one CMake Release build per platform, the shipped
     configuration (static oneTBB everywhere; Linux built in an AlmaLinux 8 container by
     `ci/build_linux_portable.sh`, glibc 2.28 checked by `ci/check_linux_libs.py`), with the core tests: `ctest --no-tests=error`,
@@ -119,13 +109,12 @@ CI (`.github/workflows/`):
   then re-runs the failed jobs of that same run, only if every failed job never got a runner, the
   run was not cancelled by a newer push, the PR head is unchanged and the attempt is below 3; a real
   failure or timeout is never re-run. It runs master's copy only (untestable on its own PR); its
-  decision is unit-tested in `qt-app` (`ci/tests`). A long GitHub capacity outage still beats it:
+  decision is unit-tested in `bench` (`ci/tests`). A long GitHub capacity outage still beats it:
   then click "Re-run failed jobs" later.
-- What ships is only the Blender add-on (Kajetan, 2026-10-15). The standalone Qt app (AppImage,
-  Windows zip, DMG: upstream's `release.yml`) is no longer packaged; it is still built and
-  smoke-tested on Linux by `qt-app`.
+- What ships is only the Blender add-on (Kajetan, 2026-10-15). Upstream's standalone Qt app was
+  removed from the repo (Kajetan, 2026-12-08).
 
-Running the binary with no args opens the GUI. The core needs `setTargetTriangleCount(n > 0)` or
+The core needs `setTargetTriangleCount(n > 0)` or
 `remesh()` fails.
 
 ## A/B runs and the noise rule (2026-10-20, gap scan item 1)
@@ -207,13 +196,10 @@ Running the binary with no args opens the GUI. The core needs `setTargetTriangle
 Kajetan's laptop has 4 cores and runs hot. The heavy part is the release build: `-O3 -flto` with
 `make -j4` (or `-j$(nproc)`) holds all cores at 100 % for minutes, and the LTO link is one long
 single-file job on top. For routine work:
-- Build with `nice -n 10 make -j2`.
-- Day-to-day app builds can drop LTO (checked: removes `-flto` from the generated Makefile):
-  `qmake ../../autoremesher.pro -after "QMAKE_CXXFLAGS_RELEASE-=-flto" "QMAKE_LFLAGS_RELEASE-=-flto"`.
-  Keep the full LTO build for release checks and for timings that go into the baseline.
+- Build with `nice -n 10` and `--parallel 2` (or `make -j2`).
 - Rebuild incrementally in the same build folder; don't wipe it between runs.
 - Don't run the full corpus or `experiments.sh` while other builds or sessions are busy, and quit
-  the GUI or any leftover `autoremesher` process after testing.
+  any leftover `autoremesher-cli` or `ar_bench` process after testing.
 
 ## Plan and context
 `docs/` holds the plan, copied from Kajetan's `../docs/` on 2026-10-15. The research reports and

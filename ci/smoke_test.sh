@@ -4,25 +4,22 @@
 #
 #   ci/smoke_test.sh <binary> [work-dir]
 #
-# <binary> is the Qt app (run headless with QT_QPA_PLATFORM=offscreen) or the Qt-free
-# tools/bench ar_bench driver; both take --input/--output/--target-quads.
+# <binary> is the tools/bench ar_bench driver (--input/--output/--target-quads/--json).
 # 1.2 gives 1,624 quads and no other faces. The accepted range is wide on purpose: it should
 # not flake across compilers or runners, and it already allows the planned count fix
 # (TODO 2.11, 0.9-1.1x target). Override with MIN_QUADS / MAX_QUADS / MAX_NON_QUADS.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-bin="${1:?usage: smoke_test.sh <autoremesher|ar_bench> [work-dir]}"
+bin="${1:?usage: smoke_test.sh <ar_bench> [work-dir]}"
 work="${2:-$(mktemp -d)}"
 mkdir -p "$work"
 min="${MIN_QUADS:-1200}"; max="${MAX_QUADS:-2400}"; max_other="${MAX_NON_QUADS:-20}"
 
 python3 "$here/make_sphere.py" "$work/sphere.obj"
-args=(--input "$work/sphere.obj" --output "$work/sphere-quads.obj" --target-quads 2000)
-case "$(basename "$bin")" in
-    ar_bench*) args+=(--json "$work/sphere-quads.json") ;;
-esac
+args=(--input "$work/sphere.obj" --output "$work/sphere-quads.obj" --target-quads 2000
+      --json "$work/sphere-quads.json")
 start=$(date +%s.%N)
-QT_QPA_PLATFORM=offscreen "$bin" "${args[@]}" > "$work/smoke.log" 2>&1 || {
+"$bin" "${args[@]}" > "$work/smoke.log" 2>&1 || {
     status=$?; tail -n 30 "$work/smoke.log"; echo "FAIL: $bin exited with $status"; exit 1; }
 end=$(date +%s.%N)
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Qt-free tests of the remeshing core. They link the top-level autoremesher_core
+# Tests of the remeshing core. They link the top-level autoremesher_core
 # target, so the core is compiled from one source list:
 #
 #   cmake -S . -B build-tests -DAUTOREMESHER_BUILD_TESTS=ON

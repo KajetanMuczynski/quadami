@@ -39,8 +39,8 @@ float32 replicate by default), full otherwise. It runs both sides without metric
 others read it; `{input_cache}` names one file per set, mesh and replicate) checks the input cache.
 
 `run --app PATH` runs another remesher instead of building REF (REF is then only a label): a binary with
-the Qt app's headless interface (`-i in.obj -o out.obj --report r.txt --target-quads N`, started with
-QT_QPA_PLATFORM=offscreen), which upstream AutoRemesher 1.0-1.2 and this repo's qmake app share. Its
+the headless interface of upstream AutoRemesher 1.0-1.2's Qt app (`-i in.obj -o out.obj --report r.txt
+--target-quads N`, started with QT_QPA_PLATFORM=offscreen). Its
 runs go to <work>/runs/app-<binary hash>[+<args>]/ and are measured by the same metrics.py. It has no
 --resolution: the resolution only names the run folder, so `compare` can pair it with a CLI run.
 `--target-map FILE` ({"mesh": {"T": requested}}) asks for another quad count on target T and files the
@@ -341,7 +341,7 @@ TIME = "/usr/bin/time"
 
 
 def app_report(path):
-    """Totals from the Qt app's --report text file: quads, non-quads, vertices and total seconds."""
+    """Totals from the upstream Qt app's --report text file: quads, non-quads, vertices and total seconds."""
     out, total = {}, None
     for line in open(path):
         key, _, val = line.strip().partition(":")
@@ -394,7 +394,7 @@ def run_one(cli, mesh, setname, target, res, k, out, cli_args, work, metrics, jo
     # (make_facesets.py's <name>.borders.obj, read with --guide-edges in both arms of an A/B).
     cli_args = [arg.replace("{input_stem}", os.path.splitext(src)[0]) for arg in cli_args]
     env = None
-    if app:  # the Qt app's headless mode; it has no --resolution
+    if app:  # upstream's Qt app in headless mode; it has no --resolution
         cmd = [cli, "-i", inp, "-o", os.path.join(d, "out.obj"), "--report", os.path.join(d, "report.txt"),
                "--target-quads", str(asked)] + cli_args
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
@@ -982,8 +982,8 @@ def parser():
     r.add_argument("--metrics-timeout", type=float, default=1800,
                    help="kill metrics.py on one run after this many seconds (default 1800, 0 = no limit); "
                         "recorded as metrics None with metrics_error")
-    r.add_argument("--app", help="run this binary (the Qt app's headless interface, e.g. upstream "
-                                 "AutoRemesher) instead of building REF's CLI; REF is then a label")
+    r.add_argument("--app", help="run this binary (upstream AutoRemesher's Qt app, headless, "
+                                 "or one with its interface) instead of building REF's CLI; REF is then a label")
     r.add_argument("--target-map", help='JSON {"mesh": {"T": requested}}: ask for another count on target T')
     r.add_argument("--external-rss", action="store_true",
                    help="peak RSS from /usr/bin/time instead of the CLI's report (own run folder)")

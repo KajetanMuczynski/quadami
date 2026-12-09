@@ -184,7 +184,7 @@ def _draw_build(layout, executable, always_both=False):
 
 class RemeshSettings(bpy.types.PropertyGroup):
     # Exactly the parameters of the core's remesh() (docs/INTERFACE.md section 3),
-    # with the Qt app's ranges. Tooltips state measured behaviour
+    # with the ranges of AutoRemesher's original app. Tooltips state measured behaviour
     # (research/baseline-and-profiling.md section 4.5, code-to-math-spec.md).
     target_quads: IntProperty(
         name="Target Quads", default=5000, min=1, max=worker.MAXIMUM_TARGET_QUADS,

@@ -16,7 +16,7 @@
  *
  *  SPDX-License-Identifier: GPL-3.0-or-later
  */
-// autoremesher-cli: the remeshing core behind a command line, without Qt.
+// autoremesher-cli: the remeshing core behind a command line.
 // The Blender add-on runs it as its worker process (addon/README.md).
 #include "build_id.h"
 #include "objfile.h"

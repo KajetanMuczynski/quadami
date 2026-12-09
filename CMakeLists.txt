@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Quadami contributors
 #
-# Qt-free build of the remeshing core and its command line, autoremesher-cli
-# (the Blender add-on's worker). The Qt app is still built with qmake
-# (autoremesher.pro).
+# Build of the remeshing core and its command line, autoremesher-cli
+# (the Blender add-on's worker).
 #
 #   cmake -S . -B build/cli -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build/cli --config Release --parallel 2
@@ -103,7 +102,7 @@ else()
     target_compile_options(autoremesher_samemath PRIVATE -w)
 endif()
 
-# The same core sources autoremesher.pro compiles into the Qt app.
+# The core sources (tools/bench/bench/CMakeLists.txt globs the same folder).
 add_library(autoremesher_core STATIC
     src/AutoRemesher/autoremesher.cpp
     src/AutoRemesher/constrainedleastsquares.cpp
@@ -180,7 +179,7 @@ if(MSVC)
     # /utf-8: sources are UTF-8. Third-party code is noisy at /W3.
     target_compile_options(autoremesher_core PRIVATE /bigobj /utf-8 /W1)
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-    # As autoremesher.pro (unix:!macx): x86-64-v2 keeps old CPUs supported.
+    # x86-64-v2 keeps old CPUs supported.
     target_compile_options(autoremesher_core PRIVATE $<$<CONFIG:Release>:-O3 -funroll-loops -march=x86-64-v2>)
 endif()
 
