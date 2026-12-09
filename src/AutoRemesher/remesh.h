@@ -37,7 +37,7 @@
 namespace AutoRemesher {
 
 const int InterfaceVersionMajor = 1;
-const int InterfaceVersionMinor = 23;
+const int InterfaceVersionMinor = 24;
 
 // Since 1.3.  Peak memory grows linearly with the target, by about this much
 // per quad at Quality resolution (21 KB measured on spot at 25k-100k quads;
@@ -68,10 +68,17 @@ enum class Extractor {
 // onto the surface.  Laplacian: the 3D step; it rounds ridges and creases off,
 // and on sculpts most of the shape the output loses is lost there
 // (research/few-triangles-2026-10-26.md).  Tangential: the same step without
-// its part along the vertex normal, so vertices slide over the surface.
+// its part along the vertex normal, so vertices slide over the surface; it
+// keeps thin parts but twists more quads (research/thin-zremesher-2026-12-07.md).
+// Since 1.24, ThinPart, the default: Laplacian, but Tangential near vertices
+// where the surface is thinner than about one quad edge (material or a gap)
+// or where a Laplacian step lands on the far side; most of Tangential's
+// thin-part gain at a small part of its extra twisted quads
+// (research/keep-ridges-local-2026-12-08.md).
 enum class QuadSmoothing {
     Laplacian,
-    Tangential
+    Tangential,
+    ThinPart
 };
 
 // Defaults are those of the command line.
@@ -104,7 +111,7 @@ struct RemeshParameters {
     // default; diagnostics input_fold_spikes and input_fold_spike_drop_quads).
     bool flattenSpikes = false;
     // Since 1.9.
-    QuadSmoothing quadSmoothing = QuadSmoothing::Laplacian;
+    QuadSmoothing quadSmoothing = QuadSmoothing::ThinPart;
     // Since 1.12.  > 0: also count lost parts at the quad width of this
     // target (QualityReport::referenceLostParts), so a host can tell whether
     // the parts an earlier run at this target lost came back.  Changes no
@@ -544,7 +551,7 @@ bool parseMeshResolution(const std::string& text, MeshResolution* resolution);
 // "qex" and "trace".
 const char* toString(Extractor extractor);
 bool parseExtractor(const std::string& text, Extractor* extractor);
-// "laplacian" and "tangential".
+// "laplacian", "tangential" and "thin-part".
 const char* toString(QuadSmoothing smoothing);
 bool parseQuadSmoothing(const std::string& text, QuadSmoothing* smoothing);
 

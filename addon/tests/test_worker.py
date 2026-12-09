@@ -1190,6 +1190,10 @@ class CliTest(unittest.TestCase):
                                 {"target_quads": 500, "quad_smoothing": "tangential"})
         self.assertEqual(outcome.status, "ok", outcome.message + "\n" + outcome.log)
         self.assertEqual(outcome.report["parameters"]["quad_smoothing"], "tangential")
+        thin = worker.remesh(EXECUTABLE, self.positions.astype(np.float32), self.triangles,
+                             {"target_quads": 500, "quad_smoothing": "thin-part"})
+        self.assertEqual(thin.status, "ok", thin.message + "\n" + thin.log)
+        self.assertEqual(thin.report["parameters"]["quad_smoothing"], "thin-part")
 
     def test_surface_fit_flag(self):
         plain = worker.remesh(EXECUTABLE, self.positions.astype(np.float32), self.triangles, {"target_quads": 500})

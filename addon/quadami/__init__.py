@@ -244,14 +244,16 @@ class RemeshSettings(bpy.types.PropertyGroup):
     quad_smoothing: EnumProperty(
         name="Quad Smoothing",
         items=(
+            ("thin-part", "Keep Thin Parts", "Evens out the quads in 3D, but slides them along the surface "
+                                             "where the model is thinner than about one quad or has a "
+                                             "narrow gap, so vines, laces and ear rims stay"),
             ("laplacian", "Standard", "Evens out the quads by moving them in 3D, which rounds off "
-                                      "ridges, swirls and sharp edges"),
-            ("tangential", "Keep Ridges", "Evens out the quads by sliding them along the surface: "
-                                          "on test sculpts a third to a half less of the shape lost, "
-                                          "but sometimes a few more flipped quads in deep grooves "
-                                          "(experimental)"),
+                                      "ridges, swirls and sharp edges and thins out vines and laces"),
+            ("tangential", "Keep Ridges", "Evens out the quads by sliding them along the surface "
+                                          "everywhere: keeps the most of ridges and thin parts, but "
+                                          "twists more quads"),
         ),
-        default="laplacian",
+        default="thin-part",
         description="How the quads are evened out after they are found")
     surface_fit: BoolProperty(
         name="Fit Surface",

@@ -96,8 +96,9 @@ namespace {
             return "resolution must be fast or quality";
         if (Extractor::Qex != parameters.extractor && Extractor::Trace != parameters.extractor)
             return "extractor must be qex or trace";
-        if (QuadSmoothing::Laplacian != parameters.quadSmoothing && QuadSmoothing::Tangential != parameters.quadSmoothing)
-            return "quad smoothing must be laplacian or tangential";
+        if (QuadSmoothing::Laplacian != parameters.quadSmoothing && QuadSmoothing::Tangential != parameters.quadSmoothing
+            && QuadSmoothing::ThinPart != parameters.quadSmoothing)
+            return "quad smoothing must be laplacian, tangential or thin-part";
         return nullptr;
     }
 
@@ -1054,7 +1055,14 @@ bool parseExtractor(const std::string& text, Extractor* extractor)
 
 const char* toString(QuadSmoothing smoothing)
 {
-    return QuadSmoothing::Tangential == smoothing ? "tangential" : "laplacian";
+    switch (smoothing) {
+    case QuadSmoothing::Tangential:
+        return "tangential";
+    case QuadSmoothing::ThinPart:
+        return "thin-part";
+    default:
+        return "laplacian";
+    }
 }
 
 bool parseQuadSmoothing(const std::string& text, QuadSmoothing* smoothing)
@@ -1063,6 +1071,8 @@ bool parseQuadSmoothing(const std::string& text, QuadSmoothing* smoothing)
         *smoothing = QuadSmoothing::Laplacian;
     else if ("tangential" == text)
         *smoothing = QuadSmoothing::Tangential;
+    else if ("thin-part" == text)
+        *smoothing = QuadSmoothing::ThinPart;
     else
         return false;
     return true;
@@ -1116,6 +1126,7 @@ static std::unique_ptr<::AutoRemesher::AutoRemesher> makeEngine(const RemeshRequ
     engine.setKeepParts(parameters.keepParts);
     engine.setRaiseIslands(parameters.raiseIslands);
     engine.setTangentialQuadSmoothing(QuadSmoothing::Tangential == parameters.quadSmoothing);
+    engine.setThinPartQuadSmoothing(QuadSmoothing::ThinPart == parameters.quadSmoothing);
     engine.setSurfaceFit(parameters.surfaceFit);
     engine.setTrianglesPerQuad(MeshResolution::Fast == parameters.resolution
             ? ::AutoRemesher::FastTrianglesPerQuad
