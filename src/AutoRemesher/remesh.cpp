@@ -22,7 +22,6 @@
 #include <AutoRemesher/InputCache>
 #include <AutoRemesher/MeasureMesh>
 #include <AutoRemesher/Remesh>
-#include <AutoRemesher/RemeshPreview>
 #include <AutoRemesher/SurfaceProjector>
 #include <AutoRemesher/Symmetry>
 #include <algorithm>
@@ -1247,7 +1246,6 @@ static void fillPlan(const RemeshRequest& request, const ::AutoRemesher::AutoRem
 
 static RemeshResult runRemesh(const RemeshRequest& request,
     const RemeshCallbacks& callbacks,
-    RemeshPreview* preview,
     InputCacheUse* cache)
 {
     const auto start = std::chrono::steady_clock::now();
@@ -1274,7 +1272,7 @@ static RemeshResult runRemesh(const RemeshRequest& request,
     auto enginePointer = makeEngine(request, callbacks, cache);
     auto& engine = *enginePointer;
     const RemeshParameters& parameters = request.parameters;
-    engine.setKeepPreviewData(nullptr != preview);
+    engine.setKeepPreviewData(false);
     if (callbacks.planReady) {
         engine.setPlanReadyHandler([&]() {
             RemeshResult plan;
@@ -1323,8 +1321,6 @@ static RemeshResult runRemesh(const RemeshRequest& request,
     const size_t marksPartlyDroppedIslands = engine.markedEdgesPartlyDroppedIslandCount();
     const size_t marksTooDenseIslands = engine.markedEdgesTooDenseIslandCount();
     const size_t sharpDroppedIslands = engine.sharpEdgesDroppedIslandCount();
-    if (nullptr != preview)
-        preview->phaseReport = engine.phaseReport();
     result.stageDiagnostics = engine.takeDiagnostics();
     if (!result.stageDiagnostics.empty())
         report.diagnostics = summarizeDiagnostics(result.stageDiagnostics);
@@ -1378,19 +1374,6 @@ static RemeshResult runRemesh(const RemeshRequest& request,
         report.guides = measureGuides(request.positions, request.guideEdges, mesh);
         report.diagnostics.emplace_back("guide_report_ms",
             1000.0 * std::chrono::duration<double>(std::chrono::steady_clock::now() - guidesStart).count());
-    }
-
-    if (nullptr != preview) {
-        preview->decimated = engine.decimated();
-        preview->decimatedVertices = engine.decimatedVertices();
-        preview->decimatedTriangles = engine.decimatedTriangles();
-        preview->isotropicVertices = engine.isotropicVertices();
-        preview->isotropicTriangles = engine.isotropicTriangles();
-        preview->isotropicTriangleUvs = engine.isotropicTriangleUvs();
-        preview->isotropicOriginalTriangleUvs = engine.isotropicOriginalTriangleUvs();
-        preview->isotropicExtractedConnectionMoved = engine.isotropicExtractedConnectionMoved();
-        preview->isotropicSingularVertices = engine.isotropicSingularVertices();
-        preview->isotropicExtractedConnections = engine.isotropicExtractedConnections();
     }
 
     if (0 == report.faceCount)
@@ -1577,12 +1560,10 @@ static RemeshResult withInputCache(const RemeshRequest& request, Run run)
     return run(filled.positions.empty() ? request : filled, &cache);
 }
 
-RemeshResult remeshWithPreview(const RemeshRequest& request,
-    const RemeshCallbacks& callbacks,
-    RemeshPreview* preview)
+RemeshResult remeshWhole(const RemeshRequest& request, const RemeshCallbacks& callbacks)
 {
     return withInputCache(request, [&](const RemeshRequest& used, InputCacheUse* cache) {
-        return runRemesh(used, callbacks, preview, cache);
+        return runRemesh(used, callbacks, cache);
     });
 }
 
@@ -1590,7 +1571,7 @@ RemeshResult remesh(const RemeshRequest& request, const RemeshCallbacks& callbac
 {
     if (0 != request.parameters.symmetryAxes)
         return remeshSymmetric(request, callbacks);
-    return remeshWithPreview(request, callbacks, nullptr);
+    return remeshWhole(request, callbacks);
 }
 
 static RemeshResult runPlan(const RemeshRequest& request, const RemeshCallbacks& callbacks, InputCacheUse* cache)

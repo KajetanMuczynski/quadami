@@ -36,6 +36,10 @@ namespace AutoRemesher {
 // copy shares them, so the halves are welded exactly.
 RemeshResult remeshSymmetric(const RemeshRequest& request, const RemeshCallbacks& callbacks);
 
+// remesh() without the symmetry split: the whole request in one run, whatever
+// its symmetryAxes.  remeshSymmetric() runs each cut half through it.
+RemeshResult remeshWhole(const RemeshRequest& request, const RemeshCallbacks& callbacks);
+
 // The steps, for tests.  Planes are given by axis (0, 1, 2), center and
 // side: +1 keeps axis >= center, -1 keeps axis <= center.
 struct SymmetryPlane {

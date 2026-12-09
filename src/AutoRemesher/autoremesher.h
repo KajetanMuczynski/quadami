@@ -191,8 +191,8 @@ public:
     }
 
     // Keep the intermediate meshes, UVs and extraction connections of every
-    // island for the preview getters (decimatedVertices() and the like).
-    // Hosts that show no preview turn it off: on inputs with thousands of
+    // island for the debug getters (decimatedVertices() and the like; read by
+    // ar_bench and decimation_topology_test).  remesh() turns it off: on inputs with thousands of
     // islands these copies took a third of the peak memory.
     void setKeepPreviewData(bool keep)
     {
