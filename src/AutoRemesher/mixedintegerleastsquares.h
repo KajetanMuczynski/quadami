@@ -110,6 +110,16 @@ public:
     // Returns false, changing nothing, for a fixed or unknown variable.
     bool setKernelValue(size_t kernelVariable, double value);
 
+    // Research (track injective-rounding): what a rounding done outside this
+    // class needs. The period of a kernel variable (0: not an integer), its
+    // lower bound (-infinity: none), the energy rows in kernel variables, and
+    // fixing a variable at a value the caller rounded it to.
+    int kernelPeriod(size_t kernelVariable) const;
+    double kernelLowerBound(size_t kernelVariable) const;
+    size_t energyRowCount() const;
+    void energyRow(size_t row, std::vector<std::pair<size_t, double>>* coefficients, double* rhs, double* weight) const;
+    bool fixKernelValue(size_t kernelVariable, double value);
+
     // Diagnostics only; none of these change the solve.
 
     // What the last solveIteration() rounded and how its solve went.  A

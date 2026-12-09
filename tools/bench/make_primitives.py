@@ -20,7 +20,7 @@ import numpy as np
 # Blender's default.
 PRIMITIVES = {
     "cube": ("primitive_cube_add", {}),
-    "uvsphere": ("primitive_uv_sphere_add", {}),
+    "uvsphere": ("primitive_uv_sphere_add", {}),   # triangles sorted, see SORTED
     "icosphere_s1": ("primitive_ico_sphere_add", {"subdivisions": 1}),
     "icosphere": ("primitive_ico_sphere_add", {}),
     "icosphere_s3": ("primitive_ico_sphere_add", {"subdivisions": 3}),
@@ -38,6 +38,18 @@ PRIMITIVES = {
     "cylinder_open": ("primitive_cylinder_add", {"end_fill_type": "NOTHING"}),
 }
 
+# Blender emits the UV sphere's loop triangles in another order from run to run (bpy 5.3.0: 7 runs, 7 orders;
+# same vertices and triangles), and the remesher's output depends on the order. Its triangles are written in a
+# fixed order: each one starts at its smallest vertex index (orientation kept), then sorted by those indices.
+# Only where the order is unstable, so the other meshes stay as they were (Kajetan, 2026-12-08;
+# docs/sessions/2026-12-08-regenerated-test-sets.md).
+SORTED = {"uvsphere"}
+
+
+def canonical(tri):
+    tri = np.array([np.roll(t, -int(np.argmin(t))) for t in tri])
+    return tri[np.lexsort(tri.T[::-1])]
+
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -53,14 +65,15 @@ def main():
             obj.modifiers.new("Subdivision", "SUBSURF").levels = subsurf[0]
         ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
         mesh = ev.to_mesh()
-        # Blender can emit a mesh's loop triangles in another order from run to run (seen on the UV
-        # sphere); the triangles are the same, but the remesher's output may depend on the order.
+        # Blender can emit a mesh's loop triangles in another order from run to run (see SORTED).
         mesh.calc_loop_triangles()
         pos = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
         mesh.vertices.foreach_get("co", pos)
         tri = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
         mesh.loop_triangles.foreach_get("vertices", tri)
         ev.to_mesh_clear()
+        if name in SORTED:
+            tri = canonical(tri.reshape(-1, 3)).reshape(-1)
         path = os.path.join(args.out, name + ".obj")
         with open(path, "w") as f:
             f.write("".join("v %.9g %.9g %.9g\n" % tuple(p) for p in pos.reshape(-1, 3).astype(np.float64)))

@@ -28,6 +28,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
+#include <utility>
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 
@@ -175,7 +177,22 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
     // keeps the two quarter turns the tip does not take right next to it, and
     // the quads between them fold. Without guidance near the tip the smooth
     // field moves them away.
-    size_t unguidedFaces = 0;
+    // Research (track field-curvature-diffuse, --experiment field_diffuse=T,
+    // T >= 0): the curvature target as a 4th-power vector of length
+    // certainty is diffused for time T mean face areas, then the field is
+    // solved once against it (T = 0: once against the raw target). Unset: the
+    // five solves below, whose later ones aim at the previous solution.
+    double diffuseTime = -1.0;
+    if (const char* diffuseText = std::getenv("AUTOREMESHER_FIELD_DIFFUSE")) {
+        char* end = nullptr;
+        const double value = std::strtod(diffuseText, &end);
+        if (end != diffuseText && *end == '\0' && std::isfinite(value) && value >= 0.0)
+            diffuseTime = value;
+    }
+
+    // Faces within the tip radius of a conical tip, which curvature does not
+    // guide.
+    std::vector<char> tipBall(faces, 0);
     if (nullptr != tipVertices && !tipVertices->empty()) {
         const double radius = kTipUnguidedEdges * mesh.averageEdgeLength();
         std::vector<size_t> stamp(mesh.vertexCount(), SurfaceMesh::npos);
@@ -187,11 +204,7 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
             stamp[tip] = tip;
             for (size_t i = 0; i < ball.size(); ++i)
                 for (const size_t c : mesh.cornersAroundVertex(ball[i])) {
-                    const size_t f = mesh.cornerFace(c);
-                    if (!locked[f] && certainty[f] > 0.0) {
-                        certainty[f] = 0.0;
-                        ++unguidedFaces;
-                    }
+                    tipBall[mesh.cornerFace(c)] = 1;
                     const size_t u = mesh.cornerVertex(mesh.nextCorner(c));
                     if (stamp[u] == tip || (mesh.position(u) - mesh.position(tip)).length() > radius)
                         continue;
@@ -200,6 +213,14 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
                 }
         }
     }
+    // The raw target before the tip rule, for the diffusion.
+    const std::vector<double> rawCertainty = certainty;
+    size_t unguidedFaces = 0;
+    for (size_t f = 0; f < faces; ++f)
+        if (tipBall[f] && !locked[f] && certainty[f] > 0.0) {
+            certainty[f] = 0.0;
+            ++unguidedFaces;
+        }
 
     const auto normalizePeriodic = [&]() {
         tbb::parallel_for(tbb::blocked_range<size_t>(0, faces), [&](const tbb::blocked_range<size_t>& range) {
@@ -214,6 +235,83 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
     };
 
     normalizePeriodic();
+
+    // The rotation, as 4th powers, that carries face f's field into face g's
+    // frame across the edge of corner c (f the face of c, g the other one).
+    const auto edgeTransport = [&](size_t c, size_t f, size_t g) {
+        const double transport = -kSymmetry * (tangentAngle(mesh.edgeVector(c), facetBases[g]) - tangentAngle(mesh.edgeVector(c), facetBases[f]));
+        return std::make_pair(std::cos(transport), std::sin(transport));
+    };
+    const auto faceArea = [&](size_t f) {
+        return 0.5 * Vector3::crossProduct(mesh.edgeVector(3 * f), mesh.edgeVector(3 * f + 1)).length();
+    };
+
+    // What the measures compare against: the raw target and its weight
+    // after the tip rule, before any diffusion.
+    const std::vector<double> rawTarget = periodic;
+    std::vector<double> alignWeight(faces, 0.0);
+    for (size_t f = 0; f < faces; ++f)
+        if (!locked[f] && certainty[f] > 0.0)
+            alignWeight[f] = certainty[f] * faceArea(f);
+
+    size_t diffusedFaces = 0;
+    if (diffuseTime > 0.0) {
+        // min sum_f A_f |x_f - D_f|^2 + T * meanArea * sum_edges |R x_f - x_g|^2,
+        // i.e. (M + T * meanArea * L) x = M D.
+        double totalArea = 0.0;
+        for (size_t f = 0; f < faces; ++f)
+            totalArea += faceArea(f);
+        const double edgeWeight = diffuseTime * totalArea / (double)faces;
+        ConstrainedLeastSquares diffusion(2 * faces);
+        for (size_t f = 0; f < faces; ++f) {
+            const double area = faceArea(f);
+            if (!(area > 0.0))
+                continue;
+            const double length = locked[f] ? 0.0 : rawCertainty[f];
+            diffusion.addEnergy({ { 2 * f, 1.0 } }, length * periodic[2 * f], area);
+            diffusion.addEnergy({ { 2 * f + 1, 1.0 } }, length * periodic[2 * f + 1], area);
+        }
+        if (edgeWeight > 0.0)
+            for (size_t c = 0; c < mesh.cornerCount(); ++c) {
+                const size_t other = mesh.oppositeCorner(c);
+                if (other == SurfaceMesh::npos)
+                    continue;
+                const size_t f = mesh.cornerFace(c), g = mesh.cornerFace(other);
+                if (f < g)
+                    continue;
+                const auto rotation = edgeTransport(c, f, g);
+                diffusion.addEnergy({ { 2 * f, rotation.first }, { 2 * f + 1, rotation.second }, { 2 * g, -1.0 } }, 0.0, edgeWeight);
+                diffusion.addEnergy({ { 2 * f, -rotation.second }, { 2 * f + 1, rotation.first }, { 2 * g + 1, -1.0 } }, 0.0, edgeWeight);
+            }
+        std::vector<double> diffused;
+        if (!diffusion.solve(&diffused)) {
+            if (nullptr != diagnostics) {
+                DiagnosticRecord failed("frame_field");
+                failed.set("ok", 0.0).set("field_diffuse", diffuseTime);
+                appendSolveStats(&failed, "diffuse", diffusion.lastSolveStats());
+                diagnostics->push_back(std::move(failed));
+            }
+            return false;
+        }
+        double longest = 0.0;
+        for (size_t f = 0; f < faces; ++f)
+            if (!locked[f])
+                longest = std::max(longest, std::hypot(diffused[2 * f], diffused[2 * f + 1]));
+        for (size_t f = 0; f < faces; ++f) {
+            if (locked[f])
+                continue;
+            const double length = std::hypot(diffused[2 * f], diffused[2 * f + 1]);
+            if (!(longest > 0.0) || !(length > 1e-30 * longest) || tipBall[f]) {
+                certainty[f] = 0.0;
+                continue;
+            }
+            periodic[2 * f] = diffused[2 * f] / length;
+            periodic[2 * f + 1] = diffused[2 * f + 1] / length;
+            certainty[f] = length / longest;
+            ++diffusedFaces;
+        }
+    }
+
     ConstrainedLeastSquares system(2 * faces);
     for (size_t f = 0; f < faces; ++f)
         if (locked[f]) {
@@ -227,8 +325,8 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
         const size_t f = mesh.cornerFace(c), g = mesh.cornerFace(other);
         if (f < g)
             continue;
-        const double transport = -kSymmetry * (tangentAngle(mesh.edgeVector(c), facetBases[g]) - tangentAngle(mesh.edgeVector(c), facetBases[f]));
-        const double co = std::cos(transport), si = std::sin(transport);
+        const auto rotation = edgeTransport(c, f, g);
+        const double co = rotation.first, si = rotation.second;
         system.addEnergy({ { 2 * f, co }, { 2 * f + 1, si }, { 2 * g, -1.0 } }, 0.0);
         system.addEnergy({ { 2 * f, -si }, { 2 * f + 1, co }, { 2 * g + 1, -1.0 } }, 0.0);
     }
@@ -260,7 +358,17 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
     };
 
     std::vector<double> solved;
-    for (size_t iteration = 0; iteration < 5; ++iteration) {
+    // Round 2 of the track (--experiment field_diffuse_solves=N, 1 to 5):
+    // with field_diffuse, N solves, the later ones aiming at the previous
+    // solution as without it.
+    size_t diffuseSolves = 1;
+    if (const char* solvesText = std::getenv("AUTOREMESHER_FIELD_DIFFUSE_SOLVES")) {
+        const int value = std::atoi(solvesText);
+        if (value >= 1 && value <= 5)
+            diffuseSolves = (size_t)value;
+    }
+    const size_t iterations = diffuseTime >= 0.0 ? diffuseSolves : 5;
+    for (size_t iteration = 0; iteration < iterations; ++iteration) {
         size_t rowIndex = 0;
         for (size_t f = 0; f < faces; ++f)
             if (certainty[f] > 0.0) {
@@ -278,6 +386,35 @@ bool FrameField::create(const SurfaceMesh& mesh, const FeatureEdgeSet& sharpEdge
                 ++zeroPeriodic;
         normalizePeriodic();
     }
+    // Measures (track field-curvature-diffuse): the final cross against the
+    // raw curvature target, weighted by raw certainty times area, in degrees
+    // in [0, 45]; and the mean squared jump of the unit 4th-power field
+    // across interior edges.
+    double alignSum = 0.0, alignWeightSum = 0.0, jumpSum = 0.0;
+    size_t interiorEdges = 0;
+    for (size_t f = 0; f < faces; ++f)
+        if (alignWeight[f] > 0.0) {
+            const double difference = std::atan2(rawTarget[2 * f] * periodic[2 * f + 1] - rawTarget[2 * f + 1] * periodic[2 * f],
+                rawTarget[2 * f] * periodic[2 * f] + rawTarget[2 * f + 1] * periodic[2 * f + 1]);
+            alignSum += alignWeight[f] * std::fabs(difference) / kSymmetry * 180.0 / M_PI;
+            alignWeightSum += alignWeight[f];
+        }
+    for (size_t c = 0; c < mesh.cornerCount(); ++c) {
+        const size_t other = mesh.oppositeCorner(c);
+        if (other == SurfaceMesh::npos)
+            continue;
+        const size_t f = mesh.cornerFace(c), g = mesh.cornerFace(other);
+        if (f < g)
+            continue;
+        const auto rotation = edgeTransport(c, f, g);
+        const double u = rotation.first * periodic[2 * f] + rotation.second * periodic[2 * f + 1] - periodic[2 * g];
+        const double v = -rotation.second * periodic[2 * f] + rotation.first * periodic[2 * f + 1] - periodic[2 * g + 1];
+        jumpSum += u * u + v * v;
+        ++interiorEdges;
+    }
+    record.set("field_diffuse", diffuseTime).set("diffused_faces", (double)diffusedFaces).set("solves", (double)iterations);
+    record.set("align_deg", alignWeightSum > 0.0 ? alignSum / alignWeightSum : 0.0);
+    record.set("dirichlet", interiorEdges > 0 ? jumpSum / (double)interiorEdges : 0.0);
     finishRecord(true);
     field->resize(faces);
     tbb::parallel_for(tbb::blocked_range<size_t>(0, faces), [&](const tbb::blocked_range<size_t>& range) {

@@ -28,6 +28,7 @@
 #include <AutoRemesher/SurfaceMesh>
 #include <AutoRemesher/TMesh>
 #include <AutoRemesher/TMeshQuantizer>
+#include <AutoRemesher/InjectiveRounding>
 #include <AutoRemesher/Untangler>
 
 #include <algorithm>
@@ -1653,6 +1654,86 @@ namespace {
         result->set(prefix + "_factorizations", (double)factorizations);
     }
 
+    // Research (track injective-rounding): the whole relaxed cover is
+    // untangled (as continuous_retarget does), then every integer is rounded
+    // by InjectiveRounding with the faces positive at that point guarded.
+    void injectiveRounding(const SurfaceMesh& mesh, const std::vector<FaceFrame>& frames, double rescale, bool oneAtATime,
+        MixedIntegerLeastSquares* s, DiagnosticRecord* result)
+    {
+        untangleCover(mesh, frames, untangleWholeMap, s, result, "ir_start_untangle", 60, 300);
+        InjectiveRounding::Options options;
+        options.oneAtATime = oneAtATime;
+        // Diagnostic only, not an arm: the LM iteration cap (Directional: 100).
+        if (const char* most = std::getenv("AUTOREMESHER_INJECTIVE_ROUNDING_ITERATIONS"))
+            options.maximumIterations = (size_t)std::max(1, std::atoi(most));
+        const size_t n = s->kernelSize();
+        InjectiveRounding rounding(n, options);
+        for (size_t k = 0; k < n; ++k)
+            if (s->kernelPeriod(k) > 0)
+                rounding.setInteger(k, s->kernelPeriod(k), s->kernelLowerBound(k));
+        std::vector<std::pair<size_t, double>> coefficients;
+        for (size_t r = 0; r < s->energyRowCount(); ++r) {
+            double rhs = 0.0, weight = 0.0;
+            s->energyRow(r, &coefficients, &rhs, &weight);
+            rounding.addEnergyRow(coefficients, rhs, weight);
+        }
+        const auto positive = [&](size_t f) {
+            const auto uv = [&](size_t c) { return Vector2(s->value(2 * c), s->value(2 * c + 1)); };
+            return Predicates::orient2d(uv(3 * f), uv(3 * f + 1), uv(3 * f + 2)) > 0;
+        };
+        std::vector<char> startPositive(mesh.faceCount(), 0);
+        for (size_t f = 0; f < mesh.faceCount(); ++f) {
+            const FaceFrame& frame = frames[f];
+            const Vector2 a = rescale * frame.map(mesh.edgeVector(3 * f));
+            const Vector2 b = -rescale * frame.map(mesh.edgeVector(3 * f + 2));
+            const double targetCross = a.x() * b.y() - a.y() * b.x();
+            std::array<InjectiveRounding::Coordinate, 6> corners;
+            for (size_t i = 0; i < 6; ++i)
+                s->kernelTerms(6 * f + i, &corners[i].terms);
+            startPositive[f] = positive(f);
+            rounding.addTriangle(corners, targetCross, startPositive[f]);
+        }
+        std::vector<double> x(n);
+        for (size_t k = 0; k < n; ++k)
+            x[k] = s->kernelValue(k);
+        std::vector<std::pair<size_t, double>> rounded;
+        InjectiveRounding::Stats stats;
+        const bool success = rounding.round(&x, &rounded, &stats);
+        std::vector<char> isRounded(n, 0);
+        for (const auto& item : rounded) {
+            isRounded[item.first] = 1;
+            s->fixKernelValue(item.first, item.second);
+        }
+        for (size_t k = 0; k < n; ++k)
+            if (!isRounded[k])
+                s->setKernelValue(k, x[k]);
+        // Line IR-1: a face still guarded must be positive.
+        size_t newFolds = 0, startFolds = 0;
+        for (size_t f = 0; f < mesh.faceCount(); ++f) {
+            startFolds += !startPositive[f];
+            newFolds += rounding.guarded(f) && !positive(f);
+        }
+        result->set("ir_mode", oneAtATime ? 1.0 : 2.0);
+        result->set("ir_success", success ? 1.0 : 0.0);
+        result->set("ir_failures", (double)stats.failures);
+        result->set("ir_integers", (double)stats.integers);
+        result->set("ir_variables", (double)stats.variables);
+        result->set("ir_steps", (double)stats.steps);
+        result->set("ir_fixed_without_solve", (double)stats.fixedWithoutSolve);
+        result->set("ir_solves", (double)stats.solves);
+        result->set("ir_iterations", (double)stats.iterations);
+        result->set("ir_factorizations", (double)stats.factorizations);
+        result->set("ir_accepted_steps", (double)stats.acceptedSteps);
+        result->set("ir_guarded", (double)stats.guardedFaces);
+        result->set("ir_unguarded", (double)stats.unguardedFaces);
+        result->set("ir_start_folds", (double)startFolds);
+        result->set("ir_released", (double)stats.releasedFaces);
+        result->set("ir_raised_to_bound", (double)stats.raisedToBound);
+        result->set("ir_new_folds", (double)newFolds);
+        result->set("ir_largest_miss", stats.largestMiss);
+        result->set("ir_seconds", stats.seconds);
+    }
+
     // How many rows of quads lie between a guide and a cone next to it
     // (TODO 5.7, research). A guide edge with an isoline constraint lies on
     // an integer grid line, and so does every cone, so in the chart of the
@@ -2169,6 +2250,11 @@ namespace {
         const size_t maximumIterations = std::max<size_t>(100, nullptr != roundBatches ? 4 * (size_t)std::max(0, std::atoi(roundBatches)) + 8 : 0);
         const size_t expectedIterations = 1 + MixedIntegerLeastSquares::expectedRoundingPasses();
         size_t iterations = 0;
+        double continuousRescale = 1.0;
+        // Research (track injective-rounding): AUTOREMESHER_INJECTIVE_ROUNDING
+        // = one | batch rounds with InjectiveRounding instead of the batches
+        // below (docs/research/tracks/injective-rounding.md).
+        const char* injective = std::getenv("AUTOREMESHER_INJECTIVE_ROUNDING");
         for (size_t iteration = 0; iteration < maximumIterations; ++iteration) {
             report(0.3f + 0.65f * std::min(1.0f, (float)iteration / expectedIterations),
                 "Rounding cover to integers");
@@ -2192,7 +2278,8 @@ namespace {
             if (!solved)
                 return false;
             if (0 == iteration) {
-                result->set("continuous_rescale", matchCellCount(mesh, expectedCells, &s));
+                continuousRescale = matchCellCount(mesh, expectedCells, &s);
+                result->set("continuous_rescale", continuousRescale);
                 if (const char* stiffen = std::getenv("AUTOREMESHER_CONTINUOUS_STIFFEN")) {
                     // Research (TODO 5.7): local stiffening of the relaxed
                     // cover (Bommes et al. 2009, section 5.1, in its
@@ -2409,6 +2496,8 @@ namespace {
                     return true;
                 }
             }
+            if (0 == iteration && nullptr != injective)
+                injectiveRounding(mesh, frames, continuousRescale, std::string("batch") != injective, &s, result);
             if (s.converged())
                 break;
         }

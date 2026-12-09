@@ -74,15 +74,15 @@ Re-implementing a method from its paper does not copy code, so the source reposi
 |---|---|---|---|---|
 | CoMISo (MIQ solver) | **GPL-3.0-only** (COPYING, 2018-era commit; re-check master) | [P] | **GPL3-ONLY** | param §0.7 |
 | libigl core / `igl/copyleft/comiso` (MIQ) | MPL-2.0 / GPL-3 (wraps CoMISo) | [P] | OK-MIT / **GPL3-ONLY** | cross, size §6 |
-| libSatsuma (Bi-MDF solver) | MIT | [P] | OK-MIT | param §3.2, extr §3.2 |
+| libSatsuma (`github.com/cgg-bern/libSatsuma`, Heistermann 2023's Bi-MDF solver) | MIT (LICENSE "Copyright (c) 2023 Martin Heistermann", re-read 2026-12-08) | [P] LICENSE read, not built | OK-MIT | param §3.2, extr §3.2, `docs/research/CODE.md` |
 | Blossom-V (optional libSatsuma dependency) | research/evaluation only, no redistribution | [P] | **NO**: build with `-DSATSUMA_ENABLE_BLOSSOM5=0` | extr §3.2 |
 | quadwild-bimdf | GPL-3.0; depends on vcglib (GPL-3.0), **CoMISo**, OpenMesh, libigl, lemon, xfield_tracer (GPL-3.0), lpsolve | [P] | **GPL3-ONLY** (through CoMISo); keep Gurobi and Blossom-V off | extr §3.2 |
 | QuadWild (original) | GPL-3.0-or-later (LICENSE is GPLv3; header of `components/quad_from_patches/quad_from_patches.h` says "or any later version", one header sampled 2026-10-14); quantization needs Gurobi | [P] | OK-GPL3 without Gurobi; Gurobi **NO** | extr §3.1; consolidation thread |
-| Metriko (QGP pipeline) | MPL-2.0 | [P] LICENSE | OK-MIT (check per-file "Incompatible With Secondary Licenses") | param §3.2 |
+| Metriko (`github.com/komietty/metriko`, QGP pipeline, pinned to commit `7932da98`) | MPL-2.0; no file carries the "Incompatible With Secondary Licenses" notice (checked by grep, 2026-12-08) | [P] LICENSE, file headers | OK-MIT; keep the MPL header on any copied file | param §3.2, `docs/research/CODE.md` |
 | FSCQ (Liang, Du, Fu 2025) | GPL-3.0, needs Gurobi, ships precompiled `.so` | [P] | **NO** as shipped; ideas only | extr §3.3 |
 | Generalized Motorcycle Graph | BSD-3 | [P] | OK-MIT | extr §3.4 |
 | Gurobi, CPLEX | commercial | [P] | **NO** | param §3.1, perf §0 |
-| Coudert-Osmont et al. 2024 (quantization without T-mesh) | no code found | – | ASK | param §3.2 |
+| Coudert-Osmont et al. 2024 (quantization without T-mesh), code in folder `QuantizationYoann/` of `github.com/etcorman/RectangularSurfaceParameterization` (Corman and Crane 2025's code; `mfagerlund/RectangularSurfaceParameterization` is a fork of it) | AGPL-3.0-or-later per file (SPDX), no root LICENSE: `QuantizationYoann/src/main.cpp` header "Copyright (C) 2022, Coudert--Osmont Yoann, SPDX AGPL-3.0-or-later", the README's licence section the same for the repo; LICENSE, LICENSE.md, LICENSE.txt, LICENCE, COPYING all absent at the root (both repos, raw files of the default branch fetched 2026-12-08) | [P] README and one file header read, not built | **NO** under the no-LICENSE rule; ideas only, re-implement from the paper. Even with a LICENSE, AGPL adds the network-use clause: ASK | param §3.2, `docs/research/CODE.md` |
 | Lyon et al. 2021 (T-mesh quantization) | no code; needs Gurobi | [P] | ASK / NO | size §3.3, perf §3.3 |
 
 ### 4.3 Parametrization (continuous stage, injectivity)
@@ -93,6 +93,7 @@ Re-implementing a method from its paper does not copy code, so the source reposi
 | CEPS (Gillespie, Springborn, Crane 2021), BFF | MIT | [P] | OK-MIT | size §2.2 |
 | `geometryprocessing/penner-optimization` | GPL-3.0 / MPL-2.0 per README | [P] README; LICENSE file to confirm | OK-GPL3 after confirmation | size §2.5, RECONCILIATION L3 |
 | `rjc8237/seamless-parametrization-penner` | no LICENSE file | [P] | **ASK** | param §3.3 |
+| `github.com/hankstag/progressive_embedding` (Shen et al. 2019, the paper of our step T repair) | MPL-2.0 (root LICENSE, read 2026-12-08) | [P] LICENSE read, not built | OK-MIT; keep the MPL header on any copied file | `docs/research/CODE.md` |
 | `rjc8237/feature-aligned-penner` | no LICENSE file | [P] | **ASK** | param §3.3, extr §6 |
 | RSP, `etcorman/RectangularSurfaceParameterization` (Matlab) | **conflicting reads**: no LICENSE file (cross, param) vs AGPL-3.0 (extr) | open | **ASK** until checked | RECONCILIATION L2 |
 | `mlivesu/topological_IGM` | no LICENSE file | [P] | **ASK** | param §3.3, extr §2.4 |
