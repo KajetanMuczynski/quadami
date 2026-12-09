@@ -199,31 +199,79 @@ What would falsify: a first order on any of the three hairpin solves that is stu
 sets (only the three hairpin solves can differ; two of them were checked on 40 orders, one on 200); the
 blade's whole gate (not needed by the rule text); no fresh reviewer has seen H1.
 
-## 0e. Reading rework (rule R2): DRAFT plan text, not frozen, no code
-Frozen only after QGP3D is read (Kajetan sends it), because which numbers must be readable is decided by
-the separation test, and the lines below name draws.
+## 0e. Reading rework (rule R2): plan text, frozen 2026-12-09 before its code and runs
+Replaces the draft of 2026-12-08 (in the history at `857ad37f`). Kajetan, 2026-12-09: QGP3D attached;
+"remember about proofs"; and a rule for every review from now on (below).
 
-**Aim.** Step Z reads every zero strip that the papers' operators could collapse, in particular a strip
-glued to itself along a side (Brueckler, Campen 2023 sections 3.1, 3.2; Lyon 2019 operator 3 asks nothing
-about self-contact). With it, the order of strips stops mattering for whether step Z ends.
-**What changes (N4 and R1 of addenda 10 and 12).**
-- R2a. A strip's ends are chosen among all pairs of passages through the two end layout points; a pair is
-  taken if it is the only one whose two sides read. (Today: the one passage, or the one at a node.)
-- R2b. A side may pass one vertex more than once. Heights belong to positions along the side, not to
-  vertices. In the code: `side.ht` (vertex to height) and `side.v.index(vertex)` go; 13 places use them
-  (`tmesh_zero.py` lines 78, 600, 605, 618, 639 to 641, 770 to 772, 788, 795, 808 at `cd6ae9cc`).
-- R2c. A run of one T-mesh edge is split where its places turn (an edge walked there and back).
-- Nothing else: kept sides, cuts, hand-over, N2, N3, N5, V1, V2, H1 stay as they are.
-**Known before any code [M]:** R2a alone fixes 0 of 25 stuck runs on the real solve; R2a with a loosened
-R2b and no change of the data structure fixes 6 of 25 and brings two new stuck reasons on the draws. So the
-three parts go in together or not at all.
-**Lines (draft).** Fast gate unchanged to the last character. Three sets, split arm: line G against
-`cd6ae9cc`. The real hairpin solve with H1 and V1 off, 60 shuffled orders: stuck 0. The stored draws (seeds
-11 and 31, numbers in `out/`): no stuck reason that today's code does not have; every ended run holds Z1,
-Z2, Z4; every draw still stuck is one the separation test of QGP3D rejects, or is reported by name.
-**After it.** A fresh reviewer on R2 and H1 together; then whether H1 and V2 can be removed.
-**Prior art.** The papers' collapses handle self-adjacent cells by construction; nothing to take as code
-(C4HexMeshing is GPL-3.0 and 3D; not opened).
+**Read for this** [R]: Brückler, Bommes, Campen 2022 (QGP3D), all 19 pages as text from the PDF Kajetan
+attached; no figure seen as an image. What it gives: the validity conditions on the numbers (section 5.3: a
+link must not collapse to a point; two points on critical entities must not collapse except within the
+entities that hold them; a border region must not collapse; a non-contractible cycle must not collapse),
+found by a search for zero paths from every critical entity, entities being whole links and border regions
+and not only their end nodes (definitions 5 and 6: a link may be a cycle). What it does not give: any
+statement that a collapse procedure ends. Its feasibility proof (5.5) is that the integer program has a
+solution; that a valid choice "permits" a map is argued by a mental picture (5.1), and the collapse itself is
+left to Brückler, Campen 2023, which in turn points back here (its 6.2). So neither paper proves that the
+collapse of a valid quantization ends; both say it does.
+**The separation test used below** is the one of track `separation-checks` (`tools/bench/separation_check.py`
+at `aea80e1e`, its SEP and SEP2, written from the same section 5.3; that track's own results are unconfirmed).
+A draw is *valid* here if SEP and SEP2 flag nothing.
+
+**Where the stored draws stand before R2** [M] (37 draws with a double crossing, seeds 11 and 31, numbers in
+`tools/bench/review/2026-12-08-order-free/out/`; step Z as the gate runs it, H1 in):
+
+| Step Z | valid (SEP, SEP2 clean) | not valid |
+|---|---|---|
+| ends, lines hold | 22 | 2 |
+| "a zero stretch between two nodes that cannot move" | 0 | 5 |
+| "a strip with a wall of length zero on its border that is not held" | 0 | 1 |
+| "a strip whose ends are not two points" | **4** | 3 |
+
+The 4 are the target. In each the hairpin strip is the first strip handled. Three of them (seed 11 draw
+`ellipsoid_0.4_0.003/fast-t150/u2` 69; seed 31 draws `ellipsoid_0.15_0.01/fast-t150/u4` 67 and
+`ellipsoid_0.4_0.003/fast-t150/u2` 67): the border passes two different vertices pinned at one end's layout
+point, no vertex and no wall twice. The fourth (seed 31, `ellipsoid_0.4_0.01/quality-t2000/u2` 63): the
+border passes one vertex twice. The three real hairpin solves are valid by the same test.
+
+**Rule, in two stages. Each stage has its own lines, frozen commit and runs.**
+- **R2-1 (ends by distance).** Only where N4 today gives up with "a strip whose ends are not two points":
+  every pair of passages of the border, one through a vertex pinned at each end's layout point (for a strip
+  whose two ends are one layout point: every ordered pair of two different passages), is tried; a pair
+  reads if both sides read under R1 as they do today (`read_heights`, sides that do not touch themselves).
+  Exactly one pair reads: it is taken. None: the same message as today. More than one: stuck, "a strip
+  whose ends can be read in more than one way". Control switch `--no-pair-ends`.
+- **R2-2 (a side that meets itself).** A side may pass one vertex more than once, and one wall twice.
+  Heights, pins and runs belong to positions along the side, not to vertices or walls; a run of one T-mesh
+  edge is split where its places turn. Its plan text (which functions, which lines) is written after R2-1's
+  results and before its code, in this file.
+- Nothing else changes: kept sides, cuts, hand-over, N2, N3, N5, V1, V2, H1.
+
+**Lines of R2-1.**
+- R2-G, hard: the fast gate's manifest is unchanged to the last character. On the three sets, split arm,
+  every row equals the row of the H1 run (`cd6ae9cc`), because R2-1 acts only where step Z gave up and it gave
+  up nowhere there.
+- R2-D, hard: on the 37 stored draws no draw that ends today is stuck, every run that ends holds Z1, Z2,
+  Z4, and no draw gets a stuck reason other than the one it has today or the new "more than one way".
+  Reported: which of the 4 valid stuck draws end. Expected from the border: the three with two different
+  vertices; not the fourth.
+- R2-F, the independent test: draws with a double crossing from seed 41, drawn after this text is committed,
+  numbers stored, split by the separation test. Hard: among the valid ones, none that ends with
+  `--no-pair-ends` is stuck without it, and every ended run holds Z1, Z2, Z4. Reported: valid draws stuck
+  before and after, each remaining one by name with what the border shows.
+- R2-C, control: with `--no-pair-ends` the three draws named above are stuck (the test can fail).
+**Fix rounds.** Two per stage, for defects of the code. A line that fails for the method is reported.
+**After both stages.** A fresh reviewer on H1 and R2 together. Then whether H1 and V2 can go.
+**Prior art.** Lyon 2019 section 6.1 operator 2 places things on a zero patch by quantized distance to its
+ends; R2-1 does that for the ends. The papers' collapses take self-adjacent cells by construction
+(Brückler, Campen 2023 sections 3.1, 3.2); no code taken (C4HexMeshing and QGP3D's code are GPL-3.0; not opened
+by this thread).
+
+**Rule for reviews (Kajetan, 2026-12-09), for this track and passed to the coordinator for all tracks.**
+A reviewer who reports that something fails has to prove that it fails because of the specific algorithm
+under review, and pinpoint the place: the same input with the rule's switch off and on (or the commit
+before and after), the first step at which the two runs differ, and the function and line where the failing
+run gives up or goes wrong. A failure that is there with the switch off is reported as "not this rule's",
+with the same pinpoint. "It fails on input X" alone is not accepted as a finding.
 
 ## 1. Verdict
 - The order dependence has one measured cause, and it is not the one in the brief. My hypothesis there (the
