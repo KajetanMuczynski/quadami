@@ -277,12 +277,12 @@ namespace {
     const double keepPartsRadius = 3.0;
     const double keepPartsGain = 0.75;
     const size_t keepPartsMaximumPoints = 2000;
-    // An island planned above this many quads is not run again by the
-    // sharp-edge fallback or by keep parts: one more run there costs a full
-    // solve (10-15 min at 400k) and its peak memory on top of the first
-    // result (head 400k: 2-3 runs, 36-50 min, 9.9 GB against 8.2 GB for one;
-    // research/high-target-hang-2026-12-08).  The panel asks first above the
-    // same count (worker.LARGE_TARGET_QUADS).
+    // An island planned above this many quads is not run again by keep
+    // parts: one more run there costs a full solve (10-15 min at 400k) and
+    // recovered a part in 1 of 5 head-400k runs.  The sharp-edge fallback
+    // still runs: it gave the clean result in 2 of those 5
+    // (research/high-target-hang-2026-12-08).  The panel asks first above
+    // the same count (worker.LARGE_TARGET_QUADS).
     const double highTargetRetryQuads = 200000.0;
     // Island raise (TODO G18, the small-island half).  A part thinner than a
     // quad (a leaf, an insect leg, a twig) is lost by any map at its
@@ -3210,8 +3210,6 @@ bool AutoRemesher::remeshIslands()
     // with a faithful run, pay nothing; nor do islands with a non-manifold
     // input (below).
     std::vector<char> sharpEdgesDropped(islandContexes.size(), 0);
-    // Islands a retry skipped for their size (highTargetRetryQuads).
-    std::vector<char> highTargetRetrySkipped(islandContexes.size(), 0);
     tbb::parallel_for(tbb::blocked_range<size_t>(0, islandContexes.size()),
         [&](const tbb::blocked_range<size_t>& range) {
             for (size_t i = range.begin(); i != range.end(); ++i) {
@@ -3232,10 +3230,6 @@ bool AutoRemesher::remeshIslands()
                     continue;
                 if (isFaithful(islandRuns[i], islandContexes[i]))
                     continue;
-                if (islandContexes[i].targetQuadCount > highTargetRetryQuads) {
-                    highTargetRetrySkipped[i] = 1;
-                    continue;
-                }
                 IslandContext ctx;
                 buildIslandContext(i, ctx);
                 ctx.voxelSize = islandContexes[i].voxelSize;
@@ -3484,6 +3478,8 @@ bool AutoRemesher::remeshIslands()
     // envelope are skipped (their output follows the envelope, not the
     // input).  0: not retried, 1: retried, first result kept, 2: retry kept.
     std::vector<char> keepPartsState(islandContexes.size(), 0);
+    // Islands keep parts skipped for their size (highTargetRetryQuads).
+    std::vector<char> highTargetRetrySkipped(islandContexes.size(), 0);
     // Quads of input lost by the first result and by the kept one; -1: not measured.
     std::vector<double> keepPartsLostBefore(islandContexes.size(), -1.0), keepPartsLostAfter(islandContexes.size(), -1.0);
     std::atomic<long long> keepPartsUs(0);

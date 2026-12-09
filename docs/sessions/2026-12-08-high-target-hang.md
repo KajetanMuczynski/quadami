@@ -11,3 +11,4 @@
   nothing at 200k and 400k (lost quads equal before and after, 3 runs).
 - Next: holdSingularLines index; Fast resolution at high targets (A/B running); own supernodal factor
   (estimate only). Research: research/high-target-hang-2026-12-08/.
+- Decision (Kajetan, 2026-12-09): skip only keep parts above 200,000 quads; the sharp-edge fallback stays.

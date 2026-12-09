@@ -41,7 +41,7 @@ More before/after examples, with their numbers and limits: [docs/gallery](docs/g
   shows size and direction, not the exact edge loops.
 - **Asks before a huge job.** Above 200,000 quads, or when the job needs more memory than is free
   right now, it shows the memory it needs (about 2 GB per 100,000 quads) and waits for you to confirm.
-  A part above 200,000 quads is not run a second time when a check fails, to save time and memory.
+  Above 200,000 quads per part, Keep parts does not re-run the part, to save time.
 
 ## Install
 
