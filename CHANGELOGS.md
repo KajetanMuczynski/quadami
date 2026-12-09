@@ -1,5 +1,42 @@
 # Changelog
 
+## Quadami 0.5.0
+
+Feature release (release notes: [docs/releases/0.5.0.md](docs/releases/0.5.0.md)).
+Changes since 0.4.0. With default settings, output differs from 0.4.0 on most models: Keep Thin
+Parts smoothing (#237), island raise (#224) and same bits on every platform (#231). Interface
+1.20 -> 1.24.
+
+Blender add-on
+- Bake from Original: colour and normal baked in one click as Blender jobs, images packed, scene put
+  back (#226); Prepare Bake sets a result up for a manual Cycles bake (#223)
+- Sculpt Mode face sets copied onto the result by the nearest source face (#222)
+- Shape > Hard Surface sends Adaptivity 0 (#234)
+- Advanced > Fit Surface, off by default (#233)
+- Advanced > Quad Smoothing > Keep Thin Parts, the new default (#237)
+- Why Remesh is greyed, only the active object is remeshed, result edited since its run (#228)
+- Remesh asks first when the target needs more memory than is free (#236)
+- Symmetry row says when the half was run again to close a hole (#232)
+- User guide §11 "After remeshing" (#227)
+
+Remeshing
+- `QuadSmoothing::ThinPart` (`--quad-smoothing thin-part`), default; interface 1.24 (#237)
+- Island raise: small islands that lost a part are run again with more quads, on by default
+  (`--raise-islands`, interface 1.21) (#224)
+- Opt-in surface fit of the output to the input (`--surface-fit`, interface 1.23) (#233)
+- Symmetry: half run again at +5/10/15 % when the mirrored result has a new hole (interface 1.22)
+  (#232); inner vertices kept off the mirror plane (#230)
+- Isotropic remesh may coarsen staircase hard lines on smooth surfaces (#220)
+- Same output bytes on Linux, Windows and macOS: `thirdparty/samemath`, no FMA contraction, scalar
+  Eigen, ordered containers and full sort tie-breaks (#231)
+- Keep-parts retry skipped for islands above 200,000 quads; the sharp-edge fallback stays (#236)
+- Unused `RemeshPreview` API removed (#239)
+
+Benchmarks and CI
+- `same bits` job required through **CI passed** (#231); wall-time step in the release check (#229)
+- Upstream's Qt GUI, qmake project and vendored TBB 2017 removed (#238)
+- Branches no longer need to be up to date with master to merge (#225)
+
 ## Quadami 0.4.0
 
 Feature release (release notes: [docs/releases/0.4.0.md](docs/releases/0.4.0.md)).
