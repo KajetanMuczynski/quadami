@@ -109,6 +109,8 @@ whole numbers and turned into quads. Since then most stages have changed:
 ## Documentation
 
 - [docs/USER-GUIDE.md](docs/USER-GUIDE.md): install, settings, result rows, warnings, troubleshooting.
+- [docs/manual/PANEL-REFERENCE.md](docs/manual/PANEL-REFERENCE.md): every panel setting and button with
+  its default and tooltip, generated from the add-on's code.
 - [docs/gallery/README.md](docs/gallery/README.md): before/after examples on public meshes, and the limits they show.
 - [docs/windows-test/README.md](docs/windows-test/README.md): testing on Windows, with an install script.
 - [docs/BUILDING.md](docs/BUILDING.md): building the add-on and the remesher from source on Linux,
