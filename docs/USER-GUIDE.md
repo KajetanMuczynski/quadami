@@ -14,6 +14,14 @@ lists every setting and button; this guide says when to use them. Blender's
 own menus are described from memory where marked *(from memory, check)*: if a menu looks different on
 your screen, trust your screen and tell us.
 
+**Start here.** Quadami's strong side is a clean result at the count you ask for: on the 13 public test meshes
+of the [results page](gallery/README.md) (5 runs each) every run had 0 non-quads and 0 holes, within 8 % of
+Target Quads, and the panel flags in red whatever went wrong. So focus on **Target Quads** (the main knob,
+[§4](#4-the-settings)), the **red rows** of the result box ([§5](#5-reading-the-result), [§6](#6-warnings-and-what-to-do))
+and **Draw Guide** where you need an edge loop ([§4](#guides-edge-loops-where-you-want-them)). Leave the rest at
+the defaults until that works; Hard Surface, Symmetry, Face Sets and Fit Surface each have limits, listed where
+they are described. One page to print: [quick start](manual/QUICK-START.md).
+
 Contents: [1 Words used here](#1-words-used-here) · [2 Install and update](#2-install-and-update) ·
 [3 Your first remesh](#3-your-first-remesh) · [4 The settings](#4-the-settings) ·
 [5 Reading the result](#5-reading-the-result) · [6 Warnings and what to do](#6-warnings-and-what-to-do) ·
@@ -23,7 +31,7 @@ Contents: [1 Words used here](#1-words-used-here) · [2 Install and update](#2-i
 [10 Textures: keep or bake](#10-textures-keep-or-bake) ·
 [11 After remeshing](#11-after-remeshing)
 
-One page to print: [quick start](manual/QUICK-START.md). Every setting and button with its default and
+Every setting and button with its default and
 tooltip, generated from the add-on's code: [panel reference](manual/PANEL-REFERENCE.md).
 
 ---

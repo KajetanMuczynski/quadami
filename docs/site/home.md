@@ -18,23 +18,22 @@ quads that follows the shape, with edge loops that run along it. It is free soft
 
 ## Status
 
-**Version 0.2.1, a release with known limits.** It works on the sculpts we test with, but expect rough edges.
-After every run the panel reports quads against the target, non-quads, holes, folded faces and the
-time, so a bad result shows itself. Put the panel's build line in every bug report.
+**A young release with known limits.** Its strong side is a clean result at the count you ask for: on the 13
+public meshes of the [results page](../gallery/README.md) (sculpts, scans, hard-surface parts; 5 runs each)
+every run had 0 non-quads and 0 holes, within 8 % of Target Quads. After every run the panel reports quads
+against the target, non-quads, holes, folded faces and missing parts, so a bad result shows itself. New here?
+The [quick start](../manual/QUICK-START.md) is one page.
 
-What it does not do well yet, measured on our test meshes ([results](../gallery/README.md)):
+What it does not do well yet ([user guide §7](../USER-GUIDE.md#7-sculpts-what-works-and-what-struggles) has the full list):
 
+- **Edge loops** on organic models often spiral instead of closing, as with every automatic remesher.
+  **Draw Guide** asks for a loop where you need one; on detailed sculpts expect a few breaks in it.
 - **Thin parts** (leaves, vines, cloth, blade edges) thinner than one quad can lose their shape or
-  pieces. The panel warns about thin and missing parts; raise Target Quads, or thicken the part.
-- **Folded sculpt input** (Twist, Rotate, Pinch brushes) is where most remaining defects on our test
-  sculpts sit. **Repair Folds and Re-run** repairs some of these spots, not all.
-- **Hard-surface models**: sharp edges come out slightly rounded and cone tips are cut off; a few
-  triangles or pentagons along sharp rims are normal. Mark edges Sharp to keep quad edges along
-  them (**Follow Marks**). No mirror symmetry, guide curves or density painting yet.
+  pieces. The panel warns; raise Target Quads.
+- **Folded sculpt input** (Twist, Rotate, Pinch brushes) is where most remaining defects sit.
+  **Repair Folds and Re-run** repairs some of these spots, not all.
 - The macOS build is checked only by automatic tests, not yet on a real Mac. The programs are not
   code-signed.
-
-The full list, with what helps: [user guide §7](../USER-GUIDE.md#7-sculpts-what-works-and-what-struggles).
 
 ## Where to go next
 

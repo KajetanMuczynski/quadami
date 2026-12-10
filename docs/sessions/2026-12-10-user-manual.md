@@ -12,6 +12,11 @@
 - Also: `docs/manual/QUICK-START.md` (one page: install, first remesh, what to change first; site page
   "Quick start", a print stylesheet keeps it to one A4 page), and the guide's panel-order line, Windows
   test row and "checked against" date brought up to date (every control and default compared with the code).
-- Measured: nothing measured.
+- Then (his ask after the talk: focus on the strongest sides): quick start, guide intro and home page Status
+  lead with the gallery's measured result (13 public meshes x 5 runs: 0 non-quads, 0 holes, within 8 % of
+  the target) and with Target Quads, red rows and Draw Guide; Hard Surface, Symmetry, Face Sets, Fit Surface
+  and the limits under "Advanced and experimental". Home page Status no longer says 0.2.1. Rival comparisons
+  left out: they are not in the repository's docs.
+- Measured: nothing measured (quoted figures from docs/gallery/README.md at 8b15ab2).
 - Next: screenshots from a real Blender 4.5 (names and contents in the HTML comments in §2) into
   `docs/manual/img/`, replacing the comments.
