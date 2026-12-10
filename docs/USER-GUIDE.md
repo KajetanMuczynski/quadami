@@ -8,7 +8,9 @@ Copyright (C) 2026 Quadami contributors
 For people who sculpt or model in Blender and want a clean quad mesh, and who are not programmers.
 Written for **Blender 4.5 LTS**; Blender 4.2 and newer work the same way.
 
-What the add-on does is checked against its code (`addon/quadami/`, master of 2026-10-26). Blender's
+What the add-on does is checked against its code (`addon/quadami/`; every control and default of the panel
+rechecked on master of 2026-12-10). The [panel reference](manual/PANEL-REFERENCE.md) is generated from that code and
+lists every setting and button; this guide says when to use them. Blender's
 own menus are described from memory where marked *(from memory, check)*: if a menu looks different on
 your screen, trust your screen and tell us.
 
@@ -21,8 +23,8 @@ Contents: [1 Words used here](#1-words-used-here) · [2 Install and update](#2-i
 [10 Textures: keep or bake](#10-textures-keep-or-bake) ·
 [11 After remeshing](#11-after-remeshing)
 
-Every setting and button with its default and tooltip, generated from the add-on's code:
-[panel reference](manual/PANEL-REFERENCE.md).
+One page to print: [quick start](manual/QUICK-START.md). Every setting and button with its default and
+tooltip, generated from the add-on's code: [panel reference](manual/PANEL-REFERENCE.md).
 
 ---
 
@@ -62,7 +64,7 @@ under **Assets**, click the zip for your system. No GitHub account is needed.
 | System | Zip on the Releases page | Tested on a real computer? |
 |---|---|---|
 | **Linux** (64-bit Intel/AMD, any distribution with glibc 2.28 or newer: Ubuntu 20.04+, Debian 10+, Fedora 29+, RHEL 8+) | `quadami-<version>-linux-x64.zip`. Blender from blender.org or the snap (`/snap/bin/blender`). Or build it yourself ([addon/BEGINNERS.md](../addon/BEGINNERS.md)). | Yes (Ubuntu, Blender 4.5 snap) |
-| **Windows** 10 or 11 (64-bit) | `quadami-<version>-windows-x64.zip` (the program is not signed) | 0.1.0 on one Windows 10 desktop; 0.2.x only in CI (Blender 5.2, no window) |
+| **Windows** 10 or 11 (64-bit) | `quadami-<version>-windows-x64.zip` (the program is not signed) | 0.1.0 and 0.2.1 on the maintainer's Windows computers; every build in CI (Blender 5.2, no window) |
 | **macOS**, Apple silicon (M1 or newer), macOS 11.2 or newer: **experimental, untested** | `quadami-<version>-macos-arm64.zip` (not notarized, so macOS may block it) | No, only in CI |
 | macOS on Intel, Linux on ARM, Windows on ARM | Not built. Intel Macs: build it yourself ([BUILDING.md](BUILDING.md)). | No |
 
@@ -260,7 +262,10 @@ original is still in the file either way.
 
 ## 4. The settings
 
-The panel shows **Shape**, three settings, **Symmetry** ([below](#symmetry-remesh-one-side-and-mirror-it)) and **Follow Marks**, then a folded **Advanced** section (click it to open). Start with the
+From the top, the panel shows **Shape** and three settings, **Symmetry** ([below](#symmetry-remesh-one-side-and-mirror-it)),
+the **Preview Density** box ([below](#density-preview-pick-target-quads-before-you-remesh)), **Follow Marks**,
+**Use Modifiers** (only when the object has modifiers), **Guides** ([below](#guides-edge-loops-where-you-want-them)),
+then the folded **Advanced** and **Keep from Original** sections (click a header to open it), and **Remesh**. Start with the
 defaults and change one thing at a time. The [panel reference](manual/PANEL-REFERENCE.md) lists every
 setting and button with its default, range and tooltip; this section says when to change them.
 

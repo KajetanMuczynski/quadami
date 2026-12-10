@@ -9,6 +9,7 @@
     {"path": "releases", "nav": "Releases", "source": "docs/site/releases.md"},
     {"path": "install", "nav": "Install", "source": "docs/USER-GUIDE.md", "sections": ["2. Install and update"], "title": "Install"},
     {"path": "guide", "nav": "User guide", "source": "docs/USER-GUIDE.md"},
+    {"path": "quick-start", "nav": "Quick start", "source": "docs/manual/QUICK-START.md"},
     {"path": "reference", "nav": "Panel reference", "source": "docs/manual/PANEL-REFERENCE.md"},
     {"path": "results", "nav": "Results", "source": "docs/gallery/README.md"},
     {"path": "community", "nav": "Community", "source": "docs/site/community.md"},

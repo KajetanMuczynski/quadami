@@ -9,6 +9,9 @@
 - Found: the user guide already covered nearly every option; the gap was a complete list that cannot
   drift, and the install path. Blender downloads (download.blender.org and mirrors) and CI artifact
   downloads are blocked from the cloud container, so no screenshots could be taken here.
+- Also: `docs/manual/QUICK-START.md` (one page: install, first remesh, what to change first; site page
+  "Quick start", a print stylesheet keeps it to one A4 page), and the guide's panel-order line, Windows
+  test row and "checked against" date brought up to date (every control and default compared with the code).
 - Measured: nothing measured.
 - Next: screenshots from a real Blender 4.5 (names and contents in the HTML comments in §2) into
   `docs/manual/img/`, replacing the comments.
