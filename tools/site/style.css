@@ -42,3 +42,13 @@ table { border-collapse: collapse; font-size: .92rem; }
 th, td { border: 1px solid var(--line); padding: .35rem .6rem; vertical-align: top; text-align: left; }
 th { background: var(--mark); }
 hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
+
+/* Printing (the quick start is meant to fit one A4 page): no menu or footer, smaller type. */
+@media print {
+  header, footer { display: none; }
+  body { font-size: 10pt; }
+  main { max-width: none; padding: 0; }
+  h1 { font-size: 1.5rem; margin-top: 0; }
+  h2 { font-size: 1.15rem; }
+  a { color: inherit; }
+}

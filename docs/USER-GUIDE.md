@@ -8,9 +8,19 @@ Copyright (C) 2026 Quadami contributors
 For people who sculpt or model in Blender and want a clean quad mesh, and who are not programmers.
 Written for **Blender 4.5 LTS**; Blender 4.2 and newer work the same way.
 
-What the add-on does is checked against its code (`addon/quadami/`, master of 2026-10-26). Blender's
+What the add-on does is checked against its code (`addon/quadami/`; every control and default of the panel
+rechecked on master of 2026-12-10). The [panel reference](manual/PANEL-REFERENCE.md) is generated from that code and
+lists every setting and button; this guide says when to use them. Blender's
 own menus are described from memory where marked *(from memory, check)*: if a menu looks different on
 your screen, trust your screen and tell us.
+
+**Start here.** Quadami's strong side is a clean result at the count you ask for: on the 13 public test meshes
+of the [results page](gallery/README.md) (5 runs each) every run had 0 non-quads and 0 holes, within 8 % of
+Target Quads, and the panel flags in red whatever went wrong. So focus on **Target Quads** (the main knob,
+[§4](#4-the-settings)), the **red rows** of the result box ([§5](#5-reading-the-result), [§6](#6-warnings-and-what-to-do))
+and **Draw Guide** where you need an edge loop ([§4](#guides-edge-loops-where-you-want-them)). Leave the rest at
+the defaults until that works; Hard Surface, Symmetry, Face Sets and Fit Surface each have limits, listed where
+they are described. One page to print: [quick start](manual/QUICK-START.md).
 
 Contents: [1 Words used here](#1-words-used-here) · [2 Install and update](#2-install-and-update) ·
 [3 Your first remesh](#3-your-first-remesh) · [4 The settings](#4-the-settings) ·
@@ -20,6 +30,9 @@ Contents: [1 Words used here](#1-words-used-here) · [2 Install and update](#2-i
 [9 Troubleshooting](#9-troubleshooting) ·
 [10 Textures: keep or bake](#10-textures-keep-or-bake) ·
 [11 After remeshing](#11-after-remeshing)
+
+Every setting and button with its default and
+tooltip, generated from the add-on's code: [panel reference](manual/PANEL-REFERENCE.md).
 
 ---
 
@@ -59,7 +72,7 @@ under **Assets**, click the zip for your system. No GitHub account is needed.
 | System | Zip on the Releases page | Tested on a real computer? |
 |---|---|---|
 | **Linux** (64-bit Intel/AMD, any distribution with glibc 2.28 or newer: Ubuntu 20.04+, Debian 10+, Fedora 29+, RHEL 8+) | `quadami-<version>-linux-x64.zip`. Blender from blender.org or the snap (`/snap/bin/blender`). Or build it yourself ([addon/BEGINNERS.md](../addon/BEGINNERS.md)). | Yes (Ubuntu, Blender 4.5 snap) |
-| **Windows** 10 or 11 (64-bit) | `quadami-<version>-windows-x64.zip` (the program is not signed) | 0.1.0 on one Windows 10 desktop; 0.2.x only in CI (Blender 5.2, no window) |
+| **Windows** 10 or 11 (64-bit) | `quadami-<version>-windows-x64.zip` (the program is not signed) | 0.1.0 and 0.2.1 on the maintainer's Windows computers; every build in CI (Blender 5.2, no window) |
 | **macOS**, Apple silicon (M1 or newer), macOS 11.2 or newer: **experimental, untested** | `quadami-<version>-macos-arm64.zip` (not notarized, so macOS may block it) | No, only in CI |
 | macOS on Intel, Linux on ARM, Windows on ARM | Not built. Intel Macs: build it yourself ([BUILDING.md](BUILDING.md)). | No |
 
@@ -92,17 +105,43 @@ The same on every system:
 
 1. Open Blender. **Edit > Preferences** (macOS: **Blender > Settings** *(from memory, check)*).
 2. Left column: **Get Extensions**.
+   <!-- screenshot install-1-get-extensions.png: Preferences window, Get Extensions selected in the left column, the down-arrow menu open at the top right with "Install from Disk..." highlighted. Blender 4.5 LTS, Linux, UI scale 1. -->
 3. Top right of that window: the small **down arrow (⌄)**, then **Install from Disk...**, pick the zip.
    Dragging the zip from your file manager onto the Blender window does the same.
+   <!-- screenshot install-2-file-browser.png: the Install from Disk file browser with quadami-0.5.0-linux-x64.zip selected (name visible), "Install from Disk" button bottom right. -->
 4. **Restart Blender.** Needed if Blender showed "Missing Add-ons" before, and the safe habit after every
    update.
 5. Check: **Edit > Preferences > Add-ons**, find **Quadami**, make sure it is ticked, and click the arrow
    left of its name. Under **Remesher executable** (leave that field empty) it must say
    **Using: .../bin/autoremesher-cli** with a tick (Windows: `autoremesher-cli.exe`). "not found" means
    the zip has no remesher inside, or one for another system: get the right zip.
+   <!-- screenshot install-3-addon-prefs.png: Preferences > Add-ons, search box "quadami", Quadami ticked and expanded: Remesher executable field empty, "Using: .../bin/autoremesher-cli" line with tick, build line below. -->
+6. Find the panel: close Preferences, click the default cube (or any mesh) in the 3D Viewport, move the mouse
+   over the viewport and press **N** (or **View > Sidebar**). On the sidebar's right edge, click the vertical
+   **Quadami** tab (scroll the tabs with the mouse wheel if there are many).
+   <!-- screenshot install-4-sidebar-tab.png: 3D Viewport in Object Mode, default cube selected, N sidebar open with the vertical tabs Item / Tool / View / Quadami, Quadami tab active, the top of the panel (Shape, Target Quads) visible. -->
+7. Check the version: scroll to the very bottom of the Quadami panel. The small grey **build line** must name
+   the release you downloaded, such as `Add-on build v0.5.0 5b9a5b6 ...` for 0.5.0
+   ([more on the build line](#which-version-do-i-have-the-build-line)). An older version there means Blender
+   still runs the old copy: restart Blender.
+   <!-- screenshot install-5-build-line.png: bottom of the Quadami panel with the grey build line "Add-on build v0.5.0 5b9a5b6 ..." (crop to the last few rows of the panel). -->
 
 Installing a newer zip replaces the old copy (same add-on id, `quadami`). Every Blender version keeps its
 own add-ons, so if you have two Blenders, install in the one you use.
+
+All settings and buttons of the panel, with their defaults: [panel reference](manual/PANEL-REFERENCE.md).
+
+### Common install mistakes
+
+| What you see | Why | Fix |
+|---|---|---|
+| Blender refuses the zip, or installs nothing, and the file is called `addon-linux-x64.zip`, `addon-windows-x64.zip` or `addon-macos-arm64.zip` | That is GitHub's wrapper around a [test build](#test-builds-between-releases), not the add-on. | Unpack it once; install the `quadami-<version>-<system>.zip` inside. For a release, take the zip from the [Releases page](https://github.com/KajetanMuczynski/quadami/releases/latest) instead: it installs as it is. |
+| You unpacked `quadami-<version>-<system>.zip` and cannot find what to install | Blender installs the add-on zip itself; a folder does not install. | Download the zip again and pick the zip in **Install from Disk...**, unopened. |
+| The panel works, but **Remesh** fails at once, or the preferences say "not found" | A zip for another system (say the Linux zip on Windows), or the remesher blocked (macOS, [below](#macos-if-the-remesher-is-blocked)). | Install the zip whose name ends in your system: `linux-x64`, `windows-x64` or `macos-arm64`. |
+| No **Quadami** tab in the sidebar | The sidebar of another editor, the add-on not ticked, or installed into another Blender. | Press **N** with the mouse over the **3D Viewport**. Check step 5 in the Blender you start (each Blender version keeps its own add-ons). |
+| The tab is there, but the build line names the old version | Blender still runs the copy it loaded at start. | Restart Blender. |
+| **Remesh** is grey | Not in Object Mode, no mesh selected, or a run is going. | The panel says which under the button; [§3](#3-your-first-remesh). |
+| Linux: installed, but remeshing never starts | Blender from Flatpak: its sandbox cannot start the remesher. | Use Blender from blender.org (`.tar.xz`) or the snap. |
 
 ### Where Blender keeps it
 
@@ -231,8 +270,12 @@ original is still in the file either way.
 
 ## 4. The settings
 
-The panel shows **Shape**, three settings, **Symmetry** ([below](#symmetry-remesh-one-side-and-mirror-it)) and **Follow Marks**, then a folded **Advanced** section (click it to open). Start with the
-defaults and change one thing at a time.
+From the top, the panel shows **Shape** and three settings, **Symmetry** ([below](#symmetry-remesh-one-side-and-mirror-it)),
+the **Preview Density** box ([below](#density-preview-pick-target-quads-before-you-remesh)), **Follow Marks**,
+**Use Modifiers** (only when the object has modifiers), **Guides** ([below](#guides-edge-loops-where-you-want-them)),
+then the folded **Advanced** and **Keep from Original** sections (click a header to open it), and **Remesh**. Start with the
+defaults and change one thing at a time. The [panel reference](manual/PANEL-REFERENCE.md) lists every
+setting and button with its default, range and tooltip; this section says when to change them.
 
 | Setting | Default | What it does | When to change it |
 |---|---|---|---|
