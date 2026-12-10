@@ -10,6 +10,7 @@
     {"path": "install", "nav": "Install", "source": "docs/USER-GUIDE.md", "sections": ["2. Install and update"], "title": "Install"},
     {"path": "guide", "nav": "User guide", "source": "docs/USER-GUIDE.md"},
     {"path": "results", "nav": "Results", "source": "docs/gallery/README.md"},
+    {"path": "compare", "nav": "Compare", "source": "docs/COMPARISON.md"},
     {"path": "community", "nav": "Community", "source": "docs/site/community.md"},
     {"path": "contact", "nav": "Contact", "source": "README.md", "sections": ["Contact"], "title": "Contact"},
     {"path": "credits", "nav": "Credits & license", "source": "README.md", "sections": ["How it differs from AutoRemesher", "License", "Origin and credits"], "title": "Credits and license"},
