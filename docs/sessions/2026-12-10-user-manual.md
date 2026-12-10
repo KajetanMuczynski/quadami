@@ -1,0 +1,14 @@
+# 2026-12-10 · cloud thread · Quadami manual and install guide
+- Repos/commits: master 5b9a5b6 (v0.5.0)
+- Did: after the 0.5.0 talk (install confusion), added `docs/manual/PANEL-REFERENCE.md`, generated from
+  the add-on's properties and operators by `tools/site/panel_reference.py` (ast, no Blender), checked in
+  the `site` job (`tools/site/tests/test_panel_reference.py`: page current, every property and operator
+  placed). On the website as "Panel reference". User guide §2: steps to find the tab and check the build
+  line, a "Common install mistakes" table (wrapper zip, unpacked zip, wrong system, wrong Blender,
+  Flatpak), and five screenshot slots as HTML comments.
+- Found: the user guide already covered nearly every option; the gap was a complete list that cannot
+  drift, and the install path. Blender downloads (download.blender.org and mirrors) and CI artifact
+  downloads are blocked from the cloud container, so no screenshots could be taken here.
+- Measured: nothing measured.
+- Next: screenshots from a real Blender 4.5 (names and contents in the HTML comments in §2) into
+  `docs/manual/img/`, replacing the comments.
